@@ -1,0 +1,444 @@
+# koma-studio-tools
+
+コマ割りスタジオ（`../studio.html`）を **CLI** と **MCP** から操作するためのツールです。
+[`../docs/ai-native-principles.md`](../docs/ai-native-principles.md) の Phase 1 と Phase 3 にあたります。
+
+---
+
+## 2つの提供形態
+
+| | 中身 | 対象 |
+| :--- | :--- | :--- |
+| **ブラウザ版** | `studio.html` 1ファイルだけ | 人間が使う。インストール不要。ブラウザで開くだけ |
+| **ローカル版** | `studio.html` ＋ この `tools/` | AIが使う。CLI と MCP が加わる |
+
+**同じ `studio.html` を共有します。** フォークではありません。
+ブラウザ版でもページ内の `KomaAPI` は動くので、開発者コンソールから同じことができます。
+
+---
+
+## 仕組み
+
+中核（`src/core.mjs`）は DOM にも Canvas にも触れないので、**Node からそのまま import できます。**
+ブラウザが要るのは、実際にピクセルを描く工程だけです。
+
+```
+                    ┌─ ブラウザ不要（0.5秒） ──→ 検証・レイアウト・SVG
+AI ──→ MCP / CLI ──┤
+                    └─ ブラウザ必要（14秒） ──→ headless Chromium ──→ PNG / GIF / ZIP
+                                                        ↑
+人間 ────────────────── ブラウザで直接 ──────────────────┘
+```
+
+AI と人間が**同じ core** を使うので、片方の変更がもう片方から見えます。
+
+**ブラウザ自動化は最終手段**です。仕様の検証と SVG 生成はブラウザを起動しません
+（実測 0.49 秒 対 13.9 秒、**28倍**の差）。
+
+---
+
+## セットアップ
+
+```bash
+cd tools
+npm install
+npx playwright install chromium     # 初回のみ
+```
+
+環境変数（いずれも任意）
+
+| 変数 | 用途 |
+| :--- | :--- |
+| `KOMA_SESSION` | 作業状態の保存先（既定 `./.koma-session.json`） |
+| `KOMA_STUDIO` | `studio.html` の場所を明示する |
+| `KOMA_CHROMIUM` | Chromium の実行ファイルを明示する |
+| `KOMA_ACTOR` | 監査ログに残す実行主体（既定 `ai:cli` / `ai:mcp`） |
+| `KOMA_SERVER` | 同期サーバーの URL（`koma serve` で表示されるもの） |
+| `KOMA_SYNC_TOKEN` | 同期の書き込みトークン（サーバー起動時に発行・表示。`KOMA_SERVER` と併用） |
+| `KOMA_SYNC_READ_TOKEN` | 同期の読み取りトークン（設定時のみ読み取りにも要求。既定は開放） |
+| `KOMA_AI_PROVIDER` / `KOMA_AI_MODEL` / `KOMA_AI_API_KEY` / `KOMA_AI_BASE` | 画像AI設定の注入（ヘッドレス側の `localStorage` に入る） |
+| `KOMA_AI_TEXT_PROVIDER` / `KOMA_AI_TEXT_MODEL` / `KOMA_AI_TEXT_API_KEY` / `KOMA_AI_TEXT_BASE` | 構成AI設定の注入（同上） |
+
+---
+
+## CLI
+
+作業状態は `.koma-session.json` に保存され、**次のコマンドに引き継がれます**。
+
+### 宣言的な仕様から作る（推奨）
+
+命令を並べるより、**1枚の仕様**を書くほうが確実です。冪等なので何度流しても同じ結果になります。
+
+```bash
+node src/cli.mjs spec build.json --check              # ブラウザ起動なし・0.5秒で検証
+node src/cli.mjs spec build.json --svg frames.svg     # ブラウザ起動なし
+node src/cli.mjs spec build.json --out page.png       # PNG が要るときだけブラウザ
+```
+
+```json
+{ "page":  { "shape":"v", "rtl":true, "gutter":20, "margin":44 },
+  "pages": [
+    { "template":"v4ochi", "panels":[
+      { "prompt":"night office", "bg":"focus", "bgFront":true,
+        "balloons":[{ "type":"narration", "text":"締切前日" }] },
+      { "prompt":"phone",   "balloons":[{ "type":"bubble", "text":"ちょっとだけ" }] },
+      { "prompt":"scroll",  "balloons":[{ "type":"fx", "text":"ズブズブ", "fxStyle":"speed" }] },
+      { "prompt":"morning", "balloons":[{ "type":"fx", "text":"ギャァァ", "fxStyle":"roar" },
+                                        { "type":"rect", "text":"朝でした" }] } ] } ] }
+```
+
+いまの内容を仕様として取り出すこともできます（往復可能）。
+
+```bash
+node src/cli.mjs state --json '{"format":"spec"}'
+```
+
+### 個別のコマンド
+
+```bash
+node src/cli.mjs describe                 # 使えるコマンドと引数（自己記述）
+node src/cli.mjs state                    # いまの内容（要約）
+node src/cli.mjs state --detail           # 全文
+node src/cli.mjs templates                # 使えるテンプレート
+
+node src/cli.mjs call applyTemplate --json '{"templateId":"v4ochi"}'
+node src/cli.mjs call pages --json '{"action":"add"}' --dry-run
+
+node src/cli.mjs image --panel p1 --file art/koma1.png
+node src/cli.mjs export --what png --out page.png
+node src/cli.mjs batch plan.json --continue-on-error
+
+node src/cli.mjs log                      # 誰が・いつ・何をしたか
+node src/cli.mjs reset                    # セッションを消す
+```
+
+`plan.json` の例：
+
+```json
+[
+  { "verb": "applyTemplate", "args": { "templateId": "v4ochi" } },
+  { "verb": "applyPlan", "args": { "template": "v4ochi", "panels": [
+      { "prompt": "wide shot, tired office worker at night",
+        "lines": [{ "kind": "narration", "text": "締切前日" }] },
+      { "prompt": "close up, glancing at a phone",
+        "lines": [{ "kind": "bubble", "text": "ちょっとだけ" }] },
+      { "prompt": "deep in a video app, hours later",
+        "lines": [{ "kind": "fx", "text": "ズブズブ" }] },
+      { "prompt": "morning light, screaming",
+        "lines": [{ "kind": "fx", "text": "ギャァァ" },
+                  { "kind": "rect", "text": "朝でした" }] }
+  ] } }
+]
+```
+
+---
+
+## MCP サーバー
+
+`KomaAPI` の20コマンドをそのまま MCP ツールとして公開します。
+操作名・説明は `describe` に追随します。引数の追加・変更時は `tools/src/mcp.mjs` のスキーマも更新してください。
+
+`describe` は `appVersion`・`license`（`Apache-2.0`）と `runtime`（`local`＝単体HTML、`served`＝同期サーバー接続中、`web`＝静的配布サイト）を返します。MCPは別途起動するローカルのstdioプロセスで、単体HTMLにMCPサーバーは含まれません。同期編集は下記の `KOMA_SERVER` 設定を使います。静的サイトのURLをMCPの接続先には使えません。
+
+### Claude Code / Claude Desktop への登録
+
+```json
+{
+  "mcpServers": {
+    "koma-studio": {
+      "command": "node",
+      "args": ["/絶対パス/canva-4koma-frame/tools/src/mcp.mjs"],
+      "env": { "KOMA_SESSION": "/絶対パス/作業場所/.koma-session.json" }
+    }
+  }
+}
+```
+
+### 公開されるツール（18個）
+
+`describe` `state` `templates` `setPage` `applyTemplate` `pages` `setPanel`
+`reshapePanel` `balloon` `figure` **`applySpec`** `applyPlan`
+`export` `undo` `project` `aiStatus` `assets` `log`
+
+吹き出しは `balloon` の `action`（`add` / `set` / `delete`。必須）で、モデル一覧は `aiStatus` の
+`action:"models"` で扱います。旧名（`addBalloon` / `setBalloon` / `deleteBalloon` / `aiModels`）は
+`RENAMED_COMMAND` を返し、`error.renamedTo` に新しい名前と渡し方が入ります。
+
+人形（マネキン）は `figure` の `action`（`add` / `set` / `delete`。必須）で扱います。
+ポーズは絵ではなく関節の角度で持つので、あとから何度でも直せます。いまの値は `state` の
+`detail:true` で、各コマの `layers`（`kind:"figure"`）に出ます。
+
+**`applySpec` を第一に使ってください。** 宣言的で冪等なので、往復が最も少なくなります。
+
+### トークンを節約する使い方
+
+| したいこと | 使う引数 | 理由 |
+| :--- | :--- | :--- |
+| 画像をコマに入れる | `setPanel` の **`imagePath`** | data URL を会話に載せずに済む |
+| 書き出す | `export` の **`outPath`** | 画像本体ではなくファイルパスだけが返る |
+| 全体を把握する | `state`（`detail` なし） | 要約だけ返る。詳細は必要なときだけ |
+| 作品を作る | **`applySpec`** | 1回の呼び出しで全ページが決まる。冪等 |
+| 1ページだけ作る | `applyPlan` | `applySpec` の簡易版 |
+
+### 書き出しの種類
+
+`export` の `what` は `png` `plan` `planjson` `zip` `gif` `svg` `mask` `frames` `webm` `pdf`。
+保存するファイル名はどれも `komacut-` で始まります（例：`komacut-p1.png`・`komacut-3p-1080x1920.zip`）。
+`frames` はコマ枠PNG群のZIP、`zip` は全ページ入りです。`gif`・`webm` は、動く素材の入ったコマと、コマ撮りの人形（`figure` の `motion`）を動かします。`plan`（コマ割りのみのPNG）と `planjson` のコマの番号は読み順です。コマに名前（`setPanel` の `name`。例：導入・オチ）を付けると、PNG には番号の代わりに名前が出て、JSON には `name` が入ります。`outPath` を指定すると
+ファイルに保存し、パスだけが返ります（`inline:true` で data URL も返せますが巨大です）。
+
+`outPath`（CLI は `--out`・`--svg`）には、次の決まりがあります（旧監査 M-17）。MCP の指示は、読み込んだ文書に紛れた文言で書き換えられることがあるためです。
+
+- 拡張子は、書き出す形式に合うものだけです。`png`・`plan`・`mask` は `.png`、`zip`・`frames`・素材の ZIP は `.zip`、`planjson`・`motion`・作品ファイル（`project save`）は `.json`、ほかは形式の名前（`.pdf`・`.gif`・`.webm`・`.mp4`・`.html`・`.svg`）。合わなければ `BAD_OUT_EXT` で断り、何も書きません。
+- 既にあるファイルは、`overwrite:true`（CLI は `--overwrite`）を付けたときだけ上書きします。付けないと `OUT_EXISTS` で、中身は変わりません。
+- リンク（シンボリックリンク）には書きません（`BAD_OUT_PATH`）。`overwrite:true` でも同じです。
+- `dryRun:true` でも、この3つと保存先の有無を確かめます。
+
+### AI設定（GUIなしで変える）
+
+`aiStatus` の `action:"set"` で、GUIの⚙ダイアログと同じ設定を変えられます
+（`which:"text"|"image"`＋`provider`/`model`/`apiKey`/`base`＋`noText`/`avoidIP`/`keepTpl`）。
+キーの中身は返りません（末尾4文字の mask のみ）。ヘッドレス起動時は
+`KOMA_AI_*`（画像AI）・`KOMA_AI_TEXT_*`（構成AI）の環境変数から注入もできます。
+
+既定のモデルは `src/core.mjs` の `AI_DEFAULTS` が正本です。常に最新を指す別名があるところ（xAI・Google の文章）は別名、
+無いところは固定の名前です。固定の名前は提供元の都合で消えるので、公開前に次で確かめます（一覧 API だけを呼ぶので料金はかかりません）。
+鍵は repo の外のファイルに置き、コマンド履歴に残さないでください。
+
+```bash
+set -a; . ~/.config/komacut/ai-keys.env; set +a   # ANTHROPIC_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY / XAI_API_KEY
+node tools/check-models.mjs                        # 固定の名前が一覧に無ければ終了コード 1
+```
+
+使っている途中にモデルが「見つからない」と返ったときは、画面がその場で一覧を取り、候補を案内します（⚙ AI設定のモデル欄の▼にも入ります）。
+
+### 入力の大きさの上限
+
+MCP と CLI の入力は、ブラウザへ渡す前に大きさを確かめます（`src/core.mjs` の `INPUT_LIMITS`）。
+1回の引数の合計・文字列1つ（画像の data URL と作業ファイルの本文は長めの上限）・配列の長さ・入れ子の深さのどれかを超えると、
+`INPUT_TOO_LARGE` で断ります。大きな画像や作業ファイルは、`imagePath`・`outPath` でファイル経由にしてください。
+
+### 作業ファイルの受け渡し（会話に載せない）
+
+`project` の `save` に `outPath`、`load` に `imagePath` を付けると、
+画像入りのJSON本文を会話に載せずファイル経由で保存・再開できます。
+
+---
+
+## ネーム列
+
+画面は1つです（以前の「手動／AI」の切り替えは #158 でなくしました）。
+画面左上の「ネーム」で、紙面の左にネーム列（コマごとのト書き・台詞のカード）を開け閉めします。既定は閉じています。
+同じブラウザでは前回の開け閉めを復元します。作品・選択・undo・作品ファイルには入りません。
+ト書きと台詞は AI がなくても書けます。「テーマから全部組み立てる」「画風」「各コマの絵をまとめて生成」はネーム列の上にあり、
+AI の道具なので配布サイト版（中継なし）では出しません。
+
+API / CLI / MCPでは既存の project を使います（動詞は増やしていない）。
+
+```js
+await KomaAPI.call('project', {action:'ui', names:true});  // ネーム列を開く（false で閉じる）
+await KomaAPI.call('project', {action:'ui'});              // {ok:true, names:..., ...}
+```
+
+以前の `mode:'hand'|'ai'` も互換のため受け付けます（`ai`＝`names:true`、`hand`＝`names:false`）。
+CLI/MCPの設定は、その操作先のブラウザ画面に適用されます。別画面への同期や作業ファイルへの保存は行いません。
+
+## 動作確認
+
+### 全部まとめて回す
+
+**CI の設定（`.github/workflows/test.yml`）はありますが、非公開の間は手動実行だけです。**
+予算の都合で、push や PR では試験が自動で走りません（公開リポジトリにしたら自動実行に戻します）。
+手動で回すときは GitHub の Actions 画面で `test` を選び「Run workflow」を押します。
+自動では走らないので、**push の前に必ずこれを回してください。**
+
+```bash
+cd tools && npm ci         # 新しい作業コピー・コンテナでは先に入れる。数秒で終わる
+export KOMA_CHROMIUM=/opt/pw-browsers/chromium-1194/chrome-linux/chrome   # クラウドのコンテナの場合。手元では Playwright が入れた Chromium を指す
+pass=0; skip=0; fail=0; failed=""
+for f in test/*.mjs; do
+  case "$f" in */make-evidence.mjs) continue;; esac   # これは試験ではなく画像生成
+  out=$(node "$f" 2>&1); code=$?
+  if [ $code -ne 0 ]; then fail=$((fail+1)); failed="$failed $f"; echo "FAILED: $f";
+  elif echo "$out" | grep -q '^SKIP'; then skip=$((skip+1)); echo "SKIP: $f";
+  else pass=$((pass+1)); echo "PASS: $f"; fi
+done
+echo "PASS=$pass SKIP=$skip FAIL=$fail $failed"
+```
+
+Pillow が無い環境では画像検証の14本が `SKIP` になります（`page-title.mjs` と同じ方針）。
+`SKIP` の数は最後に必ず出るので、「回したつもりが黙って減った」状態を防げます。
+
+回し終えたら `git status --porcelain` が空であることも確かめてください。試験は作業コピーのファイルを書き換えません。
+画面写真などの証跡は一時フォルダ（`koma-evidence/` など）に書きます。追跡している `docs/evidence/` の画像を作り直すときだけ、
+各試験の環境変数（例：`KOMA_DND_EVIDENCE`・`KOMA_RELAY_EVIDENCE`）でそこを渡します。
+
+`test/*.mjs` を拾うので、**新しい試験を足しても書き換えずに済みます。**
+`KOMA_CHROMIUM` が無いと、クラウドのコンテナの既定のパスに落ちます。手元（Mac など）ではそのパスが無いので、必ず指定してください。
+全部でおよそ 12分 かかります（`phase-c.mjs` だけで5分前後）。**遅いだけで失敗ではありません。**
+
+### 個別に回す
+
+
+```bash
+node test/mcp-acceptance.mjs # Issue #72。local/servedの制作・PNG画素・保存復元・Undo、web境界
+node test/smoke.mjs      # MCP経路。本物の MCP クライアントからサーバーを起動して通しで確認
+node test/verbs-sync.mjs # 動詞一覧が KomaAPI・MCPの登録・MUTATING・lib/verbs.mjs で一致するか（ブラウザ不要）
+node test/balloon-merge.mjs # 命令統合（balloon・aiStatus models）。統合前と同じ結果・旧名の案内・destructiveIf・CLI保存
+node test/phase-c.mjs    # 参照画像（複数可）。偽のGoogleサーバーに届いた本文を見る
+node test/page-title.mjs # ページ見出し。紙面・保存・仕様・操作層の4経路
+node test/work-mode.mjs # ネーム列の開け閉め（#158）。表示・作品不変・保存・言語・API・旧 mode の互換（--node-onlyでNode部分のみ）
+node test/license-notice.mjs # 配布物のライセンスの表記（Apache-2.0）。ファイルの先頭・ヘルプの「このアプリについて」・describe・動くコマの HTML
+node test/hosted-ai-storage-88.mjs # 配布サイト版では AI の設定（koma-ai）を読み書きせず、前の版が残したものは起動時に読まずに消す。手元で開く版と koma serve は消さず、今までどおり保存する
+node test/serifd-label.mjs # 書体 serifD の表示名「ペン字風」。旧版（表示名「飾り明朝」）の作品を開いても書体は Zen Kurenaido のまま。8言語
+node test/image-deadline-r3.mjs # 画像の取り込みの処理期限（監査R3）。返ってこない復号・分解を期限で止め、後片付けをして IMAGE_TIMEOUT。作品は変わらず、あとで入れ直せる
+node test/serve-relay-headers.mjs # koma serve の AI 中継（/api/ai）の返事をページとして開かせない。HTML・SVG は octet-stream、全返事に CSP sandbox と nosniff。AI 機能は中継で動く
+node test/m17-outpath.mjs # 書き出し先の決まり（M-17）。拡張子は形式に合うものだけ・既にあるファイルは overwrite のときだけ上書き・リンクには書かない。CLI・MCP の書き出し口すべて
+node test/export-fonts-216.mjs # 書き出す前に Web 書体を待つ（#216）。表示していないページの書体も PNG・ZIP・動くコマの HTML に使われる。届かなければ上限で止め、fontsMissing とお知らせ
+node test/ai-key-note-r2.mjs # API キーの欄の上の案内（監査R2・案D）。file:// では4点すべて、koma serve では「ほかの HTML から読まれる」を除いて出す。公開サイト版には出ない
+node test/ai-need-158.mjs # #158 の2本目。鍵が無くても AI の道具を押せ、押すと AI設定を開いて①／②を案内する。操作層からは画面を開かない
+node test/start-158.mjs # #158 の3本目。新しい作品の3つの始め方。出る・消える条件、開くもの、配布サイト版で AI を出さない
+node test/phone-194.mjs # #194 スマホの画面。自動の切り替え・上1段のバー・下のタブと欄・パレットを元へ戻す・PC の画面へ・layout の操作層
+node test/ui.mjs         # 画面の好み。左右の入れ替え・節の折りたたみ・説明の出し入れ
+node test/clip.mjs       # はみ出し。コマの中／ページの中／どこでも自由
+node test/cutout.mjs     # 素材だけ作る／背景を抜く（クロマキー）
+node test/resolution.mjs # 解像度。素材の縮小上限と、OpenAI互換に送る大きさ
+node test/layout.mjs     # 画面の並び（3タブ・作業順）と、原稿の表示（拡大・回転・移動）
+node test/asset-options.mjs # 素材の指定（対象・効果・画風・動く素材のGIF）
+node test/image-gen-guard.mjs # 意図しない画像生成。IME確定・キー長押し・多重送信を偽AIの送信回数で見る
+node test/inspector-ux.mjs # 編集導線。レイヤー最上部・その場で素材追加・調整完了ボタン
+node test/numeric-controls.mjs # 数値調整（−／数値／＋）と画像・文字の拡大上限
+node test/i18n.mjs       # 表示言語（JA/EN）。ブラウザ言語判定・トグル・保存・AIプロンプト
+node test/panel-layer-bugs.mjs # B1〜B5。子コマ選択・斜めテンプレの重なり・濃さの対象・トーン重ね・層ラベル
+node test/html-injection.mjs # H-1。作業ファイル/API読込でのHTML注入防止、ID保持、編集・保存・Undo・PNG出力
+node test/balloon-validation.mjs # H-4。吹き出し数値の不正入力拒否、作品/Undo保持、正常値・描画・出力
+node test/gif-large.mjs # H-6。大画像GIFをNode/ブラウザで生成し、Pillowで全画素・フレーム・透過・時間を照合（Pillow必須）
+node test/grid-limits.mjs # H-7。空き領域の格子数8〜256、過大確保前の拒否、Node/ブラウザの境界値検証
+node test/sec03-image-limits.mjs # SEC-03/04。画像の取り込みの上限（大きさ・形式・画素・動く画像・コマ数・頂点数）と、断ったあとに作品・undo・保存が変わらないこと
+node test/sec05-external-send.mjs # SEC-05。AI が URL で返した画像の宛先（https だけ・手元や内部は断る・転送は追わない）、送るものの案内、開いただけでは送らない
+node test/make-evidence.mjs  # 切り抜きの比較画像を作り直す（docs/evidence/）
+node test/sync.mjs       # 同期サーバー。2画面での同時編集と競合
+```
+
+`smoke.mjs` は本物の MCP クライアントからサーバーを起動し、ツール一覧の取得、
+`applyPlan` によるページ組み立て、`imagePath` での画像投入、エラーコードの確認、
+ファイル書き出し、監査ログ、セッションの永続化までを通しで確認します。
+
+`phase-c.mjs` と `page-title.mjs` は、画面が「それらしく動いた」ことではなく、
+**外に出たもの**（送信された本文、書き出した PNG の画素、仕様の JSON）を見ます。
+`page-title.mjs` は Python の Pillow があれば、書き出した PNG を別実装で開いて
+見出しが実際に描かれているかまで確認します（無ければその節だけ飛ばします）。
+
+---
+
+## ビルド
+
+`studio.html` は生成物です。中核を直したら作り直してください。
+
+```bash
+node build.mjs      # src/core.mjs + src/studio.template.html → studio.html
+```
+
+---
+
+## 同時編集（AI と人が同じ文書を触る）
+
+同期サーバーを立てると、**AI の変更が人間のブラウザにその場で反映され、逆も同じ**になります。
+
+```bash
+node src/cli.mjs serve            # 同期サーバーを起動（既定 4711 番）
+```
+
+起動時に書き込みトークンが発行・表示されます。人間は表示された URL（`?token=` 付き）を、
+AI は `KOMA_SERVER` と `KOMA_SYNC_TOKEN` を使います。
+トークンは標準出力の JSON（`token` と `howto`）にだけ出ます。stderr やログには残しません。
+
+- **人間**：標準出力の `howto.human` の URL（`?token=` 付き）をブラウザで開く。
+  URL をそのまま共有するとトークンごと渡るので、送り先に注意してください
+- **AI**：`KOMA_SERVER=http://127.0.0.1:4711` と `KOMA_SYNC_TOKEN=<標準出力の token>` を環境変数に設定して CLI / MCP を使う
+
+サーバーは作品データを1つ預かり、書き換えるたびに版番号を上げて、開いている全員に通知します。
+ヘッダーに同期の状態が出ます（`同期中` / `↓ 誰かの変更を反映` / `⚠ 競合`）。
+
+### 競合したとき
+
+**黙って上書きしません。** 書き込みは自分が見た版番号を添えて送り、
+一致しなければ 409 を返して選択させます。
+
+- 相手が先に変更していた → 選択ダイアログ（「相手の内容を取り込む」／「自分の内容を残す」）
+- 手元に未保存の編集があるときに相手の変更が届いた → こちらも同じダイアログ。
+  **手元の編集を勝手に捨てません**
+
+ヘッドレス（CLI / MCP）からは `project` の `action:"conflict"` で同じ解決ができます
+（`take:"local"`＝自分の内容を残す、`take:"remote"`＝相手を取り込む）。
+`state` は同期モードのときだけ `sync:{rev, conflict}` を返します。
+
+MCP から使う場合は、設定の `env` に `KOMA_SERVER` と `KOMA_SYNC_TOKEN` を足してください。
+
+```json
+{ "mcpServers": { "koma-studio": {
+    "command": "node",
+    "args": ["/絶対パス/canva-4koma-frame/tools/src/mcp.mjs"],
+    "env": { "KOMA_SERVER": "http://127.0.0.1:4711",
+             "KOMA_SYNC_TOKEN": "<koma serve が表示した token>" } } } }
+```
+
+---
+
+## 制約
+
+- 同時編集はサーバーを立てたときだけ働きます。`file://` で開いた場合は従来どおり単独動作です
+- 同時編集はページ単位ではなく**作品全体**の置き換えです。同じページを2人で同時に触ると競合します
+- 同期サーバーの**書き込み**（`PUT /api/doc`）にはトークンが必要です（起動時に発行・表示、`KOMA_SYNC_TOKEN` で固定可）。
+  読み取り（文書・版番号・通知・画面）は既定で開放です。`KOMA_SYNC_READ_TOKEN` を設定したときだけ読み取りにもトークンを要求します（既存利用を壊さないための任意制）。
+  残留リスクとして、同一マシンの他プロセスは文書を読めます。
+  待ち受けは既定でループバック（`127.0.0.1`）のみで、外部からの `Host` / `Origin` は拒否します
+- セッションファイルには画像が data URL で入るため、**大きくなります**（20ページ規模では数十MB）
+- サーバー側（CLI／MCP）の PNG 書き出しは、**実行環境の日本語フォントに依存します**。Linux コンテナでは `fonts-noto-cjk` 等を入れてください（ブラウザ表示の既定は OS の書体。Google Fonts の書体は、それを表示するとき＝選んだとき・描き文字を足したとき・その書体を使った作品を開いたとき〔起動時の復元を含む〕に読み込む）
+- ヘッドレス Chromium を起動するため、初回のツール呼び出しに数秒かかります
+
+## AI提供元への中継（CORS対策）
+
+提供元によっては、ブラウザからの直接呼び出しを CORS で拒否します。実測で
+**OpencodeZen** がこれに該当しました（`https://opencode.ai/zen/v1`・2026-09-09）。
+
+`koma serve` で開いた場合、AI への通信はサーバー（`POST /api/ai`）が代わりに行います。
+Node にはブラウザのような同一生成元制限がないため、CORS で拒否される提供元も使えます。
+`file://` で開いた場合の挙動は従来どおり（直接呼び出し）で、単一ファイル配布は壊れません。
+
+| 開き方 | AI への通信 | CORS を拒否する提供元 |
+| :--- | :--- | :--- |
+| `file://` でそのまま開く | ブラウザから直接 | 使えない |
+| `koma serve` で開く | サーバーが中継 | **使える** |
+| 配布サイト（静的ホスト） | **使えない（`NO_RELAY`）** | — |
+
+配布サイト版（`/api/ai` の無い静的ホスト）では、AI 機能は機械可読エラー `NO_RELAY` で断ります。
+**APIキーは一切送りません**（設定済みでも送らない。Issue #71）。中継の有無は起動時に判定し、
+`ensureRelay()` 1か所に集約しています。AI の道具（ネーム列の上の欄・画像パレットの AI の欄・AI設定）も配布サイト版では出しません。
+
+中継は踏み台にされないよう3つで塞いでいます。
+
+1. 転送先は `tools/src/server.mjs` の `AI_HOSTS` にあるホストのみ（内部アドレスへは飛ばない）。`AI_HOSTS` は、画面の提供元の表と同じ core の表（`AI_DEFAULTS`・`AI_OTHER_PROVIDERS`）の接続先から作る
+2. `https` のみ
+3. `Origin` がこのサーバー自身のときだけ受け付ける（他サイトから使えない）
+
+転送するヘッダも認証系に限定しており、利用者の Cookie は送りません。
+提供元を増やすときは `src/core.mjs` の `AI_OTHER_PROVIDERS` に足してください（画面の選択肢と中継の許可先の両方に入ります）。
+
+
+## dev.44 の変更（AIエージェント向け）
+
+- `state {detail:true}` は `elements` と `pageLayers`、コマの固定状態も返す。画像本文は含まない。
+- `state {format:"spec",withImages:true}` → `applySpec` で、ID・読み順・重なり順・直描き層・吹き出しの幾何を保持する。画像本文のない仕様は可搬なバックアップではない。
+- 同じ作品を編集するときは `state {format:"spec"}` の軽量な仕様も使える。画像本文が省略された層は、ページ・コマ・層の安定IDで現在の画像を再利用する。参照できない画像や壊れた画像は `BAD_IMAGE` で作品全体の変更を拒否する。別の作品へ渡すときは `withImages:true` が必要。
+- `applySpec` の処理中に人や別のAIが編集すると `TARGET_CHANGED` で拒否する。最新の状態を取り直して変更を組み直す。失敗した処理は、その間の編集とUndo/Redoを消さない。
+- `pages {action:"liftLayer"|"returnLayer",panelId,layerId}` で画像/トーンをコマとページの間で移す。`reshapePanel {action:"lock",panelId,locked:true|false}` で固定状態を設定する。
+- `aiStatus {action:"set",which:"image",copyFrom:"text"}` は対応する構成AIの提供元・キー・接続先をコピーする。モデルは別設定。コピー後の変更は独立。提供元/接続先変更でキーを明示しなければ旧キーを消去する。
+- `export {what:"pdf",outPath:"comic.pdf"}`、CLIは `koma export --what pdf --out comic.pdf`。上限200ページ・総4,000万画素。編集用バックアップは作品JSONを使う。
+- `export {what:"html",outPath:"moving.html"}`（CLIは `koma export --what html --out moving.html`）で、読む人がコマの枠を動かせる1つの HTML（動くコマ。#183）を書き出す。絵はページに止まり、コマの外に隠れていた部分が見えてくる。吹き出しはコマに付いていく。`pages` で範囲を指定できる（既定は全部）。絵は画像として中に入れるので大きくなる。
+- `export {what:"mp4",motion:<記録ファイルの中身>,outPath:…}`（CLIは `koma export --what mp4 --motion rec.komarec.json --out moves.mp4`）で、画面の「操作の録画」で作った記録（`.komarec.json`）から、コマの形を動かす様子の MP4（H.264・30fps・音声なし）を作る。記録は検査と照合（ページ・コマの一覧・判型）を通ったものだけ使う。`motion` を省くと画面で今持っている記録を使い、`export {what:"motion"}` でその記録を取り出せる。H.264 に変換できないブラウザ（Playwright 同梱の Chromium など）では `VIDEO_UNAVAILABLE`。設計は `docs/design/motion-record.md`。
+- `export {what:"gif"|"webm",moving:"weak"|"normal"|"strong"|true,outPath:…}`（CLIは `koma export --what gif --moving normal --out moving.gif`）で、動くコマ（枠が曲がって、まっすぐに戻る。#183）を記録する。コマ撮りの人形・動く素材は動いたまま。長さは動くものどれもの1周の倍数で3秒以上（12秒まで）なので、継ぎ目なくループする。今のページ。
+- `KOMA_SERVER` 指定時の接続失敗はエラー。別のローカル作品へ自動切替しない。`KOMA_SYNC_READ_TOKEN` を設定したらクライアントにも同じ環境変数を渡す。人間用URLは `?token=<write>&readToken=<read>`（serveの案内に表示）。
+- MCPの `saveError` またはCLIの非ゼロ終了は、操作の結果を保存できていない可能性を示す。元操作を無条件に再実行せず、状態と接続・競合を確認して保存をやり直す。
+- 試験用Pythonには `Pillow` と `pypdf` が必要。`KOMA_PDF_PYTHON` でPDF検証用のPythonを指定できる。製品の追加依存ではない。
+

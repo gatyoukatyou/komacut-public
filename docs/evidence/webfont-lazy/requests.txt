@@ -1,0 +1,54 @@
+# 起動（作品なし）
+起動直後の外部要求: 0件
+
+# 復元（v4wedge・文字なしを保存→再読込）
+復元後の外部要求: 0件
+
+# 書体を選ぶ（見出し「あ」に各書体を割当）
+sans（既定のゴシック）: 0件
+mincho（既定の明朝）: 0件
+REQ https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;900&display=swap
+REQ https://fonts.gstatic.com/s/zenmarugothic/v19/o-0XIpIxzW5b-RxT-6A8jWAtCp-caW9yO5Cb36v1vg.woff2
+REQ https://fonts.gstatic.com/s/zenmarugothic/v19/o-0XIpIxzW5b-RxT-6A8jWAtCp-caW9COZqc_am_qlmzXUwN6k5QM5oCrTKUrBY1uqOu.119.woff2
+maru: 3件 family=Zen+Maru+Gothic:wght@500;900&display=swap https://fonts.gstatic.com/s/zenmarugothic/v19/o-0XIpIxzW5b-RxT-6A8jWAtCp-caW9yO5Cb36v1vg.woff2 https://fonts.gstatic.com/s/zenmarugothic/v19/o-0XIpIxzW5b-RxT-6A8jWAtCp-caW9COZqc_am_qlmzXUwN6k5QM5oCrTKUrBY1uqOu.119.woff2
+REQ https://fonts.googleapis.com/css2?family=RocknRoll+One&display=swap
+REQ https://fonts.gstatic.com/s/zenmarugothic/v19/o-0XIpIxzW5b-RxT-6A8jWAtCp-cGWtCOZqc_am_qlmzXUwN6k5QM5oCrTKUrBY1uqOu.119.woff2
+REQ https://fonts.gstatic.com/s/zenmarugothic/v19/o-0XIpIxzW5b-RxT-6A8jWAtCp-cGWtyO5Cb36v1vg.woff2
+REQ https://fonts.gstatic.com/s/rocknrollone/v16/kmK7ZqspGAfCeUiW6FFlmEC9suJrsplcQxY.woff2
+REQ https://fonts.gstatic.com/s/rocknrollone/v16/kmK7ZqspGAfCeUiW6FFlmEC9guBhtbteCQI6Ga_1strNXD5XVkcv0IOvENQPuA.119.woff2
+pop: 5件 family=RocknRoll+One&display=swap https://fonts.gstatic.com/s/zenmarugothic/v19/o-0XIpIxzW5b-RxT-6A8jWAtCp-cGWtCOZqc_am_qlmzXUwN6k5QM5oCrTKUrBY1uqOu.119.woff2 https://fonts.gstatic.com/s/zenmarugothic/v19/o-0XIpIxzW5b-RxT-6A8jWAtCp-cGWtyO5Cb36v1vg.woff2 https://fonts.gstatic.com/s/rocknrollone/v16/kmK7ZqspGAfCeUiW6FFlmEC9suJrsplcQxY.woff2 https://fonts.gstatic.com/s/rocknrollone/v16/kmK7ZqspGAfCeUiW6FFlmEC9guBhtbteCQI6Ga_1strNXD5XVkcv0IOvENQPuA.119.woff2
+REQ https://fonts.googleapis.com/css2?family=Dela+Gothic+One&display=swap
+REQ https://fonts.gstatic.com/s/delagothicone/v19/hESp6XxvMDRA-2eD0lXpDa6QkBA2QkEIYgpLUQ.woff2
+REQ https://fonts.gstatic.com/s/delagothicone/v19/hESp6XxvMDRA-2eD0lXpDa6QkBAGQEsPQAgBRQGhdlWTf4ifQMmxfTPxmI8D_A6A.119.woff2
+heavy: 3件 family=Dela+Gothic+One&display=swap https://fonts.gstatic.com/s/delagothicone/v19/hESp6XxvMDRA-2eD0lXpDa6QkBA2QkEIYgpLUQ.woff2 https://fonts.gstatic.com/s/delagothicone/v19/hESp6XxvMDRA-2eD0lXpDa6QkBAGQEsPQAgBRQGhdlWTf4ifQMmxfTPxmI8D_A6A.119.woff2
+REQ https://fonts.googleapis.com/css2?family=Yomogi&display=swap
+REQ https://fonts.gstatic.com/s/yomogi/v13/VuJwdNrS2ZL7rpo_X4b4FotuYQ.woff2
+REQ https://fonts.gstatic.com/s/yomogi/v13/VuJwdNrS2ZL7rpoPXYz_NIkkdRFN1SqlxV6JCrStIYG3_htlazPv.119.woff2
+hand: 3件 family=Yomogi&display=swap https://fonts.gstatic.com/s/yomogi/v13/VuJwdNrS2ZL7rpo_X4b4FotuYQ.woff2 https://fonts.gstatic.com/s/yomogi/v13/VuJwdNrS2ZL7rpoPXYz_NIkkdRFN1SqlxV6JCrStIYG3_htlazPv.119.woff2
+REQ https://fonts.googleapis.com/css2?family=Zen+Kurenaigo&display=swap
+serifD: 1件 family=Zen+Kurenaigo&display=swap
+REQ https://fonts.googleapis.com/css2?family=M+PLUS+1p:wght@500;800&display=swap
+REQ https://fonts.gstatic.com/s/mplus1p/v33/e3tmeuShHdiFyPFzBRrQWBIQfEnXgPRE4g.woff2
+REQ https://fonts.gstatic.com/s/mplus1p/v33/e3tmeuShHdiFyPFzBRrQWBIgfkPQovYO9o0lb_RtjAQ8AX7S_SJVJDsumhry.119.woff2
+gothicB: 3件 family=M+PLUS+1p:wght@500;800&display=swap https://fonts.gstatic.com/s/mplus1p/v33/e3tmeuShHdiFyPFzBRrQWBIQfEnXgPRE4g.woff2 https://fonts.gstatic.com/s/mplus1p/v33/e3tmeuShHdiFyPFzBRrQWBIgfkPQovYO9o0lb_RtjAQ8AX7S_SJVJDsumhry.119.woff2
+REQ https://fonts.googleapis.com/css2?family=M+PLUS+1+Code:wght@500;700&display=swap
+REQ https://fonts.gstatic.com/s/mplus1code/v17/ypvfbXOOx2xFpzmYJS3N2_J2rh9StGT3kZg.woff2
+REQ https://fonts.gstatic.com/s/mplus1code/v17/ypvfbXOOx2xFpzmYJS3N2_J2nh1Ys0b124w579Ik4zCHJetLK-Q8m1jmmrxWIQ.119.woff2
+mono: 3件 family=M+PLUS+1+Code:wght@500;700&display=swap https://fonts.gstatic.com/s/mplus1code/v17/ypvfbXOOx2xFpzmYJS3N2_J2rh9StGT3kZg.woff2 https://fonts.gstatic.com/s/mplus1code/v17/ypvfbXOOx2xFpzmYJS3N2_J2nh1Ys0b124w579Ik4zCHJetLK-Q8m1jmmrxWIQ.119.woff2
+REQ https://fonts.googleapis.com/css2?family=Reggae+One&display=swap
+REQ https://fonts.gstatic.com/s/reggaeone/v19/7r3DqX5msMIkeuwJwOJtzalB58P9ito.woff2
+REQ https://fonts.gstatic.com/s/reggaeone/v19/7r3DqX5msMIkeuwJwOJt_atL4OH_wM4T9yE0Vefd3ZdjIYGAoAInpyaC0A.119.woff2
+popB: 3件 family=Reggae+One&display=swap https://fonts.gstatic.com/s/reggaeone/v19/7r3DqX5msMIkeuwJwOJtzalB58P9ito.woff2 https://fonts.gstatic.com/s/reggaeone/v19/7r3DqX5msMIkeuwJwOJt_atL4OH_wM4T9yE0Vefd3ZdjIYGAoAInpyaC0A.119.woff2
+REQ https://fonts.googleapis.com/css2?family=Yuji+Syuku&display=swap
+REQ https://fonts.gstatic.com/s/yujisyuku/v8/BngNUXdTV3vO6Lw5ApOPmPDqw4qD6Rg.woff2
+REQ https://fonts.gstatic.com/s/yujisyuku/v8/BngNUXdTV3vO6Lw5ApOPqPLgxKiBowyIa5KJNKbYDTcDIrTDs7fWGS8u_A.119.woff2
+brush: 3件 family=Yuji+Syuku&display=swap https://fonts.gstatic.com/s/yujisyuku/v8/BngNUXdTV3vO6Lw5ApOPmPDqw4qD6Rg.woff2 https://fonts.gstatic.com/s/yujisyuku/v8/BngNUXdTV3vO6Lw5ApOPqPLgxKiBowyIa5KJNKbYDTcDIrTDs7fWGS8u_A.119.woff2
+REQ https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700&display=swap
+REQ https://fonts.gstatic.com/s/zenkakugothicnew/v18/gNMVW2drQpDw0GjzrVNFf_valaDBcznOqodNWWPYTUtP2d4.woff2
+REQ https://fonts.gstatic.com/s/zenkakugothicnew/v18/gNMVW2drQpDw0GjzrVNFf_valaDBcznOqodNaWHSSmlNk8rxVYz1keqDognBR0dnbIQ0DZlb2g.119.woff2
+slim: 3件 family=Zen+Kaku+Gothic+New:wght@500;700&display=swap https://fonts.gstatic.com/s/zenkakugothicnew/v18/gNMVW2drQpDw0GjzrVNFf_valaDBcznOqodNWWPYTUtP2d4.woff2 https://fonts.gstatic.com/s/zenkakugothicnew/v18/gNMVW2drQpDw0GjzrVNFf_valaDBcznOqodNaWHSSmlNk8rxVYz1keqDognBR0dnbIQ0DZlb2g.119.woff2
+brush を再選択（重複排除）: 0件
+読込済み link 数: 10件（使用した10書体ぶん）
+
+# オフラインで書き出し
+オフライン（Webフォント読込不可）で brush を選んで PNG 書き出し: 例外 0件

@@ -1,0 +1,482 @@
+{
+ "v": 3,
+ "page": "v",
+ "rtl": false,
+ "gutter": 17,
+ "margin": 120,
+ "stroke": 5,
+ "radius": 0,
+ "style": "monochrome pen and ink line art only, clean uniform linework, no screentone, no shading, white background",
+ "styleRef": "",
+ "credit": "＠コマ割りテンプレート・スタジオ",
+ "showCredit": true,
+ "assets": [
+  {
+   "id": "a9",
+   "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+   "prompt": "Gemini_Generated_Image_m34mghm34mghm34m.jpeg",
+   "at": 1789216271026,
+   "w": 1024,
+   "h": 559,
+   "bytes": 70227,
+   "fmt": "jpeg",
+   "ext": "jpg",
+   "origin": ""
+  },
+  {
+   "id": "a12",
+   "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+   "prompt": "e1546_1.png",
+   "at": 1789217571804,
+   "w": 512,
+   "h": 513,
+   "bytes": 193770,
+   "fmt": "png",
+   "ext": "png",
+   "origin": ""
+  },
+  {
+   "id": "a15",
+   "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+   "prompt": "e1678.gif",
+   "at": 1789217653623,
+   "w": 367,
+   "h": 350,
+   "bytes": 6586,
+   "fmt": "png",
+   "ext": "png",
+   "origin": ""
+  },
+  {
+   "id": "a17",
+   "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+   "prompt": "e1545_1.png",
+   "at": 1789217737620,
+   "w": 512,
+   "h": 341,
+   "bytes": 56798,
+   "fmt": "png",
+   "ext": "png",
+   "origin": ""
+  },
+  {
+   "id": "a18",
+   "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+   "prompt": "",
+   "at": 1789483621978,
+   "w": 1024,
+   "h": 1024,
+   "bytes": 44486,
+   "fmt": "png",
+   "ext": "png",
+   "origin": "hand"
+  },
+  {
+   "id": "a37",
+   "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+   "prompt": "20260915_Gemini_Image_02_transparent.png",
+   "at": 1789485980180,
+   "w": 537,
+   "h": 1024,
+   "bytes": 443302,
+   "fmt": "png",
+   "ext": "png",
+   "origin": "upload"
+  }
+ ],
+ "pages": [
+  {
+   "id": "pg0",
+   "tpl": "v4wedge",
+   "panels": [
+    {
+     "id": "p2",
+     "poly": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       1,
+       0.24
+      ],
+      [
+       0,
+       0.24
+      ]
+     ],
+     "bleed": false,
+     "layers": [],
+     "prompt": "",
+     "style": "",
+     "refAssets": []
+    },
+    {
+     "id": "p1",
+     "poly": [
+      [
+       0,
+       0.24
+      ],
+      [
+       1,
+       0.24
+      ],
+      [
+       1,
+       0.48
+      ],
+      [
+       0,
+       0.48
+      ]
+     ],
+     "bleed": false,
+     "layers": [
+      {
+       "id": "l13",
+       "kind": "image",
+       "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+       "sx": 22.78389538885051,
+       "sy": 49.088093599449394,
+       "scale": 100,
+       "rot": 0,
+       "opacity": 100,
+       "visible": true,
+       "speed": 1,
+       "offset": 0,
+       "clip": true
+      },
+      {
+       "id": "l16",
+       "kind": "image",
+       "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+       "sx": -53.16798762663797,
+       "sy": 17.409223778759497,
+       "scale": 100,
+       "rot": 0,
+       "opacity": 100,
+       "visible": true,
+       "speed": 1,
+       "offset": 0,
+       "clip": true
+      },
+      {
+       "id": "l20",
+       "kind": "tone",
+       "tone": "cross",
+       "opacity": 100,
+       "visible": true
+      },
+      {
+       "id": "l19",
+       "kind": "image",
+       "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+       "sx": 205.82987551867217,
+       "sy": -46.54564315352695,
+       "scale": 100,
+       "rot": 0,
+       "opacity": 100,
+       "visible": false,
+       "speed": 1,
+       "offset": 0,
+       "clip": true
+      }
+     ],
+     "prompt": "",
+     "style": "",
+     "refAssets": []
+    },
+    {
+     "id": "p3",
+     "poly": [
+      [
+       0,
+       0.48
+      ],
+      [
+       1,
+       0.48
+      ],
+      [
+       0.998435756658309,
+       0.9546215828611693
+      ],
+      [
+       -0.0015642433416908931,
+       0.9546215828611693
+      ]
+     ],
+     "bleed": false,
+     "layers": [
+      {
+       "id": "l10",
+       "kind": "tone",
+       "tone": "gradR",
+       "opacity": 60,
+       "visible": true
+      },
+      {
+       "id": "l8",
+       "kind": "image",
+       "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+       "sx": 216.50587956693226,
+       "sy": 115.36257946110777,
+       "scale": 82,
+       "rot": 0,
+       "opacity": 100,
+       "visible": true,
+       "speed": 1,
+       "offset": 0,
+       "clip": true
+      }
+     ],
+     "prompt": "",
+     "style": "",
+     "refAssets": [
+      "a9"
+     ]
+    },
+    {
+     "id": "p7",
+     "poly": [
+      [
+       -0.0034568792673620443,
+       0.9292539672194832
+      ],
+      [
+       0.9981073640743289,
+       0.5746323843583139
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       0,
+       1
+      ]
+     ],
+     "bleed": false,
+     "layers": [],
+     "prompt": "",
+     "style": "",
+     "refAssets": []
+    }
+   ],
+   "objects": [],
+   "title": "第１話　出会い",
+   "showTitle": true,
+   "titleFont": "mincho",
+   "titleSize": 48,
+   "author": "ガチョウ課長",
+   "authorFont": "sans",
+   "authorSize": 30
+  },
+  {
+   "id": "pg21",
+   "tpl": "inset2",
+   "panels": [
+    {
+     "id": "p22",
+     "poly": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       0,
+       1
+      ]
+     ],
+     "bleed": false,
+     "layers": [
+      {
+       "id": "l32",
+       "kind": "tone",
+       "tone": "white",
+       "opacity": 100,
+       "visible": true
+      },
+      {
+       "id": "l31",
+       "kind": "tone",
+       "tone": "flashW",
+       "opacity": 65,
+       "visible": true
+      },
+      {
+       "id": "l30",
+       "kind": "tone",
+       "tone": "hatch",
+       "opacity": 27,
+       "visible": true
+      },
+      {
+       "id": "l34",
+       "kind": "image",
+       "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+       "sx": 0,
+       "sy": 0,
+       "scale": 100,
+       "rot": 0,
+       "opacity": 100,
+       "visible": true,
+       "speed": 1,
+       "offset": 0,
+       "clip": true
+      },
+      {
+       "id": "l33",
+       "kind": "image",
+       "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+       "sx": 0,
+       "sy": 0,
+       "scale": 100,
+       "rot": 0,
+       "opacity": 100,
+       "visible": true,
+       "speed": 1,
+       "offset": 0,
+       "clip": true
+      },
+      {
+       "id": "l35",
+       "kind": "image",
+       "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+       "sx": 0,
+       "sy": 0,
+       "scale": 100,
+       "rot": 0,
+       "opacity": 0,
+       "visible": true,
+       "speed": 1,
+       "offset": 0,
+       "clip": true
+      },
+      {
+       "id": "l36",
+       "kind": "image",
+       "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+       "sx": 64.04742436631238,
+       "sy": 33.17661488143915,
+       "scale": 100,
+       "rot": 0,
+       "opacity": 100,
+       "visible": true,
+       "speed": 1,
+       "offset": 0,
+       "clip": true
+      }
+     ],
+     "prompt": "",
+     "style": "",
+     "refAssets": []
+    },
+    {
+     "id": "p23",
+     "poly": [
+      [
+       0.07121912665481132,
+       0.2389990559072679
+      ],
+      [
+       0.4112191266548113,
+       0.2389990559072679
+      ],
+      [
+       0.4112191266548113,
+       0.4389990559072679
+      ],
+      [
+       0.07121912665481132,
+       0.4389990559072679
+      ]
+     ],
+     "bleed": false,
+     "layers": [
+      {
+       "id": "l27",
+       "kind": "image",
+       "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+       "sx": 0,
+       "sy": 0,
+       "scale": 100,
+       "rot": 0,
+       "opacity": 100,
+       "visible": true,
+       "speed": 1,
+       "offset": 0,
+       "clip": true
+      }
+     ],
+     "prompt": "",
+     "style": "",
+     "refAssets": []
+    },
+    {
+     "id": "p24",
+     "poly": [
+      [
+       0.62,
+       0.76
+      ],
+      [
+       0.96,
+       0.76
+      ],
+      [
+       0.96,
+       0.96
+      ],
+      [
+       0.62,
+       0.96
+      ]
+     ],
+     "bleed": false,
+     "layers": [
+      {
+       "id": "l28",
+       "kind": "image",
+       "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+       "sx": 12.520746887966652,
+       "sy": 49.51244813278004,
+       "scale": 100,
+       "rot": 0,
+       "opacity": 100,
+       "visible": true,
+       "speed": 1,
+       "offset": 0,
+       "clip": true
+      }
+     ],
+     "prompt": "",
+     "style": "",
+     "refAssets": []
+    }
+   ],
+   "objects": [],
+   "title": "",
+   "showTitle": false,
+   "titleFont": "mincho",
+   "titleSize": 60,
+   "author": "",
+   "authorFont": "sans",
+   "authorSize": 55
+  }
+ ],
+ "cur": 1
+}

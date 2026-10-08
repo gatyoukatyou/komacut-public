@@ -1,0 +1,439 @@
+{
+ "steps": [
+  {
+   "label": "add: コマの中の吹き出し",
+   "result": {
+    "ok": true,
+    "balloonId": "o10",
+    "type": "bubble",
+    "panelId": "p6"
+   }
+  },
+  {
+   "label": "add: ページ直置き",
+   "result": {
+    "ok": true,
+    "balloonId": "o12",
+    "type": "rect",
+    "panelId": "p7"
+   }
+  },
+  {
+   "label": "add: どこでも自由の描き文字",
+   "result": {
+    "ok": true,
+    "balloonId": "o13",
+    "type": "fx",
+    "panelId": null
+   }
+  },
+  {
+   "label": "add: コマ指定なしのナレーション",
+   "result": {
+    "ok": true,
+    "balloonId": "o14",
+    "type": "narration",
+    "panelId": null
+   }
+  },
+  {
+   "label": "add: 不明な type",
+   "result": {
+    "ok": false,
+    "error": {
+     "code": "BAD_TYPE",
+     "message": "不明な type: speech",
+     "hint": "使えるのは bubble, rect, think, flash, narration, text, fx"
+    }
+   }
+  },
+  {
+   "label": "add: 不明な clip",
+   "result": {
+    "ok": false,
+    "error": {
+     "code": "BAD_CLIP",
+     "message": "不明な clip: nope",
+     "hint": "使えるのは 'panel'（コマの中）/ 'page'（ページの中）/ 'free'（どこでも自由）"
+    }
+   }
+  },
+  {
+   "label": "add: 無いコマ",
+   "result": {
+    "ok": false,
+    "error": {
+     "code": "PANEL_NOT_FOUND",
+     "message": "コマが見つかりません: no-such-panel",
+     "hint": "state で確認してください"
+    }
+   }
+  },
+  {
+   "label": "set: 本文と見た目",
+   "result": {
+    "ok": true,
+    "balloonId": "o10",
+    "clip": "panel"
+   }
+  },
+  {
+   "label": "set: 描き文字の様式と回転",
+   "result": {
+    "ok": true,
+    "balloonId": "o13",
+    "clip": "free"
+   }
+  },
+  {
+   "label": "set: 自由配置と大きさ",
+   "result": {
+    "ok": true,
+    "balloonId": "o10",
+    "clip": "free"
+   }
+  },
+  {
+   "label": "set: 別のコマへ収める",
+   "result": {
+    "ok": true,
+    "balloonId": "o10",
+    "clip": "panel"
+   }
+  },
+  {
+   "label": "set: 最前面へ",
+   "result": {
+    "ok": true,
+    "balloonId": "o12",
+    "clip": "page"
+   }
+  },
+  {
+   "label": "set: 吹き出しの rot は断る",
+   "result": {
+    "ok": false,
+    "error": {
+     "code": "BAD_ROT",
+     "message": "rot は描き文字（fx）のみ有効です",
+     "hint": "吹き出しの角度を変えたい場合は fxStyle の描き文字を使ってください"
+    }
+   }
+  },
+  {
+   "label": "set: 範囲外の行間は断る",
+   "result": {
+    "ok": false,
+    "error": {
+     "code": "BAD_BALLOON_NUMBER",
+     "message": "lh は 100〜220の数値で指定してください",
+     "hint": "行間です（GUIと同じ。既定145）。変更しない場合は項目を省略してください"
+    }
+   }
+  },
+  {
+   "label": "set: 無い吹き出し",
+   "result": {
+    "ok": false,
+    "error": {
+     "code": "BALLOON_NOT_FOUND",
+     "message": "見つかりません: o-none",
+     "hint": "state で balloons の id を確認してください"
+    }
+   }
+  },
+  {
+   "label": "delete: ナレーション",
+   "result": {
+    "ok": true,
+    "deleted": "o14",
+    "remaining": 3
+   }
+  },
+  {
+   "label": "delete: 無い吹き出し",
+   "result": {
+    "ok": false,
+    "error": {
+     "code": "BALLOON_NOT_FOUND",
+     "message": "見つかりません: o-none",
+     "hint": "state で確認してください"
+    }
+   }
+  },
+  {
+   "label": "undo 1回",
+   "result": {
+    "ok": true,
+    "direction": "undo",
+    "remaining": 10,
+    "redo": 1
+   }
+  },
+  {
+   "label": "models: 画像AIは未設定",
+   "result": {
+    "ok": false,
+    "error": {
+     "code": "NOT_CONFIGURED",
+     "message": "画像AIは設定されていません",
+     "hint": "「⚙ AI設定」で提供元を選ぶか、aiStatus {action:\"set\", which:\"image\", provider:\"...\"} で設定してください"
+    }
+   }
+  },
+  {
+   "label": "models: 既定（text）",
+   "result": {
+    "ok": true,
+    "models": [
+     "model-a",
+     "model-b",
+     "model-c"
+    ],
+    "truncated": false,
+    "count": 3,
+    "filtered": true
+   }
+  },
+  {
+   "label": "models: text を明示",
+   "result": {
+    "ok": true,
+    "models": [
+     "model-a",
+     "model-b",
+     "model-c"
+    ],
+    "truncated": false,
+    "count": 3,
+    "filtered": true
+   }
+  }
+ ],
+ "spec": {
+  "page": {
+   "shape": "v",
+   "rtl": true,
+   "gutter": 18,
+   "margin": 40,
+   "stroke": 7,
+   "radius": 0
+  },
+  "pages": [
+   {
+    "id": "pg5",
+    "template": "v4ochi",
+    "elements": [
+     {
+      "t": "panel",
+      "id": "p6"
+     },
+     {
+      "t": "panel",
+      "id": "p7"
+     },
+     {
+      "t": "panel",
+      "id": "p8"
+     },
+     {
+      "t": "panel",
+      "id": "p9"
+     },
+     {
+      "t": "object",
+      "id": "o12"
+     },
+     {
+      "t": "object",
+      "id": "o13"
+     },
+     {
+      "t": "object",
+      "id": "o14"
+     },
+     {
+      "t": "object",
+      "id": "o10"
+     }
+    ],
+    "pageLayers": [],
+    "looseBalloons": [
+     {
+      "id": "o13",
+      "type": "fx",
+      "text": "ドン",
+      "x": 401.4,
+      "y": 851.54,
+      "w": 277.2,
+      "h": 216.92,
+      "size": 110,
+      "autoFit": true,
+      "rot": 15,
+      "clip": "free"
+     },
+     {
+      "id": "o14",
+      "type": "narration",
+      "text": "N",
+      "x": 493.23947265625,
+      "y": 890.502,
+      "w": 93.5210546875,
+      "h": 138.99599999999998,
+      "size": 44,
+      "tail": 215,
+      "bold": false,
+      "color": "#111111",
+      "autoFit": true,
+      "lh": 145,
+      "cols": 9,
+      "clip": "free"
+     }
+    ],
+    "panels": [
+     {
+      "id": "p6",
+      "lock": true,
+      "prompt": ""
+     },
+     {
+      "id": "p7",
+      "lock": true,
+      "prompt": "",
+      "layers": [
+       {
+        "id": "l15",
+        "kind": "object",
+        "objectId": "o10",
+        "visible": true
+       }
+      ],
+      "balloons": [
+       {
+        "id": "o10",
+        "type": "bubble",
+        "text": "A2",
+        "x": -20,
+        "y": 100,
+        "w": 300,
+        "h": 200,
+        "size": 40,
+        "tail": 90,
+        "bold": true,
+        "color": "#111111",
+        "autoFit": false,
+        "font": "brush",
+        "vertical": true,
+        "outline": true,
+        "lineStyle": "cloud",
+        "lh": 160,
+        "cols": 10
+       },
+       {
+        "id": "o12",
+        "type": "rect",
+        "text": "B",
+        "x": 494.9631640625,
+        "y": 399.2782,
+        "w": 90.073671875,
+        "h": 138.99599999999998,
+        "size": 44,
+        "tail": 215,
+        "bold": false,
+        "color": "#111111",
+        "autoFit": true,
+        "lh": 145,
+        "cols": 9,
+        "clip": "page"
+       }
+      ]
+     },
+     {
+      "id": "p8",
+      "lock": true,
+      "prompt": ""
+     },
+     {
+      "id": "p9",
+      "lock": true,
+      "prompt": ""
+     }
+    ]
+   }
+  ],
+  "assets": []
+ },
+ "balloons": [
+  {
+   "id": "o10",
+   "type": "bubble",
+   "panelId": "p7",
+   "clipped": true,
+   "clip": "panel",
+   "text": "A2",
+   "x": -20,
+   "y": 100,
+   "w": 300,
+   "h": 200,
+   "size": 40,
+   "vertical": true,
+   "font": "brush",
+   "lineStyle": "cloud",
+   "lh": 160,
+   "cols": 10
+  },
+  {
+   "id": "o13",
+   "type": "fx",
+   "panelId": null,
+   "clipped": false,
+   "clip": "free",
+   "text": "ドン",
+   "x": 401,
+   "y": 852,
+   "w": 277,
+   "h": 217,
+   "size": 110,
+   "vertical": false,
+   "fx": "impact",
+   "lineStyle": "straight",
+   "rot": 15
+  },
+  {
+   "id": "o14",
+   "type": "narration",
+   "panelId": null,
+   "clipped": false,
+   "clip": "free",
+   "text": "N",
+   "x": 493,
+   "y": 891,
+   "w": 94,
+   "h": 139,
+   "size": 44,
+   "vertical": false,
+   "font": "sans",
+   "lineStyle": "straight",
+   "lh": 145,
+   "cols": 9
+  },
+  {
+   "id": "o12",
+   "type": "rect",
+   "panelId": "p7",
+   "clipped": false,
+   "clip": "page",
+   "text": "B",
+   "x": 495,
+   "y": 399,
+   "w": 90,
+   "h": 139,
+   "size": 44,
+   "vertical": false,
+   "font": "sans",
+   "lineStyle": "straight",
+   "lh": 145,
+   "cols": 9
+  }
+ ]
+}

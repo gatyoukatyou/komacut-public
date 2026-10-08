@@ -1,0 +1,92 @@
+name: test
+
+# 全試験を回す。push と pull request のたびに動く
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 依存（tools）
+        run: cd tools && npm ci
+
+      - name: Chromium（Playwright）
+        run: cd tools && npx playwright install --with-deps chromium
+
+      - name: Pillow・pypdf（画像とPDFを別実装で検証）
+        run: pip install Pillow pypdf
+
+      - name: 日本語フォント（既定のゴシック／明朝の描画に必要）
+        # 既定の2書体は OS の書体で描く。CI の素の Ubuntu には
+        # 日本語書体が無く、描画・中央寄せを見る試験が落ちるため入れる
+        run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk
+
+      - name: 日本語フォントの別名（アプリが名指す書体を Noto CJK に寄せる）
+        # アプリの FONTS は "Noto Sans JP" / "Hiragino Mincho ProN" 等を名指す。
+        # Ubuntu には無いので、fontconfig で Noto CJK に対応づけて描画を決定的にする
+        run: |
+          sudo tee /etc/fonts/conf.d/99-koma.conf >/dev/null <<'XML'
+          <?xml version="1.0"?>
+          <!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+          <fontconfig>
+            <alias binding="same"><family>Noto Sans JP</family><accept><family>Noto Sans CJK JP</family></accept></alias>
+            <alias binding="same"><family>Hiragino Kaku Gothic ProN</family><accept><family>Noto Sans CJK JP</family></accept></alias>
+            <alias binding="same"><family>Yu Gothic</family><accept><family>Noto Sans CJK JP</family></accept></alias>
+            <alias binding="same"><family>Meiryo</family><accept><family>Noto Sans CJK JP</family></accept></alias>
+            <alias binding="same"><family>Shippori Mincho</family><accept><family>Noto Serif CJK JP</family></accept></alias>
+            <alias binding="same"><family>Hiragino Mincho ProN</family><accept><family>Noto Serif CJK JP</family></accept></alias>
+            <alias binding="same"><family>Yu Mincho</family><accept><family>Noto Serif CJK JP</family></accept></alias>
+            <alias binding="same"><family>MS Mincho</family><accept><family>Noto Serif CJK JP</family></accept></alias>
+          </fontconfig>
+          XML
+          sudo fc-cache -f
+
+      - name: 日本語ロケール
+        run: sudo locale-gen ja_JP.UTF-8 || true
+
+      - name: ビルド（studio.html を生成し、ソースと一致することを確かめる）
+        run: |
+          node tools/build.mjs
+          git diff --exit-code -- studio.html
+
+      - name: 全試験（PASS/SKIP/FAIL を集計）
+        env:
+          LANG: ja_JP.UTF-8
+        run: |
+          cd tools
+          set +e   # 1本失敗しても止めず、全部の結果を集計する
+          # 各試験は KOMA_CHROMIUM か /opt/pw-browsers/... を見る。Playwright の実体を渡す
+          export KOMA_CHROMIUM="$(node -e "console.log(require('playwright').chromium.executablePath())")"
+          echo "chromium: $KOMA_CHROMIUM"
+          pass=0; skip=0; fail=0; failed=""
+          for f in test/*.mjs; do
+            case "$f" in */make-evidence.mjs) continue;; esac   # 試験ではなく画像生成
+            out=$(node "$f" 2>&1); code=$?
+            if [ $code -ne 0 ]; then
+              fail=$((fail+1)); failed="$failed $f"; echo "FAILED: $f"; echo "$out" | tail -30
+            elif echo "$out" | grep -q '^SKIP'; then
+              skip=$((skip+1)); echo "SKIP: $f"
+            else
+              pass=$((pass+1)); echo "PASS: $f"
+            fi
+          done
+          echo "======================="
+          echo "PASS=$pass SKIP=$skip FAIL=$fail $failed"
+          [ $fail -eq 0 ]

@@ -1,0 +1,60 @@
+name: 不具合の報告 / Bug report
+description: 思ったとおりに動かないことを知らせる / Report something that does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **書かないでください：API キー・パスワード・個人情報（名前・メールアドレス・住所など）・公開していない作品のデータ（作品ファイル・画像）。**
+        Issue は誰でも読めます。画面の画像を貼るときは、API キーや個人情報が写っていないか確かめてください。作品ファイルが要るときは、公開してよい最小のものにしてください。
+        脆弱性は、ここではなく [SECURITY.md](https://github.com/gatyoukatyou/komacut-public/blob/main/SECURITY.md) の方法で知らせてください。
+
+        **Do not include API keys, passwords, personal information (names, email addresses, home addresses, etc.), or unpublished work data (work files, images).**
+        Issues are public. Check screenshots for API keys and personal information before attaching them. If a work file is needed, share only a minimal one you are comfortable publishing.
+        Report security vulnerabilities as described in [SECURITY.md](https://github.com/gatyoukatyou/komacut-public/blob/main/SECURITY.md), not here.
+  - type: dropdown
+    id: edition
+    attributes:
+      label: 開き方 / Where
+      options:
+        - 公開サイト版 / Hosted app (komacut.ink/app/)
+        - ダウンロード版 / Downloaded app (studio.html)
+        - koma serve
+        - CLI / MCP
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版 / Version
+      description: 画面の上部の版の表示（例：v0.1.0-beta.22） / The version shown at the top of the app
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: ブラウザと OS / Browser and OS
+      placeholder: 例：Chrome 141 / macOS 15、Safari / iPadOS 18
+  - type: textarea
+    id: steps
+    attributes:
+      label: 再現の手順 / Steps to reproduce
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期待したこと / Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 実際に起きたこと / Actual behavior
+      description: 表示されたメッセージがあれば、そのまま書いてください（API キーなどが含まれていないか確かめてから） / Include any messages shown (after checking they contain no API keys)
+    validations:
+      required: true

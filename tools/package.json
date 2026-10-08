@@ -1,0 +1,20 @@
+{
+  "name": "koma-studio-tools",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "コマ割りスタジオ (studio.html) を CLI と MCP から操作するためのツール",
+  "bin": {
+    "koma": "./src/cli.mjs",
+    "koma-mcp": "./src/mcp.mjs"
+  },
+  "scripts": {
+    "mcp": "node src/mcp.mjs",
+    "test": "node test/smoke.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.1",
+    "playwright": "^1.49.0",
+    "zod": "^4.5.0"
+  }
+}

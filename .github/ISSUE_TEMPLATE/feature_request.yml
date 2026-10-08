@@ -1,0 +1,31 @@
+name: 要望 / Feature request
+description: 欲しい機能や、直してほしい使い勝手を知らせる / Suggest a feature or an improvement
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **書かないでください：API キー・パスワード・個人情報（名前・メールアドレス・住所など）・公開していない作品のデータ（作品ファイル・画像）。** Issue は誰でも読めます。
+
+        **Do not include API keys, passwords, personal information (names, email addresses, home addresses, etc.), or unpublished work data (work files, images).** Issues are public.
+  - type: textarea
+    id: problem
+    attributes:
+      label: 困っていること・やりたいこと / What you want to do
+      description: どんな作品を作っていて、どこで困っているか / What you are making and where you get stuck
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: こうなるとよい / Your idea
+  - type: dropdown
+    id: edition
+    attributes:
+      label: 開き方 / Where
+      options:
+        - 公開サイト版 / Hosted app (komacut.ink/app/)
+        - ダウンロード版 / Downloaded app (studio.html)
+        - koma serve
+        - CLI / MCP
+        - どれでも / Any

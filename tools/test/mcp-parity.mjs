@@ -1,0 +1,33 @@
+import { VERB_COUNT } from './lib/verbs.mjs';
+import assert from 'node:assert/strict';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {fileURLToPath} from 'node:url';
+import {Client} from '@modelcontextprotocol/sdk/client/index.js';import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..'),tmp=fs.mkdtempSync(path.join(os.tmpdir(),'komacut-mcp-parity-'));
+const client=new Client({name:'komacut-audit',version:'1.0'});
+const env={...process.env,KOMA_SESSION:path.join(tmp,'work.json')};delete env.KOMA_SERVER;
+const transport=new StdioClientTransport({command:process.execPath,args:[path.join(root,'tools/src/mcp.mjs')],env});
+try{
+ await client.connect(transport);
+ const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});const value=JSON.parse(r.content.find(x=>x.type==='text').text);assert(value.ok,JSON.stringify(value));return value;};
+ const {tools}=await client.listTools();assert.equal(tools.length,VERB_COUNT);
+ const original={page:{frameStyle:'gpen'},pages:[{id:'pg-custom',template:'one',titleFont:'brush',authorFont:'slim',readingOrder:['panel-custom'],elements:[{t:'panel',id:'panel-custom'},{t:'layer',id:'tone-custom'}],pageLayers:[{id:'tone-custom',kind:'tone',tone:'gray',opacity:20,visible:true}],panels:[{id:'panel-custom',lock:false,balloons:[{id:'o-custom',type:'bubble',text:'MCP',lineStyle:'cloud',x:120,y:220,w:210,h:170,size:28,tail:77,autoFit:false,bold:true,color:'#123456'}]}]}]};
+ await call('applySpec',original);
+ let spec=(await call('state',{format:'spec',withImages:true})).spec;
+ assert.equal(spec.page.frameStyle,'gpen');assert.equal(spec.pages[0].titleFont,'brush');assert.equal(spec.pages[0].authorFont,'slim');assert.deepEqual(spec.pages[0].readingOrder,['panel-custom']);assert.deepEqual(spec.pages[0].pageLayers,original.pages[0].pageLayers);assert.deepEqual(spec.pages[0].elements,original.pages[0].elements);
+ const balloon=spec.pages[0].panels[0].balloons[0];for(const [key,value] of Object.entries(original.pages[0].panels[0].balloons[0]))assert.deepEqual(balloon[key],value,key);
+ await call('applySpec',spec);assert.deepEqual((await call('state',{format:'spec',withImages:true})).spec,spec);
+ await call('balloon',{action:'set',balloonId:'o-custom',font:'brush'});assert.equal((await call('state',{detail:true})).balloons[0].font,'brush');
+ await call('reshapePanel',{action:'lock',panelId:'panel-custom',locked:true});assert.equal((await call('state',{detail:true})).panels[0].lock,true);
+ await call('pages',{action:'returnLayer',panelId:'panel-custom',layerId:'tone-custom'});assert.equal((await call('state',{detail:true})).pageLayers.length,0);
+ await call('pages',{action:'liftLayer',panelId:'panel-custom',layerId:'tone-custom'});assert.equal((await call('state',{detail:true})).pageLayers.length,1);
+ const painted=await call('assets',{action:'paint',requestId:'mcp-summary-image',image:{w:32,h:32},ops:[{tool:'fill',at:[0,0],color:'#28b070'}]});
+ await call('setPanel',{panelId:'panel-custom',assetId:painted.id});
+ const withImage=(await call('state',{format:'spec',withImages:true})).spec;
+ const lightweight=(await call('state',{format:'spec'})).spec;assert(!JSON.stringify(lightweight).includes('data:image'));
+ await call('applySpec',lightweight);
+ assert.deepEqual((await call('state',{format:'spec',withImages:true})).spec,withImage);
+ await call('pages',{action:'liftLayer',panelId:'panel-custom',layerId:'tone-custom'});assert.equal((await call('state',{detail:true})).pageLayers.length,1);
+ const pdf=await call('export',{what:'pdf',outPath:path.join(tmp,'output.pdf')});assert.equal(pdf.count,1);assert(fs.readFileSync(path.join(tmp,'output.pdf')).subarray(0,8).toString().startsWith('%PDF-1.4'));
+ await call('aiStatus',{action:'set',which:'text',provider:'google',apiKey:'TEST-NOT-A-REAL-KEY'});
+ const shared=await call('aiStatus',{action:'set',which:'image',copyFrom:'text'});assert.equal(shared.image.provider,'google');assert.equal(shared.image.configured,true);assert(!JSON.stringify(shared).includes('TEST-NOT-A-REAL-KEY'));
+ console.log('PASS real MCP roundtrip: stable IDs, page layers, font/style/geometry parity, PDF and shared BYOK connection');
+}finally{await client.close();fs.rmSync(tmp,{recursive:true,force:true});}
