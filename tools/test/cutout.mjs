@@ -134,14 +134,20 @@ const browser = await chromium.launch({ executablePath: CHROME });
 const page = await browser.newPage();
 await page.goto('file://' + STUDIO);
 await page.evaluate(() => localStorage.clear());
+// file:// ではキーは「このパソコンに保存する」を選んだときだけ保存される（#234）。
+// この試験は途中で開き直したあとも同じキーで生成するので、保存を選んだ利用者として入れる
 await page.evaluate(c => localStorage.setItem('koma-ai', JSON.stringify(c)), {
-  keepTpl: true, cutout: true,
+  keepTpl: true, cutout: true, saveKey: true,
   text: { prov: 'anthropic', model: '', key: '', base: '' },
   image: { prov: 'google', model: 'fake-img', key: 'test-key', base: `http://127.0.0.1:${port}` },
   noText: true, avoidIP: true
 });
 await page.reload();
 await page.waitForFunction(() => typeof window.KomaAPI !== 'undefined', null, { timeout: 30000 });
+// file:// では、OpenAI互換以外の提供元に保存された接続先（base）を、読み込みで捨てる（#234。画面の外から書かれたものとみなす）。
+// 偽サーバーへ向けるため、読み込みのあとに操作層で入れる（その回の記憶では、どの提供元でも接続先が効く）
+const useFake = () => page.evaluate(p => KomaAPI.call('aiStatus', { action: 'set', which: 'image', provider: 'google', model: 'fake-img', apiKey: 'test-key', base: `http://127.0.0.1:${p}` }), port);
+await useFake();
   await page.evaluate(() => KomaAPI.call('project', { action:'ui', mode:'ai' }));
 
 const waitAsset = () => page.waitForFunction(() => {
@@ -240,6 +246,7 @@ console.log('\n--- 4. 背景を抜く：切 ---');
   // 設定は覚える
   await page.reload();
   await page.waitForFunction(() => typeof window.KomaAPI !== 'undefined', null, { timeout: 30000 });
+  await useFake();
   const off = await page.evaluate(() => document.getElementById('asset-cut').classList.contains('on'));
   check(off === false, '「背景を抜く」の入切を覚えている', String(off));
   await page.evaluate(() => document.getElementById('asset-cut').click());

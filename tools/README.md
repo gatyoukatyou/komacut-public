@@ -201,6 +201,13 @@ node src/cli.mjs reset                    # セッションを消す
 キーの中身は返りません（末尾4文字の mask のみ）。ヘッドレス起動時は
 `KOMA_AI_*`（画像AI）・`KOMA_AI_TEXT_*`（構成AI）の環境変数から注入もできます。
 
+HTML を直接開いた版（`file://`。CLI・MCP のヘッドレスも同じ）では、キーを既定ではブラウザに保存せず、その画面を開いている間だけ持ちます
+（`file://` の保存領域は、同じブラウザで開いたほかのローカルの HTML と共有になるため。#234）。
+画面の「API キーをこのパソコンに保存する」と同じく、`saveKey:true` で保存し、`saveKey:false` で保存してあるキーを消します。
+キーの置き場所は返り値の `keyStore`（`memory`・`browser`・`none`）で分かります。koma serve では今までどおり保存し、`saveKey` は `BAD_STATE` です。
+また `file://` では、OpenAI互換（`compatible`）以外の提供元に保存された接続先（`base`）を、読み込みのときに捨てます（対のキーも使いません）。
+画面で接続先を入れられるのは OpenAI互換だけなので、画面の外から書かれたものとみなすためです。`aiStatus set` の `base`・`KOMA_AI_BASE` は今までどおりどの提供元でも効き、画面の接続先の欄にも出ます。
+
 既定のモデルは `src/core.mjs` の `AI_DEFAULTS` が正本です。常に最新を指す別名があるところ（xAI・Google の文章）は別名、
 無いところは固定の名前です。固定の名前は提供元の都合で消えるので、公開前に次で確かめます（一覧 API だけを呼ぶので料金はかかりません）。
 鍵は repo の外のファイルに置き、コマンド履歴に残さないでください。
@@ -293,7 +300,9 @@ node test/hosted-ai-storage-88.mjs # 配布サイト版では AI の設定（kom
 node test/serifd-label.mjs # 書体 serifD の表示名「ペン字風」。旧版（表示名「飾り明朝」）の作品を開いても書体は Zen Kurenaido のまま。8言語
 node test/image-deadline-r3.mjs # 画像の取り込みの処理期限（監査R3）。返ってこない復号・分解を期限で止め、後片付けをして IMAGE_TIMEOUT。作品は変わらず、あとで入れ直せる
 node test/serve-relay-headers.mjs # koma serve の AI 中継（/api/ai）の返事をページとして開かせない。HTML・SVG は octet-stream、全返事に CSP sandbox と nosniff。AI 機能は中継で動く
+node test/sec236-frame-deny.mjs   # koma serve の画面をほかのサイトの iframe に埋め込ませない（#236）。frame-ancestors 'none' と X-Frame-Options: DENY。普通に開く使い方・同期・中継は変わらない
 node test/m17-outpath.mjs # 書き出し先の決まり（M-17）。拡張子は形式に合うものだけ・既にあるファイルは overwrite のときだけ上書き・リンクには書かない。CLI・MCP の書き出し口すべて
+node test/sec235-keep-template.mjs # 構成AIの応答の keepTemplate で「コマ割りを保持する」を上書きさせない（#235）。保持 true ならコマ割りと画像を保つ・Undo で戻る。操作層の引数で明示した keepTemplate は効く・action:plan は応答の keepTemplate を返さない
 node test/export-fonts-216.mjs # 書き出す前に Web 書体を待つ（#216）。表示していないページの書体も PNG・ZIP・動くコマの HTML に使われる。届かなければ上限で止め、fontsMissing とお知らせ
 node test/ai-key-note-r2.mjs # API キーの欄の上の案内（監査R2・案D）。file:// では4点すべて、koma serve では「ほかの HTML から読まれる」を除いて出す。公開サイト版には出ない
 node test/ai-need-158.mjs # #158 の2本目。鍵が無くても AI の道具を押せ、押すと AI設定を開いて①／②を案内する。操作層からは画面を開かない
@@ -316,6 +325,7 @@ node test/gif-large.mjs # H-6。大画像GIFをNode/ブラウザで生成し、P
 node test/grid-limits.mjs # H-7。空き領域の格子数8〜256、過大確保前の拒否、Node/ブラウザの境界値検証
 node test/sec03-image-limits.mjs # SEC-03/04。画像の取り込みの上限（大きさ・形式・画素・動く画像・コマ数・頂点数）と、断ったあとに作品・undo・保存が変わらないこと
 node test/sec05-external-send.mjs # SEC-05。AI が URL で返した画像の宛先（https だけ・手元や内部は断る・転送は追わない）、送るものの案内、開いただけでは送らない
+node test/sec234-file-key.mjs # #234。file:// では API キーを既定で保存しない（この回の記憶だけ）。「このパソコンに保存する」を選んだときだけ保存・外すと消す。beta.24 までの保存キーは移して1回知らせる。別のローカル HTML から見えない。ほかの提供元に書き換えられた接続先（base）へは送らない。koma serve は今までどおり
 node test/make-evidence.mjs  # 切り抜きの比較画像を作り直す（docs/evidence/）
 node test/sync.mjs       # 同期サーバー。2画面での同時編集と競合
 ```

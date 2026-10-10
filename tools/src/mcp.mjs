@@ -364,7 +364,8 @@ const S = {
     stockDim: z.number().optional().describe('ストック長辺上限（1024/1536/2048）'),
     stockFmt: z.enum(ids(STOCK_FMTS)).optional().describe('ストック形式'),
     cutout: z.boolean().optional().describe('単色背景を抜く'),
-    cutStrong: z.boolean().optional().describe('縁の背景色を強めに落とす')
+    cutStrong: z.boolean().optional().describe('縁の背景色を強めに落とす'),
+    saveKey: z.boolean().optional().describe('HTML を直接開いた版（file://）だけ。API キーをブラウザの保存領域に残すか（既定 false＝開いている間だけ）。false で保存済みのキーを消す。ほかの開き方では BAD_STATE（#234）')
   },
   assets: {
     action: z.enum(['list', 'add', 'generate', 'delete', 'export', 'cutout', 'clear', 'refs', 'paint', 'erase', 'batchStart', 'batchStop', 'zip'])

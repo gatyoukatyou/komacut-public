@@ -208,7 +208,11 @@ export function createServer({ studio, sessionFile, extraHosts } = {}) {
       try { html = fs.readFileSync(STUDIO, 'utf8'); }
       catch (e) { return json(res, 500, { ok:false, error:{ code:'STUDIO_NOT_FOUND',
         message:`studio.html が読めません: ${STUDIO}`, hint:'node tools/build.mjs で作り直してください' } }); }
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      // #236: ほかのサイトの iframe に画面を埋め込ませない（透明に重ねて AI のボタンを押させる、を防ぐ）。
+      // 画面は自分を埋め込まないので、同じ配信元も含めて断る。X-Frame-Options は古いブラウザ向け
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8',
+                           'content-security-policy': "frame-ancestors 'none'",
+                           'x-frame-options': 'DENY' });
       return res.end(html);
     }
 

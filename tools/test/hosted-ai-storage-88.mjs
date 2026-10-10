@@ -2,7 +2,7 @@
  * A. https の別ホスト（配布サイト版・web）：前の版が残した koma-ai（鍵入り）・koma-ai-models を、起動したときに消す。
  *    起きるのは削除だけで、読み出し・保存は0件。鍵の値はコンソールにも出ない。
  *    そのあとの編集・ブラウザ保存・書き出し・操作層の aiStatus set でも読み書きしない。AI は NO_RELAY で断る
- * B. 手元で開く版（file://・local）：消さない。AI設定を保存して、開き直すと戻る
+ * B. 手元で開く版（file://・local）：消さない。AI設定を保存して、開き直すと戻る（キーは「このパソコンに保存する」を選んだときだけ。#234）
  * C. koma serve（http://127.0.0.1・served）：消さない
  * 使い方: KOMA_CHROMIUM=<chromeのパス> node tools/test/hosted-ai-storage-88.mjs
  */
@@ -76,7 +76,7 @@ try {
     const kept = await page.evaluate(async () => ({ left: Object.keys(localStorage).filter(k => /^koma-ai/.test(k)).sort(), st: (await KomaAPI.call('aiStatus')).text }));
     check(!boot.some(x => x.startsWith('removeItem:')) && kept.left.join() === 'koma-ai,koma-ai-models' && kept.st.provider === 'openai' && kept.st.configured,
       '消さない（残っていた設定がそのまま使える）', JSON.stringify({ boot, kept }));
-    await page.evaluate(() => KomaAPI.call('aiStatus', { action: 'set', which: 'text', provider: 'xai', apiKey: 'sk-test-1111' }));
+    await page.evaluate(() => KomaAPI.call('aiStatus', { action: 'set', which: 'text', provider: 'xai', apiKey: 'sk-test-1111', saveKey: true }));
     const saved = await page.evaluate(() => { try { return JSON.parse(localStorage.getItem('koma-ai')).text.prov; } catch (_) { return null; } });
     await page.reload(); await page.evaluate(() => window.KOMA_READY);
     const back = await page.evaluate(async () => (await KomaAPI.call('aiStatus')).text);

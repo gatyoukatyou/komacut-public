@@ -163,6 +163,9 @@ async function open(prov) {
        noText: false, avoidIP: false, cutout: true });
   await page.reload();
   await page.waitForFunction(() => typeof window.KomaAPI !== 'undefined', null, { timeout: 30000 });
+  // file:// では、OpenAI互換以外の提供元に保存された接続先（base）を、読み込みで捨てる（#234。画面の外から書かれたものとみなす）。
+  // 偽サーバーへ向けるため、読み込みのあとに操作層で入れる（その回の記憶では、どの提供元でも接続先が効く）
+  await page.evaluate(([p, b]) => KomaAPI.call('aiStatus', { action: 'set', which: 'image', provider: p, model: 'fake-img-model', apiKey: 'k', base: b }), [prov, `http://127.0.0.1:${gPort}`]);
   await page.evaluate(() => KomaAPI.call('project', { action:'ui', mode:'ai' }));
 }
 const lastPrompt = () => {

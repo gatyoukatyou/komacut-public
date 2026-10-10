@@ -73,6 +73,9 @@ await page.evaluate(c => localStorage.setItem('koma-ai', JSON.stringify(c)), {
 });
 await page.reload();
 await page.waitForFunction(() => typeof window.KomaAPI !== 'undefined', null, { timeout: 30000 });
+// file:// では、OpenAI互換以外の提供元に保存された接続先（base）を、読み込みで捨てる（#234。画面の外から書かれたものとみなす）。
+// 偽サーバーへ向けるため、読み込みのあとに操作層で入れる（その回の記憶では、どの提供元でも接続先が効く）
+await page.evaluate(p => KomaAPI.call('aiStatus', { action: 'set', which: 'image', provider: 'openai', model: 'gpt-image-1', apiKey: 'test-key', base: `http://127.0.0.1:${p}` }), port);
   await page.evaluate(() => KomaAPI.call('project', { action:'ui', mode:'ai' }));
 
 console.log('\n--- 2. 素材ストックの縮小は、設定で変えられる ---');

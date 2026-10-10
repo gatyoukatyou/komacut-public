@@ -383,6 +383,10 @@
   .ai-key-note{border-left:3px solid var(--warn); padding-left:8px; margin:8px 0}
   .ai-key-note .file-only{display:none}
   body.file-origin .ai-key-note .file-only{display:inline}
+  /* #234：file:// では、キーは選んだときだけ保存する。「保存されます」の文と保存の選択を出し分ける */
+  body.file-origin .ai-key-note .not-file{display:none}
+  .file-origin-only{display:none}
+  body.file-origin .file-origin-only{display:block}
   #toast.warn{border-left:4px solid var(--warn)}
   body.phone #toast{bottom:calc(76px + env(safe-area-inset-bottom, 0px))}
   #statusbar{
@@ -1802,6 +1806,8 @@
         </div>
         <p class="hint note mt4">
           ブラウザ保存はこのブラウザの中だけ。作業ファイル（JSON）は画像も含み、別の端末やブラウザで「開く」と続きから編集できます。AIキーは含みません。</p>
+        <!-- #234：file:// の保存領域は、ほかのローカルの HTML と共有になる。作品の保存はそのまま、注意だけ常に出す（id があるので「?」の説明に畳まない） -->
+        <p class="hint keep note mt4 file-origin-only" id="work-file-origin-note">この HTML をパソコンで直接開いている場合、ブラウザに保存した作品（自動の保存も含む）は、同じブラウザで開いたほかの HTML ファイルから読まれたり、書き換えられたりするおそれがあります。大事な作品は「作業ファイルを保存」で手元にも残してください。</p>
         <p class="hint note mt4" id="save-status"></p>
       </div>
       <input type="file" id="work-file-input" accept=".json,application/json" style="display:none">
@@ -1934,13 +1940,18 @@
 
       <!-- AI に何をどこへ送るか（セキュリティ監査 SEC-05）。読み込んだだけでは何も送らない -->
       <p class="hint keep note mb12" id="ai-send-note">AI に送るのは、押した操作に必要なものだけです。構成AIには、テーマと今のコマ割り（名前とコマ数）を送ります。画像AIには、作画の指示・画風・選んだ参照の素材・描き直す絵を送ります。送り先は、下で選んだ提供元（エンドポイント）だけです。作品を開いただけでは、AI には何も送りません。</p>
+      <!-- #234：HTML を直接開いた版（file://）だけ。キーは既定では保存せず、この画面を閉じるまでだけ持つ。選んだときだけ保存する -->
+      <div class="card file-origin-only mb12" id="ai-save-key-card">
+        <div class="row"><label class="inline-check"><input type="checkbox" id="ai-save-key"><span>API キーをこのパソコンに保存する</span></label></div>
+        <p class="hint keep note">保存すると、次に開いたときも使えます。ただし、同じブラウザで開いたほかのローカルの HTML から、キーを読まれるおそれがあります。保存しないときは、この画面を閉じるか読み込み直すまでだけ使います。</p>
+      </div>
       <h3 id="ai-sec-text">① 構成AI（テキスト）— ネタ出し・コマ割り・セリフ</h3>
       <div class="card">
         <div class="row"><label>提供元</label><select class="grow" id="ai-t-prov"></select></div>
         <div class="row"><label>モデル</label><input class="grow" type="text" id="ai-t-model" list="ai-t-models" autocomplete="off"><button class="b2 nowrap" id="ai-t-models-btn" title="APIキーでモデル一覧を取得する">一覧取得</button></div>
         <datalist id="ai-t-models"></datalist>
-        <!-- 監査R2（案D）：キーを入れる場所のすぐ上に、保存のされ方と注意を常に出す -->
-        <p class="hint keep ai-key-note">入力した API キーは、このブラウザに暗号化せずに保存されます。<span class="file-only">この HTML をパソコンで直接開いている場合、同じブラウザで開いたほかの HTML ファイルから読まれる可能性があります。</span>共用のパソコンでは使わないでください。使い終わったら「キーを消去」で消せます。</p>
+        <!-- 監査R2（案D）：キーを入れる場所のすぐ上に、保存のされ方と注意を常に出す。file:// では選んだときだけ保存する（#234） -->
+        <p class="hint keep ai-key-note"><span class="not-file">入力した API キーは、このブラウザに暗号化せずに保存されます。</span><span class="file-only">入力した API キーは、上の「このパソコンに保存する」を選んだときだけ、このブラウザに暗号化せずに保存されます。</span><span class="file-only">この HTML をパソコンで直接開いている場合、同じブラウザで開いたほかの HTML ファイルから読まれる可能性があります。</span>共用のパソコンでは使わないでください。使い終わったら「キーを消去」で消せます。</p>
         <div class="row"><label>APIキー</label><input class="grow" type="password" id="ai-t-key" placeholder="sk-..."></div>
         <div class="row" id="row-t-base"><label>エンドポイント</label><input class="grow" type="text" id="ai-t-base" placeholder="https://..."></div>
         <div class="bgrid"><button class="b2" id="ai-t-test">接続テスト</button><button class="b3" id="ai-t-clear">キーを消去</button></div>
@@ -1954,8 +1965,8 @@
         <div class="row"><label>提供元</label><select class="grow" id="ai-i-prov"></select></div>
         <div class="row"><label>モデル</label><input class="grow" type="text" id="ai-i-model" list="ai-i-models" autocomplete="off"><button class="b2 nowrap" id="ai-i-models-btn" title="APIキーでモデル一覧を取得する">一覧取得</button></div>
         <datalist id="ai-i-models"></datalist>
-        <!-- 監査R2（案D）：キーを入れる場所のすぐ上に、保存のされ方と注意を常に出す -->
-        <p class="hint keep ai-key-note">入力した API キーは、このブラウザに暗号化せずに保存されます。<span class="file-only">この HTML をパソコンで直接開いている場合、同じブラウザで開いたほかの HTML ファイルから読まれる可能性があります。</span>共用のパソコンでは使わないでください。使い終わったら「キーを消去」で消せます。</p>
+        <!-- 監査R2（案D）：キーを入れる場所のすぐ上に、保存のされ方と注意を常に出す。file:// では選んだときだけ保存する（#234） -->
+        <p class="hint keep ai-key-note"><span class="not-file">入力した API キーは、このブラウザに暗号化せずに保存されます。</span><span class="file-only">入力した API キーは、上の「このパソコンに保存する」を選んだときだけ、このブラウザに暗号化せずに保存されます。</span><span class="file-only">この HTML をパソコンで直接開いている場合、同じブラウザで開いたほかの HTML ファイルから読まれる可能性があります。</span>共用のパソコンでは使わないでください。使い終わったら「キーを消去」で消せます。</p>
         <div class="row"><label>APIキー</label><input class="grow" type="password" id="ai-i-key"></div>
         <div class="row" id="row-i-base"><label>エンドポイント</label><input class="grow" type="text" id="ai-i-base" placeholder="https://..."></div>
         <div class="bgrid"><button class="b2" id="ai-i-test">接続テスト</button><button class="b3" id="ai-i-clear">キーを消去</button></div>
@@ -2138,7 +2149,7 @@
 
   // アプリの版番号（開発版）。画面ヘッダーの表示と describe の appVersion の正本。
   // 作品・保存データには含めない。実行中のアプリの版を示す。更新手順は docs/versioning.md。
-  const APP_VERSION = '0.1.0-beta.23';
+  const APP_VERSION = '0.1.0-beta.25';
 
   /* =========================================================================
      数値の範囲と既定値の正本（#139 の 4）。画面のスライダー（min・max・初めの値）、API の検査、
@@ -8867,6 +8878,8 @@ Object.assign(I18N.ko,{"入力した API キーは、このブラウザに暗号
 Object.assign(I18N.fr,{"入力した API キーは、このブラウザに暗号化せずに保存されます。": "La clé API saisie est enregistrée dans ce navigateur sans chiffrement. ", "この HTML をパソコンで直接開いている場合、同じブラウザで開いたほかの HTML ファイルから読まれる可能性があります。": "Si vous avez ouvert ce fichier HTML directement sur votre ordinateur, d’autres fichiers HTML ouverts dans le même navigateur peuvent la lire. ", "共用のパソコンでは使わないでください。使い終わったら「キーを消去」で消せます。": "Ne l’utilisez pas sur un ordinateur partagé. Vous pouvez la supprimer avec « Effacer la clé » une fois terminé."});
 Object.assign(I18N.es,{"入力した API キーは、このブラウザに暗号化せずに保存されます。": "La clave API que introduzcas se guarda en este navegador sin cifrar. ", "この HTML をパソコンで直接開いている場合、同じブラウザで開いたほかの HTML ファイルから読まれる可能性があります。": "Si abriste este archivo HTML directamente en tu ordenador, otros archivos HTML abiertos en el mismo navegador podrían leerla. ", "共用のパソコンでは使わないでください。使い終わったら「キーを消去」で消せます。": "No la uses en un ordenador compartido. Cuando termines, puedes borrarla con «Borrar la clave»."});
 Object.assign(I18N.pt,{"入力した API キーは、このブラウザに暗号化せずに保存されます。": "A chave de API que você digitar é salva neste navegador sem criptografia. ", "この HTML をパソコンで直接開いている場合、同じブラウザで開いたほかの HTML ファイルから読まれる可能性があります。": "Se você abriu este arquivo HTML diretamente no computador, outros arquivos HTML abertos no mesmo navegador podem lê-la. ", "共用のパソコンでは使わないでください。使い終わったら「キーを消去」で消せます。": "Não a use em um computador compartilhado. Quando terminar, você pode apagá-la com “Limpar a chave”."});
+// #234：file:// の API キーは選んだときだけ保存する。保存の選択・案内・作品の注意・移したときのお知らせ
+Object.assign(I18N.en,{"入力した API キーは、上の「このパソコンに保存する」を選んだときだけ、このブラウザに暗号化せずに保存されます。": "API keys you enter are saved in this browser without encryption only if you choose “Save API keys on this computer” above. ", "API キーをこのパソコンに保存する": "Save API keys on this computer", "保存すると、次に開いたときも使えます。ただし、同じブラウザで開いたほかのローカルの HTML から、キーを読まれるおそれがあります。保存しないときは、この画面を閉じるか読み込み直すまでだけ使います。": "If you save them, they are still there the next time you open this file. However, other local HTML files opened in the same browser may be able to read them. If you do not save them, they are used only until you close or reload this page.", "この HTML をパソコンで直接開いている場合、ブラウザに保存した作品（自動の保存も含む）は、同じブラウザで開いたほかの HTML ファイルから読まれたり、書き換えられたりするおそれがあります。大事な作品は「作業ファイルを保存」で手元にも残してください。": "If you opened this HTML file directly on your computer, work saved in the browser (including autosaves) may be read or changed by other HTML files opened in the same browser. Keep important work as a file too, with “Save work file”.", "⚠ HTML を直接開いているときは、API キーをこのパソコンに保存しない形に変わりました（ほかのローカルの HTML から読まれないため）。保存してあったキーは消し、この画面を閉じるまでだけ使います。次に開いたときも使うには、⚙ AI設定で「API キーをこのパソコンに保存する」を選んでください。": "⚠ When this HTML file is opened directly, API keys are no longer saved on this computer (so other local HTML files cannot read them). Your saved keys were removed and will be used only until you close this page. To keep them for next time, choose “Save API keys on this computer” in ⚙ AI settings."});
 // #216 書き出しの書体が間に合わなかったとき
 Object.assign(I18N.en,{"⚠ 書体（{f}）を読み込めなかったので、代わりの書体で書き出しました。": "⚠ Could not load the font ({f}), so it was exported with a substitute font."});
 Object.assign(I18N.zhTW,{"⚠ 書体（{f}）を読み込めなかったので、代わりの書体で書き出しました。": "⚠ 無法載入字體（{f}），已改用替代字體匯出。"});
@@ -14784,7 +14797,7 @@ async function exportWebM(){
 
 /* =========================================================================
    AI連携（BYOK：利用者が自分のAPIキーを入れる方式）
-   - キーは localStorage にのみ保存し、指定されたAPI以外へは送信しない
+   - キーは localStorage にのみ保存し（file:// では選んだときだけ。#234）、指定されたAPI以外へは送信しない
    - 未設定でもアプリの全機能はそのまま使える
    ========================================================================= */
 const TEXT_PROVIDERS = {
@@ -14821,6 +14834,13 @@ const AI_STORAGE_OFF = (location.protocol==='http:' || location.protocol==='http
 if (AI_STORAGE_OFF){
   try{ localStorage.removeItem('koma-ai'); localStorage.removeItem('koma-ai-models'); }catch(_){ /* 保存領域が使えない環境では、消すものも無い */ }
 }
+/* 手元で開く版（file://）は、ほかのローカルの HTML と保存領域を共有する（Chromium では file:// の保存場所が1つ。Komacut#234）。
+   API キーは既定では保存せず、このタブの記憶（AI.cfg）にだけ持つ。sessionStorage も使わない（同じタブで別の file:// ページへ移ると読める）。
+   「このパソコンに保存する」（AI.cfg.saveKey）を選んだときだけ、今までどおり koma-ai に入れる。キー以外の設定は今までどおり保存する。
+   koma serve（localhost）は今までどおりキーも保存する */
+const AI_KEY_OPT_IN = location.protocol==='file:';
+let AI_KEY_MOVED = false;   // beta.24 までに保存されたキーを、この回の記憶へ移した（起動の終わりに一度だけ知らせる）
+const AI_KEY_MOVED_MSG = '⚠ HTML を直接開いているときは、API キーをこのパソコンに保存しない形に変わりました（ほかのローカルの HTML から読まれないため）。保存してあったキーは消し、この画面を閉じるまでだけ使います。次に開いたときも使うには、⚙ AI設定で「API キーをこのパソコンに保存する」を選んでください。';
 const AI = {
   cfg: { keepTpl:true,
          text:{prov:'anthropic',model:'',key:'',base:''},
@@ -14839,10 +14859,32 @@ const AI = {
         for(const key of ['keepTpl','noText','avoidIP','cutout','cutStrong']) if(typeof j[key]==='boolean') AI.cfg[key]=j[key];
         if(j.asset && typeof j.asset==='object'){ AI.cfg.asset={}; for(const k of ['subject','style','fx','kind','frames','fps']) if(['string','number'].includes(typeof j.asset[k])) AI.cfg.asset[k]=j.asset[k]; }
         AI.cfg.imageSize=normalizeImageSize(j.imageSize);AI.cfg.stockDim=normalizeStockDim(j.stockDim);AI.cfg.stockFmt=normalizeStockFmt(j.stockFmt);
+        if (AI_KEY_OPT_IN){
+          // 保存された接続先（base）は、OpenAI互換のときだけ受け取る（#234）。画面で接続先を入れられるのは compatible だけなので、
+          // ほかの提供元に base が保存されていたら、画面の外（ほかのローカルの HTML など）から書かれたもの。
+          // 捨てて提供元の既定の接続先に戻す。対になっていたキーも使わない（接続先を変えたらキーを消す、と同じ決まり）
+          let dropped = false;
+          for (const w of ['text','image']){
+            if (AI.cfg[w].prov!=='compatible' && AI.cfg[w].base){ AI.cfg[w] = { ...AI.cfg[w], base:'', key:'' }; dropped = true; }
+          }
+          // 保存すると選んでいないのにキーが保存されていたら、この回の記憶にだけ残して、保存場所から消す（#234）
+          AI.cfg.saveKey = j.saveKey===true;
+          const stored = ['text','image'].some(w=>j[w] && typeof j[w].key==='string' && j[w].key);
+          // 選択の記録が無い＝beta.24 までに保存されたキー。記憶に移せたキーがあるときだけ知らせる
+          if (stored && !AI.cfg.saveKey && typeof j.saveKey!=='boolean' && (AI.cfg.text.key || AI.cfg.image.key)) AI_KEY_MOVED = true;
+          if (dropped || (stored && !AI.cfg.saveKey)) AI.save();
+        }
       }
     }catch(e){ softWarn('load', e); }
   },
-  save(){ if (AI_STORAGE_OFF) return; try{ localStorage.setItem('koma-ai', JSON.stringify(AI.cfg)); }catch(_){ /* 保存領域が使えない環境（プライベートモード・容量超過など）では保存しない */ } },
+  // 保存する形。file:// で「このパソコンに保存する」を選んでいなければ、キーを空にして選択の記録を付ける（#234）
+  stored(){
+    if (!AI_KEY_OPT_IN) return AI.cfg;
+    const c = { ...AI.cfg, saveKey:AI.cfg.saveKey===true };
+    if (!c.saveKey){ c.text = { ...c.text, key:'' }; c.image = { ...c.image, key:'' }; }
+    return c;
+  },
+  save(){ if (AI_STORAGE_OFF) return; try{ localStorage.setItem('koma-ai', JSON.stringify(AI.stored())); }catch(_){ /* 保存領域が使えない環境（プライベートモード・容量超過など）では保存しない */ } },
   hasText(){ return !!AI.cfg.text.key || TEXT_PROVIDERS[AI.cfg.text.prov]?.kind==='local'; },
   hasImage(){ return !!AI.cfg.image.prov && !!AI.cfg.image.key; }
 };
@@ -15543,7 +15585,8 @@ async function runPlan(){
     if (!String(raw || '').trim()) throw new Error(t('返答が空でした。モデル名が正しいか確認してください（「一覧取得」で候補を確認できます）'));
     const plan = extractJSON(raw);
     const n = state.panels.length, got = (plan.panels||[]).length;
-    const res = applyPlan(plan);
+    // コマ割りを保つかは利用者の設定で決める。応答の中の keepTemplate は使わない（#235）
+    const res = applyPlan(plan, !!AI.cfg.keepTpl);
     if (!res.ok){ aimsg('ai-run-msg','⚠ '+res.error.message,'err'); return; }
     const short = AI.cfg.keepTpl && got !== n
       ? t(got>n ? '（AIは {got} コマ分を返しました。今のコマ割りは {n} コマなので余りは捨てました）'
@@ -15556,13 +15599,15 @@ async function runPlan(){
   }finally{ btn.disabled=false; }
 }
 
-function applyPlan(plan){
+// keep（コマ割りを保つか）は呼ぶ側が決めて渡す。plan は構成AIの応答（信用しないデータ）のことが
+// あるので、その中の keepTemplate では決めない（#235）。省略時は画面の設定に従う
+function applyPlan(plan, keepArg){
   if (!plan || !Array.isArray(plan.panels))
     return { ok:false, error:{ code:'MISSING_ARG', message:'panels が必要です',
              hint:'templates でコマ数を確認してから渡してください' } };
   // 利用者が選んだコマ割りを、AIの都合で勝手に差し替えない。
   // 保つ場合はテンプレートに触らず、いまの形のまま中身だけ入れる
-  const keep = plan.keepTemplate != null ? !!plan.keepTemplate : !!AI.cfg.keepTpl;
+  const keep = keepArg != null ? !!keepArg : !!AI.cfg.keepTpl;
   // 上限は作品を変える前に見る。GUI（runPlan）も API もこの関数を通るので、
   // 同じ検査を二重に書かない。addObjectSilent の中で断ると、そこまで反映した
   // 中途半端な状態が残る（部分反映）。数え方は core の checkPlanLayers に集約する
@@ -16041,11 +16086,12 @@ function syncAIForm(){
   $('ai-t-model').value=AI.cfg.text.model||''; $('ai-t-model').placeholder=td.model||'モデル名';
   $('ai-t-key').value=AI.cfg.text.key||'';
   $('ai-t-base').value=AI.cfg.text.base||''; $('ai-t-base').placeholder=td.base||'https://api.example.com/v1';
-  $('row-t-base').style.display = (AI.cfg.text.prov==='compatible')?'flex':'none';
+  // 接続先の欄は、OpenAI互換のとき、または接続先が入っているとき（操作層でほかの提供元に入れた場合も見えるように。#234）に出す
+  $('row-t-base').style.display = (AI.cfg.text.prov==='compatible' || AI.cfg.text.base)?'flex':'none';
   $('ai-i-model').value=AI.cfg.image.model||''; $('ai-i-model').placeholder=idf.model||'モデル名';
   $('ai-i-key').value=AI.cfg.image.key||'';
   $('ai-i-base').value=AI.cfg.image.base||''; $('ai-i-base').placeholder=idf.base||'https://api.example.com/v1';
-  $('row-i-base').style.display = (AI.cfg.image.prov==='compatible')?'flex':'none';
+  $('row-i-base').style.display = (AI.cfg.image.prov==='compatible' || AI.cfg.image.base)?'flex':'none';
   $('g-notext').classList.toggle('on', AI.cfg.noText);
   $('g-ip').classList.toggle('on', AI.cfg.avoidIP);
   $('g-imgsize').innerHTML  = IMAGE_SIZES.map(([v,n])=>`<option value="${v}">${n}</option>`).join('');
@@ -16055,6 +16101,7 @@ function syncAIForm(){
   $('g-stockfmt').innerHTML = STOCK_FMTS.map(([v,n])=>`<option value="${v}">${n}</option>`).join('');
   $('g-stockfmt').value     = normalizeStockFmt(AI.cfg.stockFmt);
   $('ai-copy-text').disabled=!AI.cfg.text.key || !Object.hasOwn(IMAGE_PROVIDERS,AI.cfg.text.prov);
+  $('ai-save-key').checked = AI_KEY_OPT_IN && AI.cfg.saveKey===true;   // #234（欄は file:// のときだけ見える）
   fillModelList('text'); fillModelList('image');
   if (td.cors==='ng' && !viaServer())
     aimsg('ai-t-msg', `${td.label} は、ブラウザで開いたこのアプリからは使えません。`, 'err', BROWSER_BLOCKED_DETAIL);
@@ -16134,6 +16181,11 @@ $('ai-modal').onclick = e=>{ if(e.target===$('ai-modal')){ if(readAIForm()) $('a
 $('ai-t-prov').onchange = ()=>{ KomaAPI.call('aiStatus',{action:'set',which:'text',provider:$('ai-t-prov').value}); };
 $('ai-copy-text').onclick=async()=>{ if(!readAIForm())return; const r=await KomaAPI.call('aiStatus',{action:'set',which:'image',copyFrom:'text'}); aimsg('ai-i-msg',r.ok?t('接続設定をコピーしました。画像用モデルを選んでください。'):r.error.message,r.ok?'':'err'); };
 $('ai-i-prov').onchange = ()=>{ KomaAPI.call('aiStatus',{action:'set',which:'image',provider:$('ai-i-prov').value}); };
+// #234：file:// で、キーをこのパソコンに保存するか。操作層と同じ経路で変える（外すと、保存してあるキーを消す）
+$('ai-save-key').onchange = async ()=>{
+  const r = await KomaAPI.call('aiStatus',{action:'set',saveKey:$('ai-save-key').checked});
+  if (!r.ok){ $('ai-save-key').checked = AI.cfg.saveKey===true; aimsg('ai-t-msg', r.error.message, 'err'); }
+};
 // 画像AIにテキストモデルを指定する取り違えが起きやすい（名前が似ているため）。
 // 呼ぶ前に知らせる。命名は提供元ごとに違うので、止めずに注意だけ出す
 $('ai-i-model').addEventListener('change', ()=>{
@@ -17875,6 +17927,8 @@ const KomaAPI = (()=>{
           catch(e){ return err('PLAN_FAILED','AIの返答から構成を取り出せませんでした','テーマを変えてやり直してください'); }
           if (!plan || !Array.isArray(plan.panels))
             return err('PLAN_FAILED','AIの返答に panels がありません','テーマを変えてやり直してください');
+          // 応答の keepTemplate は返さない。そのまま apply に渡されると、AIの値が呼ぶ人の指示になりすます（#235）
+          delete plan.keepTemplate;
           return ok({ plan });
         }
         if (act!=='apply') return badChoice('applyPlan','action',a.action);
@@ -17886,7 +17940,8 @@ const KomaAPI = (()=>{
         // 層の上限の検査は applyPlan の中で、作品を変える前に済ませる。
         // runPlan（GUI）と同じ道を通るので、検査は1か所だけ。
         // undo は中の applyPlan が検証後に1段積む（GUIと同じ。call 側では積まない）
-        const res = applyPlan(a);
+        // ここの keepTemplate は呼ぶ人が明示した指示なので効かせる。省略時は設定に従う（#235）
+        const res = applyPlan(a, a.keepTemplate);
         if(!res.ok) return err(res.error.code, res.error.message, res.error.hint);
         refreshAll();
         // Round 2: 要約だけ返す（コマの id 等は state で取る）
@@ -18189,7 +18244,8 @@ const KomaAPI = (()=>{
              noText:'boolean（画像に文字を入れない）', avoidIP:'boolean（既存IPを避ける）', keepTpl:'boolean（コマ割りを維持）',
              imageSize:'string（生成画像の大きさ。既定 1024x1024）', stockDim:'number（ストック長辺上限。1024/1536/2048）',
              stockFmt:"'auto'|'png'（ストック形式。既定 auto）", cutout:'boolean（単色背景を抜く。既定 true）',
-             cutStrong:'boolean（縁の背景色を強めに落とす）' },
+             cutStrong:'boolean（縁の背景色を強めに落とす）',
+             saveKey:'boolean（HTML を直接開いた版（file://）だけ。API キーをこのパソコン（ブラウザの保存領域）に保存するか。既定 false＝この画面を閉じるまでだけ持つ。false にすると保存してあるキーを消す。ほかの開き方では BAD_STATE）' },
       run: a=>{
         a=a||{};
         const act = a.action||'get';
@@ -18207,7 +18263,7 @@ const KomaAPI = (()=>{
           const hasRules = a.noText!==undefined||a.avoidIP!==undefined||a.keepTpl!==undefined;
           const hasGen = a.imageSize!==undefined||a.stockDim!==undefined||a.stockFmt!==undefined
                       || a.cutout!==undefined||a.cutStrong!==undefined;
-          if (!hasConn && !hasRules && !hasGen)
+          if (!hasConn && !hasRules && !hasGen && a.saveKey===undefined)
             return err('MISSING_ARG','変える項目が必要です','例: {action:"set", which:"image", provider:"google", apiKey:"..."}');
           if (hasConn){
             if (a.which!=='text' && a.which!=='image')
@@ -18275,6 +18331,12 @@ const KomaAPI = (()=>{
             if (typeof a.cutStrong!=='boolean') return err('BAD_RULE','cutStrong は true か false です','縁の背景色を強めに落とすかどうかです');
             next.cutStrong = a.cutStrong;
           }
+          // キーをこのパソコンに保存するか（#234）。画面の「このパソコンに保存する」と同じ。保存の形は AI.stored() が決める
+          if (a.saveKey!==undefined){
+            if (typeof a.saveKey!=='boolean') return err('BAD_RULE','saveKey は true か false です','API キーをこのパソコンに保存するかどうかです');
+            if (!AI_KEY_OPT_IN) return err('BAD_STATE','saveKey は HTML を直接開いた版（file://）だけで使えます','koma serve ではキーを今までどおり保存します。配布サイト版は AI を使いません');
+            next.saveKey = a.saveKey;
+          }
           AI.cfg=next;
           AI.save();
           // GUI と同じ層なので、画面の⚙フォームにも反映する（片方の変更がもう片方から見える）
@@ -18284,6 +18346,8 @@ const KomaAPI = (()=>{
         return ok({ text:{ provider:AI.cfg.text.prov, model:resolve(TEXT_PROVIDERS,AI.cfg.text).model, configured:!!AI.cfg.text.key, keyMask:maskApiKey(AI.cfg.text.key) },
                          image:{ provider:AI.cfg.image.prov||null, model:resolve(IMAGE_PROVIDERS,AI.cfg.image).model, configured:AI.hasImage(), keyMask:maskApiKey(AI.cfg.image.key) },
                          rules:{ noTextInImages:AI.cfg.noText, avoidExistingIP:AI.cfg.avoidIP, keepLayout:!!AI.cfg.keepTpl },
+                         // キーの置き場所（#234）。memory＝この画面を閉じるまで／browser＝ブラウザに保存／none＝持たない（配布サイト版）
+                         keyStore: AI_STORAGE_OFF ? 'none' : (AI_KEY_OPT_IN && AI.cfg.saveKey!==true ? 'memory' : 'browser'),
                          gen:{ imageSize:normalizeImageSize(AI.cfg.imageSize), stockDim:normalizeStockDim(AI.cfg.stockDim),
                                stockFmt:normalizeStockFmt(AI.cfg.stockFmt), cutout:AI.cfg.cutout!==false, cutStrong:!!AI.cfg.cutStrong } });
       } },
@@ -20678,6 +20742,10 @@ syncNombleUI();           // ノンブル設定（UIPREF.nomble）を復元
   UIPREF.iconModeHinted = true; saveUI();
   setTimeout(()=>{ try{ msg(t('メニューを小さくするには、上の「⇱ 小さく」ボタンか \\ キーを使います')); }catch(e){ softWarn('iconModeHint', e); } }, 400);
 })();
+// #234：beta.24 までに保存された API キーを、この回の記憶へ移したことを一度だけ知らせる（上の案内より後に出して、消されないようにする）
+if (AI_KEY_MOVED){
+  setTimeout(()=>{ try{ msg(t(AI_KEY_MOVED_MSG)); }catch(e){ softWarn('aiKeyMoved', e); } }, 600);
+}
 
 renderStock();
 startAnimLoop();

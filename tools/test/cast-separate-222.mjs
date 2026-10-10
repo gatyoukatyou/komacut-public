@@ -121,6 +121,9 @@ await page.evaluate(c => localStorage.setItem('koma-ai', JSON.stringify(c)), {
 });
 await page.reload();
 await page.waitForFunction(() => typeof window.KomaAPI !== 'undefined', null, { timeout: 30000 });
+// file:// では、OpenAI互換以外の提供元に保存された接続先（base）を、読み込みで捨てる（#234。画面の外から書かれたものとみなす）。
+// 偽サーバーへ向けるため、読み込みのあとに操作層で入れる（その回の記憶では、どの提供元でも接続先が効く）
+await page.evaluate(b => KomaAPI.call('aiStatus', { action: 'set', which: 'image', provider: 'google', model: 'fake-img', apiKey: 'test-key', base: b }), base);
 const call = (verb, args) => page.evaluate(([v, a]) => KomaAPI.call(v, a), [verb, args]);
 const idle = () => page.waitForFunction(() => typeof GEN !== 'undefined' && !GEN.batch && !batchGen.running, null, { timeout: 30000 });
 const layerInfo = () => page.evaluate(() => state.panels.map(p => ({

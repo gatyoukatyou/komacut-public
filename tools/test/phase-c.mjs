@@ -115,6 +115,9 @@ async function openStudio(browser, url, cfg) {
   await page.evaluate(c => localStorage.setItem('koma-ai', JSON.stringify(c)), cfg);
   await page.reload();
   await page.waitForFunction(() => typeof window.KomaAPI !== 'undefined', null, { timeout: 30000 });
+  // file:// では、OpenAI互換以外の提供元に保存された接続先（base）を、読み込みで捨てる（#234。画面の外から書かれたものとみなす）。
+  // 偽サーバーへ向けるため、読み込みのあとに操作層で入れる（その回の記憶では、どの提供元でも接続先が効く）
+  await page.evaluate(c => KomaAPI.call('aiStatus', { action: 'set', which: 'image', provider: c.image.prov, model: c.image.model, apiKey: c.image.key, base: c.image.base }), cfg);
   await page.evaluate(() => KomaAPI.call('project', { action:'ui', mode:'ai' }));
   return page;
 }
