@@ -379,14 +379,29 @@
     width:max-content; max-width:min(640px, calc(100vw - 32px)); padding:8px 16px; border-radius:7px; pointer-events:none;
     background:var(--tx); color:var(--pal); font-size:13px; line-height:1.5; box-shadow:0 4px 16px var(--shadow)}
   #toast[hidden]{display:none}
-  /* 監査R2（案D）：API キーの欄の上の案内。「ほかの HTML から読まれる」は、HTML を直接開いたとき（file://）だけ出す */
+  /* 監査R2（案D）：API キーの欄の上の案内。HTML を直接開いたとき（file://）は「保存しない」の文に差し替える（#255） */
   .ai-key-note{border-left:3px solid var(--warn); padding-left:8px; margin:8px 0}
   .ai-key-note .file-only{display:none}
   body.file-origin .ai-key-note .file-only{display:inline}
-  /* #234：file:// では、キーは選んだときだけ保存する。「保存されます」の文と保存の選択を出し分ける */
+  /* #255：file:// では、キーと接続先を保存しない。「保存されます」の文を隠す。.file-origin-only は書き出しの画面の作品の注意（#234） */
   body.file-origin .ai-key-note .not-file{display:none}
   .file-origin-only{display:none}
   body.file-origin .file-origin-only{display:block}
+  /* #258：作品の保存のしかた（workSaveMode）が 'file' のとき body に .work-file。ブラウザへの保存の部品を隠し、作業ファイルの部品を出す。
+     .fsa-only は、選んだファイルへ書けるブラウザ（Chrome・Edge）だけ */
+  body.work-file .browser-save-only{display:none !important}
+  .work-file-only,.fsa-only{display:none !important}
+  body.work-file .work-file-only{display:block !important}
+  body.work-file.work-fsa .fsa-only{display:block !important}
+  /* 未保存の印。ヘッダの「保存」の右上の点と、状態の帯の文字 */
+  #hd-save{position:relative}
+  #hd-save.unsaved::after{content:''; position:absolute; top:4px; right:4px; width:8px; height:8px; border-radius:4px; background:var(--warn)}
+  #statusbar #sb-save{max-width:42vw; overflow:hidden; text-overflow:ellipsis}
+  #statusbar #sb-save.unsaved{color:var(--warnLt); font-weight:700}
+  #sb-save[hidden],#legacy-work-modal [hidden]{display:none !important}
+  #legacy-work-modal .modalbox{max-width:520px}
+  #legacy-work-modal .lw-choices{display:grid; gap:8px}
+  #legacy-work-modal .lw-choices button{min-height:36px; text-align:left; white-space:normal}
   #toast.warn{border-left:4px solid var(--warn)}
   body.phone #toast{bottom:calc(76px + env(safe-area-inset-bottom, 0px))}
   #statusbar{
@@ -1796,18 +1811,21 @@
         <div class="subhead mb4">作業の保存と再開</div>
         <p class="hint keep note mb4">
           完成画像の保存とは別です。続きから編集するための保存です。</p>
-        <div class="bgrid">
+        <!-- #258：HTML を直接開いた版（workSaveMode() が 'file'）では、ブラウザへの保存と再開を出さない -->
+        <div class="bgrid browser-save-only">
           <button class="b1" id="ex-save">💾 ブラウザに保存</button>
           <button class="b2" id="ex-resume">▶ 前回の続きから再開</button>
         </div>
         <div class="bgrid mt4">
           <button class="b1 grad-save" id="ex-file-save">⬇ 作業ファイルを保存（画像込み）</button>
           <button class="b2" id="ex-file-open">📂 作業ファイルを開く</button>
+          <button class="b2 fsa-only" id="ex-file-save-as">名前を付けて保存</button>
         </div>
-        <p class="hint note mt4">
+        <p class="hint note mt4 browser-save-only">
           ブラウザ保存はこのブラウザの中だけ。作業ファイル（JSON）は画像も含み、別の端末やブラウザで「開く」と続きから編集できます。AIキーは含みません。</p>
-        <!-- #234：file:// の保存領域は、ほかのローカルの HTML と共有になる。作品の保存はそのまま、注意だけ常に出す（id があるので「?」の説明に畳まない） -->
-        <p class="hint keep note mt4 file-origin-only" id="work-file-origin-note">この HTML をパソコンで直接開いている場合、ブラウザに保存した作品（自動の保存も含む）は、同じブラウザで開いたほかの HTML ファイルから読まれたり、書き換えられたりするおそれがあります。大事な作品は「作業ファイルを保存」で手元にも残してください。</p>
+        <!-- #234・#258：file:// の保存領域は、ほかのローカルの HTML と共有になる。この版では作品をそこへ置かず、作業ファイルに保存する。
+             注意は常に出す（id があるので「?」の説明に畳まない） -->
+        <p class="hint keep note mt4 file-origin-only" id="work-file-origin-note">この HTML をパソコンで直接開いているときは、作品をブラウザに自動保存しません。ブラウザの保存場所は、同じブラウザで開いたほかの HTML ファイルから読まれたり、書き換えられたりするためです。「作業ファイルを保存」でファイルに保存してください（Chrome・Edge では、選んだファイルに以後の変更を自動で上書きします）。作業ファイルは画像も含み、AIキーは含みません。</p>
         <p class="hint note mt4" id="save-status"></p>
       </div>
       <input type="file" id="work-file-input" accept=".json,application/json" style="display:none">
@@ -1888,6 +1906,8 @@
 <div id="statusbar">
   <span class="sb-left" id="sb-left"></span>
   <span class="sb-right">
+    <!-- #258：HTML を直接開いた版の保存の状態（未保存・保存済み・自動保存中）。ほかの開き方では空 -->
+    <span id="sb-save" hidden></span>
     <span id="sb-page"></span>
     <b id="sb-zoom"></b>
   </span>
@@ -1914,6 +1934,33 @@
     <p class="hint" id="pm-ver"></p>
   </div>
 </section>
+<!-- #258：前の版がブラウザ（共有の保存場所）に自動保存した作品。HTML を直接開いた版では自動で開かず、起動のあとに選んでもらう。
+     閉じると何もしない（次に開いたときにまた聞く）。中身はほかの HTML に書き換えられているかもしれないので、開いたら確かめてもらう -->
+<div id="legacy-work-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="legacy-work-title">
+  <div class="modalbox">
+    <div class="modalhead">
+      <h2 id="legacy-work-title">ブラウザに残っている作品があります</h2>
+    </div>
+    <div class="modalbody">
+      <p class="note loose">前の版の Komacut が、このブラウザに自動で保存した作品です。この版では、HTML を直接開いているときは作品をブラウザに置きません（同じブラウザで開いたほかの HTML ファイルから読まれたり、書き換えられたりするためです）。どうするか選んでください。</p>
+      <p class="warn mt8">ほかの HTML ファイルに書き換えられている場合もあります。開いたら、自分の作品か確かめてください。</p>
+      <p class="note mt8" id="legacy-work-info"></p>
+      <div class="lw-choices mt12" id="legacy-work-choices">
+        <button class="b1" id="lw-save">ファイルに保存して、ブラウザから消す</button>
+        <button class="b2" id="lw-open">開いて続ける（ファイルに保存できたら、ブラウザから消す）</button>
+        <button class="b3" id="lw-delete">消す（ファイルに保存しない）</button>
+        <button class="b2" id="lw-later">あとで決める（次に開いたときにまた聞きます）</button>
+      </div>
+      <div class="mt12" id="legacy-work-confirm" hidden>
+        <p class="warn">ブラウザに残っている作品を消します。元に戻せません。</p>
+        <div class="bgrid mt8">
+          <button class="b3" id="lw-delete-ok">完全に消す</button>
+          <button class="b2" id="lw-delete-cancel">やめる</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
 <!-- お知らせ（msg()）。画面の下に数秒だけ出す。以前は書き出しの画面の中の欄にしか出ず、ふだんは見えなかった（beta.17） -->
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <nav id="phone-tabs" aria-label="スマホの操作">
@@ -1933,25 +1980,20 @@
     <div class="modalbody">
       <div class="warn mb12">
         <b>設定しなくてもアプリの全機能が使えます。</b>APIキーを入れると、テーマ1行からコマ割り・セリフ・各コマの作画プロンプトを自動で組み立てられます。<br>
-        キーは<b>お使いのブラウザの中だけ</b>に保存され、指定したAPI以外には送信しません。共用のパソコンでは設定しないでください。
+        キーは<b>お使いのブラウザの中だけ</b>で使い、指定したAPI以外には送信しません（保存のされ方は下のキーの欄の上に出ます）。共用のパソコンでは設定しないでください。
       </div>
       <!-- 鍵が無いまま AI の道具を押したとき、何を設定すればよいかを出す（#158） -->
       <p class="aimsg err mb12" id="ai-need" role="status" hidden></p>
 
       <!-- AI に何をどこへ送るか（セキュリティ監査 SEC-05）。読み込んだだけでは何も送らない -->
       <p class="hint keep note mb12" id="ai-send-note">AI に送るのは、押した操作に必要なものだけです。構成AIには、テーマと今のコマ割り（名前とコマ数）を送ります。画像AIには、作画の指示・画風・選んだ参照の素材・描き直す絵を送ります。送り先は、下で選んだ提供元（エンドポイント）だけです。作品を開いただけでは、AI には何も送りません。</p>
-      <!-- #234：HTML を直接開いた版（file://）だけ。キーは既定では保存せず、この画面を閉じるまでだけ持つ。選んだときだけ保存する -->
-      <div class="card file-origin-only mb12" id="ai-save-key-card">
-        <div class="row"><label class="inline-check"><input type="checkbox" id="ai-save-key"><span>API キーをこのパソコンに保存する</span></label></div>
-        <p class="hint keep note">保存すると、次に開いたときも使えます。ただし、同じブラウザで開いたほかのローカルの HTML から、キーを読まれるおそれがあります。保存しないときは、この画面を閉じるか読み込み直すまでだけ使います。</p>
-      </div>
       <h3 id="ai-sec-text">① 構成AI（テキスト）— ネタ出し・コマ割り・セリフ</h3>
       <div class="card">
         <div class="row"><label>提供元</label><select class="grow" id="ai-t-prov"></select></div>
         <div class="row"><label>モデル</label><input class="grow" type="text" id="ai-t-model" list="ai-t-models" autocomplete="off"><button class="b2 nowrap" id="ai-t-models-btn" title="APIキーでモデル一覧を取得する">一覧取得</button></div>
         <datalist id="ai-t-models"></datalist>
-        <!-- 監査R2（案D）：キーを入れる場所のすぐ上に、保存のされ方と注意を常に出す。file:// では選んだときだけ保存する（#234） -->
-        <p class="hint keep ai-key-note"><span class="not-file">入力した API キーは、このブラウザに暗号化せずに保存されます。</span><span class="file-only">入力した API キーは、上の「このパソコンに保存する」を選んだときだけ、このブラウザに暗号化せずに保存されます。</span><span class="file-only">この HTML をパソコンで直接開いている場合、同じブラウザで開いたほかの HTML ファイルから読まれる可能性があります。</span>共用のパソコンでは使わないでください。使い終わったら「キーを消去」で消せます。</p>
+        <!-- 監査R2（案D）：キーを入れる場所のすぐ上に、保存のされ方と注意を常に出す。file:// ではキーと接続先を保存しない（#255） -->
+        <p class="hint keep ai-key-note"><span class="not-file">入力した API キーは、このブラウザに暗号化せずに保存されます。</span><span class="file-only">HTML を直接開いているときは、API キーと接続先を保存しません（この画面を閉じるか読み込み直すまでだけ使います）。保存して使いたいときは koma serve を使ってください。</span>共用のパソコンでは使わないでください。使い終わったら「キーを消去」で消せます。</p>
         <div class="row"><label>APIキー</label><input class="grow" type="password" id="ai-t-key" placeholder="sk-..."></div>
         <div class="row" id="row-t-base"><label>エンドポイント</label><input class="grow" type="text" id="ai-t-base" placeholder="https://..."></div>
         <div class="bgrid"><button class="b2" id="ai-t-test">接続テスト</button><button class="b3" id="ai-t-clear">キーを消去</button></div>
@@ -1965,8 +2007,8 @@
         <div class="row"><label>提供元</label><select class="grow" id="ai-i-prov"></select></div>
         <div class="row"><label>モデル</label><input class="grow" type="text" id="ai-i-model" list="ai-i-models" autocomplete="off"><button class="b2 nowrap" id="ai-i-models-btn" title="APIキーでモデル一覧を取得する">一覧取得</button></div>
         <datalist id="ai-i-models"></datalist>
-        <!-- 監査R2（案D）：キーを入れる場所のすぐ上に、保存のされ方と注意を常に出す。file:// では選んだときだけ保存する（#234） -->
-        <p class="hint keep ai-key-note"><span class="not-file">入力した API キーは、このブラウザに暗号化せずに保存されます。</span><span class="file-only">入力した API キーは、上の「このパソコンに保存する」を選んだときだけ、このブラウザに暗号化せずに保存されます。</span><span class="file-only">この HTML をパソコンで直接開いている場合、同じブラウザで開いたほかの HTML ファイルから読まれる可能性があります。</span>共用のパソコンでは使わないでください。使い終わったら「キーを消去」で消せます。</p>
+        <!-- 監査R2（案D）：キーを入れる場所のすぐ上に、保存のされ方と注意を常に出す。file:// ではキーと接続先を保存しない（#255） -->
+        <p class="hint keep ai-key-note"><span class="not-file">入力した API キーは、このブラウザに暗号化せずに保存されます。</span><span class="file-only">HTML を直接開いているときは、API キーと接続先を保存しません（この画面を閉じるか読み込み直すまでだけ使います）。保存して使いたいときは koma serve を使ってください。</span>共用のパソコンでは使わないでください。使い終わったら「キーを消去」で消せます。</p>
         <div class="row"><label>APIキー</label><input class="grow" type="password" id="ai-i-key"></div>
         <div class="row" id="row-i-base"><label>エンドポイント</label><input class="grow" type="text" id="ai-i-base" placeholder="https://..."></div>
         <div class="bgrid"><button class="b2" id="ai-i-test">接続テスト</button><button class="b3" id="ai-i-clear">キーを消去</button></div>
@@ -2046,6 +2088,8 @@
         <button class="b2" id="paint-draft-del">削除</button>
       </div>
       <button class="b2 paint-draft-save wide mt4" id="paint-draft-save">下書きとして保存</button>
+      <!-- #258：HTML を直接開いた版では、下書きをブラウザの保存場所に置かない（このページの記憶だけ） -->
+      <p class="hint keep note mt4 work-file-only" id="paint-draft-file-note">この版では下書きを保存しません。ページを閉じるか読み込み直すと消えます。残すには「素材に保存」してください。</p>
       <div class="bgrid mt8">
         <button class="b2" id="paint-back">1ストローク戻す</button>
         <button class="b2" id="paint-redo">1ストローク進める</button>
@@ -2149,7 +2193,7 @@
 
   // アプリの版番号（開発版）。画面ヘッダーの表示と describe の appVersion の正本。
   // 作品・保存データには含めない。実行中のアプリの版を示す。更新手順は docs/versioning.md。
-  const APP_VERSION = '0.1.0-beta.25';
+  const APP_VERSION = '0.1.0-beta.27';
 
   /* =========================================================================
      数値の範囲と既定値の正本（#139 の 4）。画面のスライダー（min・max・初めの値）、API の検査、
@@ -7002,6 +7046,20 @@ let KOMA_RESTORE_FAILED = false;   // 復元に失敗したら自動保存しな
 let RESTORING = 0;                 // 復元中は同期送信を抑止する（古い作品を送り返さない）
 let autosaveTimer = null;
 let lastSavedInfo = null;                 // { at, via, bytes } 直近の保存結果（表示用）
+// 作品の保存のしかたが 'file'（workSaveMode()。HTML を直接開いた版）のときの状態（#258）。
+// 選んだファイルの場所（handle）は、このタブの記憶にだけ持つ。保存場所（IndexedDB を含む）にも sessionStorage にも置かない
+const FILE_WORK = {
+  handle:null,          // FileSystemFileHandle。「作業ファイルを保存」で選んだ・「開く」で開いたファイル
+  auto:false,           // handle へ自動で上書きしてよい（書く許可がある）
+  name:'', via:'',      // 保存先の名前。via は 'file'（選んだファイルへ書いた）・'download'・'open'（開いた）
+  savedJson:null,       // 最後に保存した（開いた）ときの作品。起動の終わりまで null（まだ比べない）
+  savedEpoch:0, savedAt:0,
+  dirty:false,          // 未保存の変更がある
+  unsavedSince:0, nagAt:0,
+  timer:null, writing:null,
+  legacyGen:null,       // 前の版のデータを開いた文書（DOC_GEN）。その文書をファイルに保存できたら、共有の場所から消す
+  legacyDepth:0         // 開いた直後の Undo の段数。これより下まで戻したら（開く前の作品に戻ったら）消すのをやめる（doUndo）
+};
 // 画像生成の多重実行を防ぐ。ボタン・キーの共通入口（genPanelImage/genAsset）で見る。
 // 生成は非同期なので、入口で true にして finally で false に戻す。
 // active は「いま走っている生成の数」。片方が終わっても他方が動いていれば「生成中」を維持する。
@@ -8871,15 +8929,69 @@ Object.assign(I18N.fr,{"画像の読み込みが 20 秒で終わらなかった�
 Object.assign(I18N.es,{"画像の読み込みが 20 秒で終わらなかったので、中止しました": "La imagen no terminó de cargarse en 20 segundos, así que se detuvo", "画像を小さくするか、PNG・JPEG で保存し直してから、もう一度入れてください": "Reduce la imagen o vuelve a guardarla como PNG o JPEG y prueba de nuevo"});
 Object.assign(I18N.pt,{"画像の読み込みが 20 秒で終わらなかったので、中止しました": "A imagem não terminou de carregar em 20 segundos, então foi interrompida", "画像を小さくするか、PNG・JPEG で保存し直してから、もう一度入れてください": "Reduza a imagem ou salve-a de novo como PNG ou JPEG e tente outra vez"});
 // 監査R2（案D）：API キーの欄の上の案内
-Object.assign(I18N.en,{"入力した API キーは、このブラウザに暗号化せずに保存されます。": "API keys you enter are saved in this browser without encryption. ", "この HTML をパソコンで直接開いている場合、同じブラウザで開いたほかの HTML ファイルから読まれる可能性があります。": "If you opened this HTML file directly on your computer, other HTML files opened in the same browser may be able to read it. ", "共用のパソコンでは使わないでください。使い終わったら「キーを消去」で消せます。": "Do not use it on a shared computer. You can remove it with “Clear key” when you are done."});
-Object.assign(I18N.zhTW,{"入力した API キーは、このブラウザに暗号化せずに保存されます。": "輸入的 API 金鑰會以未加密的方式儲存在此瀏覽器中。", "この HTML をパソコンで直接開いている場合、同じブラウザで開いたほかの HTML ファイルから読まれる可能性があります。": "若是在電腦上直接開啟此 HTML，在同一個瀏覽器開啟的其他 HTML 檔案可能讀得到它。", "共用のパソコンでは使わないでください。使い終わったら「キーを消去」で消せます。": "請勿在共用的電腦上使用。用完後可按「清除金鑰」刪除。"});
-Object.assign(I18N.zhCN,{"入力した API キーは、このブラウザに暗号化せずに保存されます。": "输入的 API 密钥会以未加密的方式保存在此浏览器中。", "この HTML をパソコンで直接開いている場合、同じブラウザで開いたほかの HTML ファイルから読まれる可能性があります。": "如果是在电脑上直接打开此 HTML，在同一个浏览器打开的其他 HTML 文件可能读取到它。", "共用のパソコンでは使わないでください。使い終わったら「キーを消去」で消せます。": "请勿在共用的电脑上使用。用完后可点“清除密钥”删除。"});
-Object.assign(I18N.ko,{"入力した API キーは、このブラウザに暗号化せずに保存されます。": "입력한 API 키는 이 브라우저에 암호화되지 않은 채 저장됩니다. ", "この HTML をパソコンで直接開いている場合、同じブラウザで開いたほかの HTML ファイルから読まれる可能性があります。": "이 HTML을 컴퓨터에서 직접 열었다면, 같은 브라우저로 연 다른 HTML 파일이 키를 읽을 수 있습니다. ", "共用のパソコンでは使わないでください。使い終わったら「キーを消去」で消せます。": "공용 컴퓨터에서는 사용하지 마세요. 다 쓴 뒤에는 「키 삭제」로 지울 수 있습니다."});
-Object.assign(I18N.fr,{"入力した API キーは、このブラウザに暗号化せずに保存されます。": "La clé API saisie est enregistrée dans ce navigateur sans chiffrement. ", "この HTML をパソコンで直接開いている場合、同じブラウザで開いたほかの HTML ファイルから読まれる可能性があります。": "Si vous avez ouvert ce fichier HTML directement sur votre ordinateur, d’autres fichiers HTML ouverts dans le même navigateur peuvent la lire. ", "共用のパソコンでは使わないでください。使い終わったら「キーを消去」で消せます。": "Ne l’utilisez pas sur un ordinateur partagé. Vous pouvez la supprimer avec « Effacer la clé » une fois terminé."});
-Object.assign(I18N.es,{"入力した API キーは、このブラウザに暗号化せずに保存されます。": "La clave API que introduzcas se guarda en este navegador sin cifrar. ", "この HTML をパソコンで直接開いている場合、同じブラウザで開いたほかの HTML ファイルから読まれる可能性があります。": "Si abriste este archivo HTML directamente en tu ordenador, otros archivos HTML abiertos en el mismo navegador podrían leerla. ", "共用のパソコンでは使わないでください。使い終わったら「キーを消去」で消せます。": "No la uses en un ordenador compartido. Cuando termines, puedes borrarla con «Borrar la clave»."});
-Object.assign(I18N.pt,{"入力した API キーは、このブラウザに暗号化せずに保存されます。": "A chave de API que você digitar é salva neste navegador sem criptografia. ", "この HTML をパソコンで直接開いている場合、同じブラウザで開いたほかの HTML ファイルから読まれる可能性があります。": "Se você abriu este arquivo HTML diretamente no computador, outros arquivos HTML abertos no mesmo navegador podem lê-la. ", "共用のパソコンでは使わないでください。使い終わったら「キーを消去」で消せます。": "Não a use em um computador compartilhado. Quando terminar, você pode apagá-la com “Limpar a chave”."});
-// #234：file:// の API キーは選んだときだけ保存する。保存の選択・案内・作品の注意・移したときのお知らせ
-Object.assign(I18N.en,{"入力した API キーは、上の「このパソコンに保存する」を選んだときだけ、このブラウザに暗号化せずに保存されます。": "API keys you enter are saved in this browser without encryption only if you choose “Save API keys on this computer” above. ", "API キーをこのパソコンに保存する": "Save API keys on this computer", "保存すると、次に開いたときも使えます。ただし、同じブラウザで開いたほかのローカルの HTML から、キーを読まれるおそれがあります。保存しないときは、この画面を閉じるか読み込み直すまでだけ使います。": "If you save them, they are still there the next time you open this file. However, other local HTML files opened in the same browser may be able to read them. If you do not save them, they are used only until you close or reload this page.", "この HTML をパソコンで直接開いている場合、ブラウザに保存した作品（自動の保存も含む）は、同じブラウザで開いたほかの HTML ファイルから読まれたり、書き換えられたりするおそれがあります。大事な作品は「作業ファイルを保存」で手元にも残してください。": "If you opened this HTML file directly on your computer, work saved in the browser (including autosaves) may be read or changed by other HTML files opened in the same browser. Keep important work as a file too, with “Save work file”.", "⚠ HTML を直接開いているときは、API キーをこのパソコンに保存しない形に変わりました（ほかのローカルの HTML から読まれないため）。保存してあったキーは消し、この画面を閉じるまでだけ使います。次に開いたときも使うには、⚙ AI設定で「API キーをこのパソコンに保存する」を選んでください。": "⚠ When this HTML file is opened directly, API keys are no longer saved on this computer (so other local HTML files cannot read them). Your saved keys were removed and will be used only until you close this page. To keep them for next time, choose “Save API keys on this computer” in ⚙ AI settings."});
+Object.assign(I18N.en,{"入力した API キーは、このブラウザに暗号化せずに保存されます。": "API keys you enter are saved in this browser without encryption. ", "共用のパソコンでは使わないでください。使い終わったら「キーを消去」で消せます。": "Do not use it on a shared computer. You can remove it with “Clear key” when you are done."});
+Object.assign(I18N.zhTW,{"入力した API キーは、このブラウザに暗号化せずに保存されます。": "輸入的 API 金鑰會以未加密的方式儲存在此瀏覽器中。", "共用のパソコンでは使わないでください。使い終わったら「キーを消去」で消せます。": "請勿在共用的電腦上使用。用完後可按「清除金鑰」刪除。"});
+Object.assign(I18N.zhCN,{"入力した API キーは、このブラウザに暗号化せずに保存されます。": "输入的 API 密钥会以未加密的方式保存在此浏览器中。", "共用のパソコンでは使わないでください。使い終わったら「キーを消去」で消せます。": "请勿在共用的电脑上使用。用完后可点“清除密钥”删除。"});
+Object.assign(I18N.ko,{"入力した API キーは、このブラウザに暗号化せずに保存されます。": "입력한 API 키는 이 브라우저에 암호화되지 않은 채 저장됩니다. ", "共用のパソコンでは使わないでください。使い終わったら「キーを消去」で消せます。": "공용 컴퓨터에서는 사용하지 마세요. 다 쓴 뒤에는 「키 삭제」로 지울 수 있습니다."});
+Object.assign(I18N.fr,{"入力した API キーは、このブラウザに暗号化せずに保存されます。": "La clé API saisie est enregistrée dans ce navigateur sans chiffrement. ", "共用のパソコンでは使わないでください。使い終わったら「キーを消去」で消せます。": "Ne l’utilisez pas sur un ordinateur partagé. Vous pouvez la supprimer avec « Effacer la clé » une fois terminé."});
+Object.assign(I18N.es,{"入力した API キーは、このブラウザに暗号化せずに保存されます。": "La clave API que introduzcas se guarda en este navegador sin cifrar. ", "共用のパソコンでは使わないでください。使い終わったら「キーを消去」で消せます。": "No la uses en un ordenador compartido. Cuando termines, puedes borrarla con «Borrar la clave»."});
+Object.assign(I18N.pt,{"入力した API キーは、このブラウザに暗号化せずに保存されます。": "A chave de API que você digitar é salva neste navegador sem criptografia. ", "共用のパソコンでは使わないでください。使い終わったら「キーを消去」で消せます。": "Não a use em um computador compartilhado. Quando terminar, você pode apagá-la com “Limpar a chave”."});
+// #234・#255：file:// では API キーと接続先を保存しない。キーの案内・作品の注意・消したときのお知らせ
+Object.assign(I18N.en,{"HTML を直接開いているときは、API キーと接続先を保存しません（この画面を閉じるか読み込み直すまでだけ使います）。保存して使いたいときは koma serve を使ってください。": "When this HTML file is opened directly, API keys and endpoints are not saved (they are used only until you close or reload this page). To keep them saved, use koma serve. ", "⚠ HTML を直接開いているときは、API キーと接続先を保存しない形に変わりました。保存してあったキーは消しました。使うときは ⚙ AI設定でもう一度入れてください（保存して使いたいときは koma serve を使ってください）。": "⚠ When this HTML file is opened directly, API keys and endpoints are no longer saved. Your saved keys were removed. To use AI, enter them again in ⚙ AI settings (to keep them saved, use koma serve)."});
+// #258：HTML を直接開いた版では、作品を共有の保存場所に置かず、作業ファイルに保存する。保存の状態・前の版の作品・下書き
+Object.assign(I18N.en,{
+  'この HTML をパソコンで直接開いているときは、作品をブラウザに自動保存しません。ブラウザの保存場所は、同じブラウザで開いたほかの HTML ファイルから読まれたり、書き換えられたりするためです。「作業ファイルを保存」でファイルに保存してください（Chrome・Edge では、選んだファイルに以後の変更を自動で上書きします）。作業ファイルは画像も含み、AIキーは含みません。':
+    'When this HTML file is opened directly on your computer, your work is not autosaved in the browser, because browser storage can be read or changed by other HTML files opened in the same browser. Save it with “Save editable work file” (in Chrome and Edge, later changes are then saved to the file you chose automatically). The work file includes images and does not include AI keys.',
+  '名前を付けて保存':'Save as…',
+  'この版では下書きを保存しません。ページを閉じるか読み込み直すと消えます。残すには「素材に保存」してください。':'This version does not save drafts. They disappear when you close or reload the page. To keep a drawing, use “Save as asset”.',
+  '下書きにしました（ページを閉じるまで）':'Kept as a draft (until you close the page)',
+  'ブラウザに残っている作品があります':'Work left in this browser',
+  '前の版の Komacut が、このブラウザに自動で保存した作品です。この版では、HTML を直接開いているときは作品をブラウザに置きません（同じブラウザで開いたほかの HTML ファイルから読まれたり、書き換えられたりするためです）。どうするか選んでください。':
+    'An earlier version of Komacut autosaved this work in this browser. When this HTML file is opened directly, this version no longer keeps work in the browser (other HTML files opened in the same browser can read or change it). Choose what to do with it.',
+  'ほかの HTML ファイルに書き換えられている場合もあります。開いたら、自分の作品か確かめてください。':'Another HTML file may have changed it. After opening it, check that it is your own work.',
+  'ファイルに保存して、ブラウザから消す':'Save it to a file and remove it from the browser',
+  '開いて続ける（ファイルに保存できたら、ブラウザから消す）':'Open it and keep working (removed from the browser once saved to a file)',
+  '消す（ファイルに保存しない）':'Delete it (do not save to a file)',
+  'あとで決める（次に開いたときにまた聞きます）':'Decide later (you will be asked again next time)',
+  'ブラウザに残っている作品を消します。元に戻せません。':'This deletes the work left in the browser. This cannot be undone.',
+  '完全に消す':'Delete permanently',
+  'Komacut の作業ファイル':'Komacut work file',
+  '自動保存中：{name}':'Autosaving: {name}',
+  '未保存の変更があります':'Unsaved changes',
+  '開いたファイル：{name}':'Opened file: {name}',
+  '保存済み：{name}・{time}':'Saved: {name} · {time}',
+  '未保存の変更があります。押すと作業ファイルに保存します':'You have unsaved changes. Click to save the work file',
+  '作業ファイルに保存します（画像込み）':'Save the work file (with images)',
+  '書き込みの許可がありません':'no permission to write',
+  'ファイルが見つかりません。動かしたか消した可能性があります':'the file was not found; it may have been moved or deleted',
+  'ファイルがほかで使われているか、変更できません':'the file is in use elsewhere or cannot be changed',
+  'ディスクの空きが足りません':'not enough disk space',
+  '⚠ 作業ファイル（{name}）に保存できませんでした（{why}）。未保存の変更があります。「作業ファイルを保存」で保存先を選び直してください。':
+    '⚠ Could not save to the work file ({name}): {why}. You have unsaved changes. Choose where to save again with “Save editable work file”.',
+  '⚠ このファイル（{name}）への書き込みが許可されませんでした。もう一度「作業ファイルを保存」を押すと、保存先を選べます。':
+    '⚠ Writing to this file ({name}) was not allowed. Press “Save editable work file” again to choose where to save.',
+  '⚠ 保存先を選ぶ画面を開けませんでした（{why}）。もう一度「作業ファイルを保存」を押してください。':'⚠ Could not open the save dialog ({why}). Press “Save editable work file” again.',
+  '✅ 作業ファイル（{name}）に保存しました。以後の変更は、このファイルに自動で上書きします。':'✅ Saved to the work file ({name}). Later changes are saved to this file automatically.',
+  'ブラウザに残っていた前の版の作品は消しました。':' The work an earlier version left in the browser was removed.',
+  '✅ 作業ファイルを保存しました（画像も含みます）。':'✅ Saved the work file (images included).',
+  '✅ 作業ファイルを開きました。':'✅ Opened the work file.',
+  '⚠ ファイルを選ぶ画面を開けませんでした（{why}）。':'⚠ Could not open the file dialog ({why}).',
+  '⚠ このファイルへの書き込みが許可されなかったので、自動では保存しません。保存するときは「作業ファイルを保存」で保存先を選んでください。':
+    '⚠ Writing to this file was not allowed, so changes are not saved automatically. To save, choose where with “Save editable work file”.',
+  '⚠ 保存していない変更があります。この版は作品をブラウザに自動保存しないので、「作業ファイルを保存」でファイルに保存してください。':
+    '⚠ You have unsaved changes. This version does not autosave your work in the browser, so save it to a file with “Save editable work file”.',
+  'この作品は開けません（{why}）。データは消さずに残しています。消すか、あとで決めてください。':'This work cannot be opened ({why}). The data has been kept. Delete it or decide later.',
+  '大きさ：{size}':'Size: {size}',
+  '・保存した時刻：{time}':' · Saved at: {time}',
+  '前の版の作品を開けませんでした: {why}（データは残しています）':'Could not open the earlier version’s work: {why} (the data has been kept)',
+  '保存をやめました。作品は開いたままです。「作業ファイルを保存」で保存できたら、ブラウザの作品を消します。':'Saving was canceled. The work stays open. Once you save it with “Save editable work file”, it is removed from the browser.',
+  '✅ 前の版の作品を開きました。自分の作品か確かめてから、「作業ファイルを保存」で保存してください（保存できたら、ブラウザの作品を消します）。':
+    '✅ Opened the earlier version’s work. Check that it is your own work, then save it with “Save editable work file” (once saved, it is removed from the browser).',
+  '消せませんでした: {why}':'Could not delete: {why}',
+  'ブラウザに残っていた前の版の作品を消しました。':'Deleted the work an earlier version left in the browser.',
+  '⚠ 前の版がブラウザに保存した手描きの下書きを、このページを開いている間だけ読み込みました（ブラウザからは消しました）。残すには、手描きの画面で再開して「素材に保存」してください。':
+    '⚠ Hand-drawing drafts that an earlier version saved in the browser were loaded for as long as this page is open (they were removed from the browser). To keep one, resume it in the drawing screen and use “Save as asset”.'
+});
 // #216 書き出しの書体が間に合わなかったとき
 Object.assign(I18N.en,{"⚠ 書体（{f}）を読み込めなかったので、代わりの書体で書き出しました。": "⚠ Could not load the font ({f}), so it was exported with a substitute font."});
 Object.assign(I18N.zhTW,{"⚠ 書体（{f}）を読み込めなかったので、代わりの書体で書き出しました。": "⚠ 無法載入字體（{f}），已改用替代字體匯出。"});
@@ -9270,16 +9382,16 @@ I18N.enHtml = {
 Object.assign(I18N.enHtml, {
   '選んだ絵を「この人物で」と画像AIに渡します。登場人物が2人なら2枚選ぶと、両方とも同じ姿で描かれます。1枚も選ばなければ、プロンプトだけで新しく描かれます。':
     'The selected art is passed to the image AI as “this character”. If there are two characters, select two images and both will be drawn with the same appearance. Select none and the panel is drawn fresh from the prompt alone.',
-  '設定しなくてもアプリの全機能が使えます。APIキーを入れると、テーマ1行からコマ割り・セリフ・各コマの作画プロンプトを自動で組み立てられます。 キーはお使いのブラウザの中だけに保存され、指定したAPI以外には送信しません。共用のパソコンでは設定しないでください。':
-    '<b>You can use every feature without setting this up.</b> With an API key, a single line of theme automatically builds the panel layout, the dialogue, and each panel\'s art prompt.<br>The key is saved <b>only in your browser</b> and is never sent anywhere except the API you choose. Do not set it on a shared computer.',
+  '設定しなくてもアプリの全機能が使えます。APIキーを入れると、テーマ1行からコマ割り・セリフ・各コマの作画プロンプトを自動で組み立てられます。 キーはお使いのブラウザの中だけで使い、指定したAPI以外には送信しません（保存のされ方は下のキーの欄の上に出ます）。共用のパソコンでは設定しないでください。':
+    '<b>You can use every feature without setting this up.</b> With an API key, a single line of theme automatically builds the panel layout, the dialogue, and each panel\'s art prompt.<br>The key is used <b>only in your browser</b> and is never sent anywhere except the API you choose (how it is saved is shown above the key field below). Do not set it on a shared computer.',
   '「何を作る」「トーン・効果」「画風」は、書いた文の後ろに英語の指定を足すだけです。 効き方は画像AIによって違い、同じ指定でも毎回同じ絵にはなりません。':
     '“Subject”, “Tone / effect”, and “Style” simply append an English instruction after what you wrote. The effect depends on the image AI, and the same instruction will not produce the same picture every time.',
   '参照画像として「この人物で」と渡したり、コマに重ねる素材として使います。 「背景を抜く」を入れると、単色の背景で描かせてその色を消し、透過PNGにします。 画像AIによっては単色にならないことがあり、そのときは抜かずにそのまま入ります（黙って壊しません）。':
     'Use it as a reference (“this character”) or as an asset laid over a panel.<br>With “Remove background”, the AI is asked to draw on a flat color and that color is removed, producing a transparent PNG. Some image AIs will not produce a flat color; in that case it is kept as-is instead of being ruined silently.',
   '選んだ文が、各コマの作画プロンプトの末尾に足されます。ひな型は出発点なので、 気に入らなければ欄の文をそのまま書き換えてください。コマごとに変えたいときは、 コマを選んで「このコマだけ画風を変える」を使います。':
     'The selected text is appended to the end of every panel\'s art prompt. The templates are only a starting point, so rewrite the text in the box as you like. To change a single panel, select it and use “Change the art style for this panel only”.',
-  'キーはお使いのブラウザの中だけに保存され、指定したAPI以外には送信しません。共用のパソコンでは設定しないでください。':
-    'The key is saved <b>only in your browser</b> and is never sent anywhere except the API you choose. Do not set it on a shared computer.',
+  'キーはお使いのブラウザの中だけで使い、指定したAPI以外には送信しません（保存のされ方は下のキーの欄の上に出ます）。共用のパソコンでは設定しないでください。':
+    'The key is used <b>only in your browser</b> and is never sent anywhere except the API you choose (how it is saved is shown above the key field below). Do not set it on a shared computer.',
   'コマの中をドラッグすると画像の位置、ホイールで拡大縮小。 「枠から飛び出させる」は背景を透過したキャラ画像に使ってください（突き破り演出）。':
     'Drag inside the panel to move the image; use the wheel to zoom.<br>Use “Let it break the frame” with <b>a background-transparent character image</b> (breakthrough effect).',
   '色とペン先を選んで描き、塗りつぶして、背景が透明なPNG素材として保存します。コマへの配置はストックから行います。':
@@ -9337,6 +9449,7 @@ function setLang(l){
   updatePagesReveal();
   syncFigurePalette();   // 数を含む文言（コマ撮りの「記録 N枚」）は、その場で組み立て直す
   syncPaletteFolds();    // パレットの ▾▸ の読み上げ名（「畳む：ツール」）も組み立て直す
+  syncWorkSaveUI();      // 保存の状態（#258。HTML を直接開いた版だけ）の文言も
   syncStatusBar(); render();
 }
 
@@ -12996,6 +13109,8 @@ async function doUndo(){
   if (FRAME.active) exitFrameEditSilent();
   redoStack.push(snapshot());          // 戻す前の状態を「進める」用に退避
   await restore(undoStack.pop());
+  // #258：前の版の作品を開く前まで戻した。このあと保存しても、その作品はファイルに入らないので共有の場所からは消さない
+  if (FILE_WORK.legacyGen!==null && undoStack.length < FILE_WORK.legacyDepth) FILE_WORK.legacyGen=null;
   WORK_EPOCH++; syncUndoRedo(); return true;
 }
 async function doRedo(){
@@ -13800,21 +13915,16 @@ $('ex-resume').onclick = async ()=>{
   if(r.ok===false) msg('再開できませんでした: '+r.error.message);
   else { msg(r.repairedLayers ? t('✅ 前回の続きを開きました。壊れていた吹き出しの参照を{n}件直しました').replace('{n}', r.repairedLayers) : '✅ 前回の続きを開きました。'); setSaveStatus(); }
 };
-// 作業ファイル（画像込みのJSON）。別の端末/ブラウザでも「開く」で再開できる。AIキーは含まない
-$('ex-file-save').onclick = ()=>{
-  dl(new Blob([snapshot()],{type:'application/json'}), `komacut-work-${stamp()}.koma.json`);
-  msg('✅ 作業ファイルを保存しました（画像も含みます）。');
-};
-$('ex-file-open').onclick = ()=> $('work-file-input').click();
+// 作業ファイル（画像込みのJSON）。別の端末/ブラウザでも「開く」で再開できる。AIキーは含まない。
+// HTML を直接開いた版（'file'）で、ファイルを選べるブラウザ（Chrome・Edge）では、選んだファイルへ書いて以後も上書きする（#258。saveWorkFile）
+$('ex-file-save').onclick = ()=> saveWorkFile().catch(e=>softWarn('ex-file-save', e));
+$('ex-file-save-as').onclick = ()=> saveWorkFile({ as:true }).catch(e=>softWarn('ex-file-save-as', e));
+$('ex-file-open').onclick = ()=> openWorkFile().catch(e=>softWarn('ex-file-open', e));
 $('work-file-input').onchange = async e=>{
   const f=e.target.files[0]; e.target.value='';
   if(!f) return;
-  try{
-    const text = await f.text();
-    const r = await KomaAPI.call('project',{ action:'load', data:text });
-    if(r.ok===false) msg('作業ファイルを開けませんでした: '+r.error.message);
-    else msg(r.repairedLayers ? t('✅ 作業ファイルを開きました。壊れていた吹き出しの参照を{n}件直しました').replace('{n}', r.repairedLayers) : '✅ 作業ファイルを開きました。');
-  }catch(err){ msg('作業ファイルを開けませんでした: '+(err&&err.message||err)); }
+  try{ await openWorkFileText(await f.text(), f.name, null); }
+  catch(err){ msg('作業ファイルを開けませんでした: '+(err&&err.message||err)); }
 };
 
 /* ---- 素材ストックの画面操作（操作層 assets と1:1。KomaAPI側も参照） ---- */
@@ -14544,10 +14654,31 @@ if ($('paint-save')) $('paint-save').onclick = async ()=>{
 const PAINT_DRAFT_KEY = 'koma-paint-drafts';
 const PAINT_DRAFT_MAX = 10;             // 件数の上限
 const PAINT_DRAFT_CHARS_MAX = 800000;   // 合計文字数の上限（data URL化前のJSON文字数。実測して報告）
+// #258：HTML を直接開いた版（workSaveMode() が 'file'）では、下書きを共有の保存場所に置かず、このページの記憶にだけ持つ
+const PAINT_DRAFTS_MEM = [];
+let PAINT_DRAFTS_MOVED = 0;             // 前の版が保存場所に残した下書きを、記憶へ移した件数（起動の終わりに一度だけ知らせる）
 function loadPaintDrafts(){
+  if (workSaveMode()==='file') return PAINT_DRAFTS_MEM.slice();
   try{ const a=JSON.parse(localStorage.getItem(PAINT_DRAFT_KEY)||'[]'); return Array.isArray(a)?a:[]; }catch(_){ return []; }
 }
-function storePaintDrafts(list){ try{ localStorage.setItem(PAINT_DRAFT_KEY, JSON.stringify(list)); return true; }catch(_){ return false; } }
+function storePaintDrafts(list){
+  if (workSaveMode()==='file'){ PAINT_DRAFTS_MEM.splice(0, PAINT_DRAFTS_MEM.length, ...list); return true; }
+  try{ localStorage.setItem(PAINT_DRAFT_KEY, JSON.stringify(list)); return true; }catch(_){ return false; }
+}
+// 'file' の起動で一度だけ：前の版の下書きを記憶へ読み込み、保存場所から消す。読めない値は、作品の決まりと同じく消さずに残す
+(function movePaintDraftsToMemory(){
+  if (workSaveMode()!=='file') return;
+  let raw=null;
+  try{ raw=localStorage.getItem(PAINT_DRAFT_KEY); }catch(_){ return; /* 保存場所が使えない設定なら、移すものも無い */ }
+  if (raw==null) return;
+  let list=null;
+  try{ list=JSON.parse(raw); }catch(_){ return; /* 読めない値は下書きとして使えない。消さずに残す */ }
+  if (!Array.isArray(list)) return;
+  const ok=list.filter(d=>d && typeof d==='object' && !Array.isArray(d) && Array.isArray(d.ops) && typeof d.id==='string').slice(0, PAINT_DRAFT_MAX);
+  PAINT_DRAFTS_MEM.splice(0, PAINT_DRAFTS_MEM.length, ...ok);
+  try{ localStorage.removeItem(PAINT_DRAFT_KEY); }catch(e){ softWarn('movePaintDraftsToMemory', e); }
+  PAINT_DRAFTS_MOVED = ok.length;
+})();
 function paintDraftsChars(list){ try{ return JSON.stringify(list).length; }catch(_){ return 0; } }
 function paintDraftLabel(d){
   const dt=new Date(d.at||Date.now());
@@ -14582,7 +14713,7 @@ function savePaintDraft(){
   if (paintDraftsChars(list)>PAINT_DRAFT_CHARS_MAX){ aimsg('paint-msg', t('下書きが大きすぎて保存できません（点を減らしてください）'), 'err'); return; }
   if (!storePaintDrafts(list)){ aimsg('paint-msg', t('下書きを保存できませんでした（ブラウザの容量不足）'), 'err'); return; }
   renderPaintDrafts();
-  aimsg('paint-msg', t('下書きとして保存しました（このブラウザの中だけ）'), 'ok');
+  aimsg('paint-msg', workSaveMode()==='file' ? t('下書きにしました（ページを閉じるまで）') : t('下書きとして保存しました（このブラウザの中だけ）'), 'ok');
 }
 function resumePaintDraft(){
   const sel=$('paint-drafts'); if(!sel || !sel.value) return;
@@ -14797,7 +14928,7 @@ async function exportWebM(){
 
 /* =========================================================================
    AI連携（BYOK：利用者が自分のAPIキーを入れる方式）
-   - キーは localStorage にのみ保存し（file:// では選んだときだけ。#234）、指定されたAPI以外へは送信しない
+   - キーは localStorage にのみ保存し（file:// では保存しない。#255）、指定されたAPI以外へは送信しない
    - 未設定でもアプリの全機能はそのまま使える
    ========================================================================= */
 const TEXT_PROVIDERS = {
@@ -14835,12 +14966,13 @@ if (AI_STORAGE_OFF){
   try{ localStorage.removeItem('koma-ai'); localStorage.removeItem('koma-ai-models'); }catch(_){ /* 保存領域が使えない環境では、消すものも無い */ }
 }
 /* 手元で開く版（file://）は、ほかのローカルの HTML と保存領域を共有する（Chromium では file:// の保存場所が1つ。Komacut#234）。
-   API キーは既定では保存せず、このタブの記憶（AI.cfg）にだけ持つ。sessionStorage も使わない（同じタブで別の file:// ページへ移ると読める）。
-   「このパソコンに保存する」（AI.cfg.saveKey）を選んだときだけ、今までどおり koma-ai に入れる。キー以外の設定は今までどおり保存する。
-   koma serve（localhost）は今までどおりキーも保存する */
+   ほかの HTML は koma-ai を読めるうえに書き換えられる。そこで file:// では、API キーと接続先（base）を保存せず、
+   保存領域にあっても使わない（#255：保存の選択や接続先を書き換えられると、次に入れたキーを読まれたり、よそへ送られたりした）。
+   キーと接続先は、この回に画面か操作層で入れたものだけを、このタブの記憶（AI.cfg）に持つ。sessionStorage も使わない（同じタブで別の file:// ページへ移ると読める）。
+   提供元・モデル・ほかの設定は今までどおり保存する。koma serve（localhost）は今までどおりキーも接続先も保存する */
 const AI_KEY_OPT_IN = location.protocol==='file:';
-let AI_KEY_MOVED = false;   // beta.24 までに保存されたキーを、この回の記憶へ移した（起動の終わりに一度だけ知らせる）
-const AI_KEY_MOVED_MSG = '⚠ HTML を直接開いているときは、API キーをこのパソコンに保存しない形に変わりました（ほかのローカルの HTML から読まれないため）。保存してあったキーは消し、この画面を閉じるまでだけ使います。次に開いたときも使うには、⚙ AI設定で「API キーをこのパソコンに保存する」を選んでください。';
+let AI_KEY_DROPPED = false;   // 保存領域にあったキーを、使わずに消した（起動の終わりに一度だけ知らせる）
+const AI_KEY_DROPPED_MSG = '⚠ HTML を直接開いているときは、API キーと接続先を保存しない形に変わりました。保存してあったキーは消しました。使うときは ⚙ AI設定でもう一度入れてください（保存して使いたいときは koma serve を使ってください）。';
 const AI = {
   cfg: { keepTpl:true,
          text:{prov:'anthropic',model:'',key:'',base:''},
@@ -14860,29 +14992,21 @@ const AI = {
         if(j.asset && typeof j.asset==='object'){ AI.cfg.asset={}; for(const k of ['subject','style','fx','kind','frames','fps']) if(['string','number'].includes(typeof j.asset[k])) AI.cfg.asset[k]=j.asset[k]; }
         AI.cfg.imageSize=normalizeImageSize(j.imageSize);AI.cfg.stockDim=normalizeStockDim(j.stockDim);AI.cfg.stockFmt=normalizeStockFmt(j.stockFmt);
         if (AI_KEY_OPT_IN){
-          // 保存された接続先（base）は、OpenAI互換のときだけ受け取る（#234）。画面で接続先を入れられるのは compatible だけなので、
-          // ほかの提供元に base が保存されていたら、画面の外（ほかのローカルの HTML など）から書かれたもの。
-          // 捨てて提供元の既定の接続先に戻す。対になっていたキーも使わない（接続先を変えたらキーを消す、と同じ決まり）
-          let dropped = false;
-          for (const w of ['text','image']){
-            if (AI.cfg[w].prov!=='compatible' && AI.cfg[w].base){ AI.cfg[w] = { ...AI.cfg[w], base:'', key:'' }; dropped = true; }
-          }
-          // 保存すると選んでいないのにキーが保存されていたら、この回の記憶にだけ残して、保存場所から消す（#234）
-          AI.cfg.saveKey = j.saveKey===true;
-          const stored = ['text','image'].some(w=>j[w] && typeof j[w].key==='string' && j[w].key);
-          // 選択の記録が無い＝beta.24 までに保存されたキー。記憶に移せたキーがあるときだけ知らせる
-          if (stored && !AI.cfg.saveKey && typeof j.saveKey!=='boolean' && (AI.cfg.text.key || AI.cfg.image.key)) AI_KEY_MOVED = true;
-          if (dropped || (stored && !AI.cfg.saveKey)) AI.save();
+          // file:// では、保存領域のキーと接続先は、どの提供元でも使わない（#255）。ほかの HTML が書いたものと見分けられないため。
+          // 保存の選択（beta.25 の saveKey）も読まない。キーか接続先か選択が残っていたら、消して保存し直す
+          for (const w of ['text','image']) AI.cfg[w] = { ...AI.cfg[w], key:'', base:'' };
+          const had = k => ['text','image'].some(w=>j[w] && typeof j[w]==='object' && j[w][k]);
+          // キーがあった（beta.24 まで・beta.25 で保存を選んだ・偽装）ときは、消したことを一度だけ知らせる（消すので次は出ない）
+          if (had('key')) AI_KEY_DROPPED = true;
+          if (had('key') || had('base') || 'saveKey' in j) AI.save();
         }
       }
     }catch(e){ softWarn('load', e); }
   },
-  // 保存する形。file:// で「このパソコンに保存する」を選んでいなければ、キーを空にして選択の記録を付ける（#234）
+  // 保存する形。file:// では、キーと接続先を必ず空にする（#255）
   stored(){
     if (!AI_KEY_OPT_IN) return AI.cfg;
-    const c = { ...AI.cfg, saveKey:AI.cfg.saveKey===true };
-    if (!c.saveKey){ c.text = { ...c.text, key:'' }; c.image = { ...c.image, key:'' }; }
-    return c;
+    return { ...AI.cfg, text:{ ...AI.cfg.text, key:'', base:'' }, image:{ ...AI.cfg.image, key:'', base:'' } };
   },
   save(){ if (AI_STORAGE_OFF) return; try{ localStorage.setItem('koma-ai', JSON.stringify(AI.stored())); }catch(_){ /* 保存領域が使えない環境（プライベートモード・容量超過など）では保存しない */ } },
   hasText(){ return !!AI.cfg.text.key || TEXT_PROVIDERS[AI.cfg.text.prov]?.kind==='local'; },
@@ -14890,6 +15014,7 @@ const AI = {
 };
 AI.load();
 
+const modelCkey = (prov, base) => prov + '|' + ((base || '').replace(/\/+$/, ''));
 // モデル名の候補キャッシュ。キー自体は保存しない（ckey=提供元|ベースURL、list=モデルidの配列）
 const ModelCache = {
   mem: { text:{ckey:'',list:[]}, image:{ckey:'',list:[]} },
@@ -14899,12 +15024,22 @@ const ModelCache = {
       const j = JSON.parse(localStorage.getItem('koma-ai-models') || 'null');
       if (j && j.text) this.mem.text = { ckey:String(j.text.ckey||''), list:(j.text.list||[]).filter(x=>typeof x==='string') };
       if (j && j.image) this.mem.image = { ckey:String(j.image.ckey||''), list:(j.image.list||[]).filter(x=>typeof x==='string') };
+      if (AI_KEY_OPT_IN && JSON.stringify(this.stored())!==JSON.stringify(this.mem)){ this.mem = this.stored(); this.save(); }
     }catch(e){ softWarn('load', e); }
   },
-  save(){ if (AI_STORAGE_OFF) return; try{ localStorage.setItem('koma-ai-models', JSON.stringify(this.mem)); }catch(_){ /* 保存領域が使えない環境（プライベートモード・容量超過など）では保存しない */ } }
+  // 保存する形。file:// では接続先を保存しないので、利用者が入れた接続先（提供元の既定と違う）の候補は外す（#255）
+  stored(){
+    if (!AI_KEY_OPT_IN) return this.mem;
+    const out = {};
+    for (const [w, defs] of [['text',TEXT_PROVIDERS],['image',IMAGE_PROVIDERS]]){
+      const e = this.mem[w], prov = e.ckey.split('|')[0];
+      out[w] = Object.hasOwn(defs, prov) && defs[prov].base && e.ckey===modelCkey(prov, defs[prov].base) ? e : { ckey:'', list:[] };
+    }
+    return out;
+  },
+  save(){ if (AI_STORAGE_OFF) return; try{ localStorage.setItem('koma-ai-models', JSON.stringify(this.stored())); }catch(_){ /* 保存領域が使えない環境（プライベートモード・容量超過など）では保存しない */ } }
 };
 ModelCache.load();
-const modelCkey = (prov, base) => prov + '|' + ((base || '').replace(/\/+$/, ''));
 
 const resolve = (defs, c) => {
   const d = defs[c.prov] || {};
@@ -15078,6 +15213,8 @@ async function callImage(prompt, refs, instruction){
   const c = resolve(IMAGE_PROVIDERS, AI.cfg.image);
   if (!c.kind) throw new Error('画像AIは設定されていません');
   if (!c.key)  throw new Error('画像AIのAPIキーが設定されていません');
+  // 接続先が無い（OpenAI互換で未入力）なら送らない。file:// では接続先を保存しないので、開き直すとここで止まる（#255）
+  if (!c.base) throw new Error('エンドポイントが設定されていません');
   const refData = Array.isArray(refs) ? refs.filter(r => r != null && r !== '') : [];
   let r;
 
@@ -16101,7 +16238,6 @@ function syncAIForm(){
   $('g-stockfmt').innerHTML = STOCK_FMTS.map(([v,n])=>`<option value="${v}">${n}</option>`).join('');
   $('g-stockfmt').value     = normalizeStockFmt(AI.cfg.stockFmt);
   $('ai-copy-text').disabled=!AI.cfg.text.key || !Object.hasOwn(IMAGE_PROVIDERS,AI.cfg.text.prov);
-  $('ai-save-key').checked = AI_KEY_OPT_IN && AI.cfg.saveKey===true;   // #234（欄は file:// のときだけ見える）
   fillModelList('text'); fillModelList('image');
   if (td.cors==='ng' && !viaServer())
     aimsg('ai-t-msg', `${td.label} は、ブラウザで開いたこのアプリからは使えません。`, 'err', BROWSER_BLOCKED_DETAIL);
@@ -16181,11 +16317,6 @@ $('ai-modal').onclick = e=>{ if(e.target===$('ai-modal')){ if(readAIForm()) $('a
 $('ai-t-prov').onchange = ()=>{ KomaAPI.call('aiStatus',{action:'set',which:'text',provider:$('ai-t-prov').value}); };
 $('ai-copy-text').onclick=async()=>{ if(!readAIForm())return; const r=await KomaAPI.call('aiStatus',{action:'set',which:'image',copyFrom:'text'}); aimsg('ai-i-msg',r.ok?t('接続設定をコピーしました。画像用モデルを選んでください。'):r.error.message,r.ok?'':'err'); };
 $('ai-i-prov').onchange = ()=>{ KomaAPI.call('aiStatus',{action:'set',which:'image',provider:$('ai-i-prov').value}); };
-// #234：file:// で、キーをこのパソコンに保存するか。操作層と同じ経路で変える（外すと、保存してあるキーを消す）
-$('ai-save-key').onchange = async ()=>{
-  const r = await KomaAPI.call('aiStatus',{action:'set',saveKey:$('ai-save-key').checked});
-  if (!r.ok){ $('ai-save-key').checked = AI.cfg.saveKey===true; aimsg('ai-t-msg', r.error.message, 'err'); }
-};
 // 画像AIにテキストモデルを指定する取り違えが起きやすい（名前が似ているため）。
 // 呼ぶ前に知らせる。命名は提供元ごとに違うので、止めずに注意だけ出す
 $('ai-i-model').addEventListener('change', ()=>{
@@ -18142,7 +18273,7 @@ const KomaAPI = (()=>{
     // save は読むだけなので、自動の undo 積みを止める（safe）。変える load / clear は自分で積む。
     // 以前は save でも1段積んでいたため、driver が呼び出しごとに save する構成では
     // 直後の undo がその1段を取り出すだけになり、API 経由の undo が効かなかった
-    project: { doc:'作業の保存・読み込み・全消去（ブラウザ保存と作業ファイルを区別）', destructive:true, destructiveIf:[ { action:['load','clear','loadBrowser','clearBrowser','conflict'] } ], safe:true,
+    project: { doc:'作業の保存・読み込み・全消去（ブラウザ保存と作業ファイルを区別。HTML を直接開いた版（file://）は作品をブラウザに保存しない：saveBrowser は BAD_STATE、loadBrowser・clearBrowser は前の版がブラウザに残した作品に使う。status は保存のしかた mode・未保存 unsaved・保存先 file を返す）', destructive:true, destructiveIf:[ { action:['load','clear','loadBrowser','clearBrowser','conflict'] } ], safe:true,
       args:{ action:oneOf(['save','load','clear','saveBrowser','loadBrowser','status','clearBrowser','ui','conflict']), names:'boolean（ui用。ネーム列＝コマごとのト書き・台詞を紙面の左に開く。既定 false）', layout:"'auto'|'phone'|'pc'（ui用。画面の組み方。auto＝幅760px以下で指の端末ならスマホの画面）", mode:"'hand'|'ai'（ui用。互換のための旧名。ai＝names:true、hand＝names:false）", paletteId:'パレットのID（ui用。指定すると配置を取得）', dock:'true で指定パレットだけ元の列へ戻す（ui用）', pagesAutoHide:'boolean（ui用。ページ帯を操作後4秒で自動収納）', pagesVisible:'boolean（ui用。ページ帯の一時的な表示。false は自動収納が有効なときだけ）', paletteAutoFold:'boolean（ui用。右の列のパレットを、選んだものに合わせて自動で開け閉めする。既定 true）', data:'save したJSON文字列（load用）',
              take:"'local'|'remote'（conflict用。local=自分の内容を残す、remote=相手の内容を取り込む。GUIの選択ダイアログと同じ）" },
       run: async a=>{
@@ -18190,26 +18321,43 @@ const KomaAPI = (()=>{
           // Round 2: 要約だけ返す（内容は state で取る）。壊れていて直した層の数も返す
           return ok({ loaded:true, pages:state.pages.length, current:state.cur+1, ...(repaired ? { repairedLayers:repaired } : {}) }); }
         if (a.action==='saveBrowser'){
+          // #258：HTML を直接開いた版は、共有の保存場所に作品を書かない。作業ファイルへの保存を案内する
+          if (workSaveMode()==='file') return err('BAD_STATE','HTML を直接開いているときは、作品をブラウザに保存しません（同じブラウザで開いたほかの HTML ファイルと保存場所を共有するため）',
+            '作業ファイルに保存してください。画面では「作業ファイルを保存」、操作層では project {action:"save"} の data をファイルに書きます（CLI・MCP は outPath）');
           const r = await saveToBrowser();
           if(!r.ok) return err('SAVE_FAILED','ブラウザに保存できませんでした（容量不足の可能性があります）','「作業ファイルを保存」でダウンロードし、そのファイルから再開してください');
           setSaveStatus();
           return ok({ bytes:r.bytes, via:r.via, localStorage:r.lsMode==='body', idbOk:r.idbOk, lsMode:r.lsMode });
         }
         if (a.action==='loadBrowser'){
-          const rec = await WorkStore.loadLast();
-          if(!rec || !rec.json) return err('NO_SAVED','ブラウザに保存された作業がありません','「ブラウザに保存」を先に行ってください');
+          // #258：HTML を直接開いた版では、前の版が共有の保存場所に残した作品を開く（起動のあとに選ぶ画面もここを通る）。
+          // 開いた文書をファイルに保存できたら、共有の場所から消す（FILE_WORK.legacyGen）
+          const file = workSaveMode()==='file';
+          const rec = file ? await WorkStore.legacy() : await WorkStore.loadLast();
+          if(!rec || !rec.json) return file && rec && rec.corrupt
+            ? err('BAD_DATA','保存データが壊れています','データは消していません。消すときは project {action:"clearBrowser"}')
+            : err('NO_SAVED','ブラウザに保存された作業がありません', file ? 'HTML を直接開いた版では、作品をブラウザに保存しません。作業ファイルを開いてください' : '「ブラウザに保存」を先に行ってください');
           if(rec.corrupt) return err('BAD_DATA','保存データが壊れています','データは消していません。作業ファイルから開くか、作り直してください');
           let d=null; try{ d=JSON.parse(rec.json); }catch(e){ return err('BAD_DATA','保存データを読み取れませんでした','データは消していません'); }
           { const bad=savedDataError(d); if(bad) return err('BAD_DATA','保存データが不正です: '+bad,'データは消していません'); }
           let repaired=0;
           try{ repaired=await restore(rec.json,true); KOMA_RESTORE_FAILED=false; DOC_GEN++; }catch(e){ return err('BAD_DATA','保存データを読み込めませんでした: '+(e&&e.message||''),'データは消していません'); }
-          lastSavedInfo={ at: rec.savedAt||Date.now(), via: rec.source, bytes: rec.bytes||rec.json.length };
+          if (file){ FILE_WORK.legacyGen=DOC_GEN; FILE_WORK.legacyDepth=undoStack.length; hideLegacyWork(); if(!FILE_WORK.dirty) setWorkDirty(true); }   // まだどのファイルにも無いので未保存
+          else lastSavedInfo={ at: rec.savedAt||Date.now(), via: rec.source, bytes: rec.bytes||rec.json.length };
           setSaveStatus();
           // Round 2: 要約だけ返す（内容は state で取る）。壊れていて直した層の数も返す
           return ok({ loaded:true, pages:state.pages.length, current:state.cur+1, ...(repaired ? { repairedLayers:repaired } : {}) });
         }
-        if (a.action==='status'){ const s=await WorkStore.status(); return ok({ saved:s }); }
-        if (a.action==='clearBrowser'){ const r=await WorkStore.clear(); lastSavedInfo=null; setSaveStatus(); return ok(r); }
+        // mode は作品の保存のしかた（'browser'｜'file'。#258）。'file' では、未保存の変更があるか（unsaved）と、保存先（file）も返す。
+        // saved はブラウザの保存場所にある作品（'file' では前の版が残したもの）
+        if (a.action==='status'){
+          if (workSaveMode()!=='file') return ok({ saved:await WorkStore.status(), mode:'browser' });
+          return ok({ saved:legacyStatus(await WorkStore.legacy()), mode:'file', unsaved:workUnsaved(),
+            file: FILE_WORK.name ? { name:FILE_WORK.name, via:FILE_WORK.via, autoSave:!!(FILE_WORK.handle && FILE_WORK.auto), savedAt:FILE_WORK.savedAt||null } : null });
+        }
+        if (a.action==='clearBrowser'){ const r=await WorkStore.clear(); lastSavedInfo=null;
+          if (workSaveMode()==='file'){ FILE_WORK.legacyGen=null; hideLegacyWork(); }
+          setSaveStatus(); return ok(r); }
         // 同期の競合解決（GUIの選択ダイアログ cf-take/cf-keep と同じ解決を headless から行う）
         if (a.action==='conflict'){
           if (!SYNC.on) return err('BAD_STATE','同期モードではありません','koma serve で開いているときだけ使えます');
@@ -18245,7 +18393,7 @@ const KomaAPI = (()=>{
              imageSize:'string（生成画像の大きさ。既定 1024x1024）', stockDim:'number（ストック長辺上限。1024/1536/2048）',
              stockFmt:"'auto'|'png'（ストック形式。既定 auto）", cutout:'boolean（単色背景を抜く。既定 true）',
              cutStrong:'boolean（縁の背景色を強めに落とす）',
-             saveKey:'boolean（HTML を直接開いた版（file://）だけ。API キーをこのパソコン（ブラウザの保存領域）に保存するか。既定 false＝この画面を閉じるまでだけ持つ。false にすると保存してあるキーを消す。ほかの開き方では BAD_STATE）' },
+             saveKey:'boolean（beta.25 との互換のために残す。HTML を直接開いた版（file://）は API キーと接続先を保存しない（この画面を閉じるまでだけ持つ）ので、true は BAD_STATE、false は何もしない。ほかの開き方では BAD_STATE）' },
       run: a=>{
         a=a||{};
         const act = a.action||'get';
@@ -18331,11 +18479,12 @@ const KomaAPI = (()=>{
             if (typeof a.cutStrong!=='boolean') return err('BAD_RULE','cutStrong は true か false です','縁の背景色を強めに落とすかどうかです');
             next.cutStrong = a.cutStrong;
           }
-          // キーをこのパソコンに保存するか（#234）。画面の「このパソコンに保存する」と同じ。保存の形は AI.stored() が決める
+          // キーをこのパソコンに保存するか（#234 で足した引数。beta.25 で公開済みなので残す）。file:// ではキーを保存しない（#255）。
+          // true は断り、false は今の決まりと同じなので何もしない。保存の形は AI.stored() が決める
           if (a.saveKey!==undefined){
             if (typeof a.saveKey!=='boolean') return err('BAD_RULE','saveKey は true か false です','API キーをこのパソコンに保存するかどうかです');
             if (!AI_KEY_OPT_IN) return err('BAD_STATE','saveKey は HTML を直接開いた版（file://）だけで使えます','koma serve ではキーを今までどおり保存します。配布サイト版は AI を使いません');
-            next.saveKey = a.saveKey;
+            if (a.saveKey) return err('BAD_STATE','HTML を直接開いた版ではキーを保存できません','API キーと接続先は、この画面を閉じるか読み込み直すまでだけ使います。保存して使いたいときは koma serve で開いてください');
           }
           AI.cfg=next;
           AI.save();
@@ -18346,8 +18495,8 @@ const KomaAPI = (()=>{
         return ok({ text:{ provider:AI.cfg.text.prov, model:resolve(TEXT_PROVIDERS,AI.cfg.text).model, configured:!!AI.cfg.text.key, keyMask:maskApiKey(AI.cfg.text.key) },
                          image:{ provider:AI.cfg.image.prov||null, model:resolve(IMAGE_PROVIDERS,AI.cfg.image).model, configured:AI.hasImage(), keyMask:maskApiKey(AI.cfg.image.key) },
                          rules:{ noTextInImages:AI.cfg.noText, avoidExistingIP:AI.cfg.avoidIP, keepLayout:!!AI.cfg.keepTpl },
-                         // キーの置き場所（#234）。memory＝この画面を閉じるまで／browser＝ブラウザに保存／none＝持たない（配布サイト版）
-                         keyStore: AI_STORAGE_OFF ? 'none' : (AI_KEY_OPT_IN && AI.cfg.saveKey!==true ? 'memory' : 'browser'),
+                         // キーの置き場所（#234）。memory＝この画面を閉じるまで（file://。#255）／browser＝ブラウザに保存／none＝持たない（配布サイト版）
+                         keyStore: AI_STORAGE_OFF ? 'none' : (AI_KEY_OPT_IN ? 'memory' : 'browser'),
                          gen:{ imageSize:normalizeImageSize(AI.cfg.imageSize), stockDim:normalizeStockDim(AI.cfg.stockDim),
                                stockFmt:normalizeStockFmt(AI.cfg.stockFmt), cutout:AI.cfg.cutout!==false, cutStrong:!!AI.cfg.cutStrong } });
       } },
@@ -19182,24 +19331,52 @@ const WorkStore = (()=>{
     catch(_){ return 'corrupt'; }
     return 'corrupt';
   }
+  // localStorage の本文・目印から、前回の作品を読む（loadLast と legacy の共通）
+  async function readLast(){
+    const raw = localStorage.getItem(LS_KEY);
+    if(raw==null) return null;                 // 明示的な初期化は尊重（IndexedDB は見ない）
+    if(lsKind(raw)==='corrupt') return { json:raw, source:'localStorage', corrupt:true };
+    let d=null; try{ d=JSON.parse(raw); }catch(_){ /* 読めない・空のデータは無いものとして扱う */ }
+    if(d && (Array.isArray(d.pages) || Array.isArray(d.panels)))
+      return { json:raw, source:'localStorage', bytes:raw.length, corrupt:false };
+    if(d && d.idb===true){                     // 目印（本文は IndexedDB の世代キー）
+      const key = (typeof d.gen==='string' && d.gen) ? d.gen : KEY;   // 旧方式は 'last'
+      const rec = await idbGetKey(key);
+      if(rec) return { json:rec.json, source:'indexeddb', savedAt:rec.savedAt, bytes:rec.bytes, corrupt:false };
+      return { json:raw, source:'indexeddb', corrupt:true, missingIdb:true };
+    }
+    return { json:raw, source:'localStorage', corrupt:false };
+  }
+  // データベースを作らずに、あるかを確かめる（indexedDB.open は、無ければ作ってしまう）。確かめる手段が無いブラウザでは「ある」とみなす
+  async function idbExists(){
+    if(typeof indexedDB==='undefined') return false;
+    if(typeof indexedDB.databases!=='function') return true;
+    try{ return (await indexedDB.databases()).some(x=>x && x.name===DB); }
+    catch(_){ return false; /* 保存場所が使えない設定なら、データベースも無い */ }
+  }
+  // #258：HTML を直接開いた版（workSaveMode() が 'file'）では、共有の保存場所に作品を書かない（最後の守り）
+  const fileMode = () => workSaveMode()==='file';
   return {
     LS_SAFE, LS_KEY, lsKind,
-    async loadLast(){ return withLock(async ()=>{
-      const raw = localStorage.getItem(LS_KEY);
-      if(raw==null) return null;                 // 明示的な初期化は尊重（IndexedDB は見ない）
-      if(lsKind(raw)==='corrupt') return { json:raw, source:'localStorage', corrupt:true };
-      let d=null; try{ d=JSON.parse(raw); }catch(_){ /* 読めない・空のデータは無いものとして扱う */ }
-      if(d && (Array.isArray(d.pages) || Array.isArray(d.panels)))
-        return { json:raw, source:'localStorage', bytes:raw.length, corrupt:false };
-      if(d && d.idb===true){                     // 目印（本文は IndexedDB の世代キー）
-        const key = (typeof d.gen==='string' && d.gen) ? d.gen : KEY;   // 旧方式は 'last'
-        const rec = await idbGetKey(key);
-        if(rec) return { json:rec.json, source:'indexeddb', savedAt:rec.savedAt, bytes:rec.bytes, corrupt:false };
-        return { json:raw, source:'indexeddb', corrupt:true, missingIdb:true };
-      }
-      return { json:raw, source:'localStorage', corrupt:false };
+    async loadLast(){ return withLock(readLast); },
+    // 'file' で使う：前の版が共有の保存場所に残した作品を、どこにも書かずに探す（#258）。
+    // localStorage の本文・目印（loadLast と同じ）。無ければ IndexedDB に残った本文（いちばん新しい世代、無ければ旧方式の 'last'）
+    async legacy(){ return withLock(async ()=>{
+      let raw=null;
+      try{ raw=localStorage.getItem(LS_KEY); }catch(_){ return null; /* 保存場所が使えない設定なら、残っている作品も無い */ }
+      if(raw!=null) return readLast();
+      if(!(await idbExists())) return null;
+      const keys=await idbKeys();
+      if(!keys.length) return null;
+      const genAt=k=>Number((/^g(\d+)-/.exec(k)||[])[1]);
+      const gens=keys.filter(k=>typeof k==='string' && /^g\d+-/.test(k)).sort((a,b)=>genAt(a)-genAt(b));
+      const key=gens.length ? gens[gens.length-1] : (keys.includes(KEY) ? KEY : null);
+      const rec=key ? await idbGetKey(key) : null;
+      if(rec) return { json:rec.json, source:'indexeddb', savedAt:rec.savedAt, bytes:rec.bytes, corrupt:false };
+      return { json:'', source:'indexeddb', corrupt:true };   // 知らないキー・読めない本文だけが残っている
     }); },
     async saveLast(json){ return withLock(async ()=>{
+      if(fileMode()) return { ok:false, idbOk:false, lsMode:null, bytes:json.length, via:null, gen:null, refused:true };
       const bytes=json.length;
       let idbOk=false, gen=null, lsMode=null;
       // 小さければ localStorage に本文を置く（自己完結・既存を上書きするだけ）
@@ -19236,7 +19413,7 @@ const WorkStore = (()=>{
       return { has:false, marker:true };
     }); },
     async clear(){ return withLock(async ()=>{
-      const keys=await idbKeys();
+      const keys=(await idbExists()) ? await idbKeys() : [];
       const had = keys.length>0 || localStorage.getItem(LS_KEY)!=null;
       for(const k of keys) await idbDelKey(k);
       try{ localStorage.removeItem(LS_KEY); }catch(_){ /* 保存領域が使えない環境では、消すものも無い */ }
@@ -19244,6 +19421,7 @@ const WorkStore = (()=>{
     }); },
     // 旧版の localStorage 本文を IndexedDB の旧方式キーにも入れておく（localStorage は消さない）
     async migrateLegacy(){ return withLock(async ()=>{
+      if(fileMode()) return { migrated:false, refused:true };
       const raw=localStorage.getItem(LS_KEY);
       if(raw==null) return { migrated:false };
       let d=null; try{ d=JSON.parse(raw); }catch(_){ return { migrated:false }; }
@@ -19256,6 +19434,7 @@ const WorkStore = (()=>{
 })();
 
 function saveStatusText(){
+  if(workSaveMode()==='file') return workSaveStatusText();   // #258：ブラウザには保存しないので、作業ファイルの状態を出す
   if(!lastSavedInfo) return '';
   const d=new Date(lastSavedInfo.at);
   const t=`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
@@ -19285,6 +19464,7 @@ async function saveToBrowser(){
 function scheduleAutosave(){
   if(!KOMA_RESTORE_DONE || KOMA_RESTORE_FAILED) return;
   if(recording()) return;   // 録画中の形は作品ではない。停止後の描画で改めて予約される
+  if(workSaveMode()==='file'){ scheduleFileAutosave(); return; }   // #258：共有の保存場所には書かない。作業ファイルへ
   clearTimeout(autosaveTimer);
   autosaveTimer=setTimeout(async ()=>{
     if(!hasWorkContent()) return;
@@ -19294,9 +19474,288 @@ function scheduleAutosave(){
   }, 1500);
 }
 
+/* =========================================================================
+   作品の保存のしかた（#258）
+   HTML を直接開いた版（file://）では、Chromium の保存場所（localStorage・IndexedDB）が、同じブラウザで開いた
+   ほかのローカルの HTML と共有になる。ほかの HTML は、そこにある作品を読めて、書き換えられる（書き換えは次の起動で読み込まれる）。
+   そこで file:// では作品を共有の保存場所に置かず、利用者のファイル（作業ファイル）に保存する。
+   ・ファイルを選べるブラウザ（Chrome・Edge。showSaveFilePicker）：最初の保存で保存先を選び、以後の変更はそのファイルへ自動で上書きする。
+     ファイルの場所（handle）はこのタブの記憶（FILE_WORK）にだけ持つ
+   ・選べないブラウザ（Safari・Firefox など）：「作業ファイルを保存」でダウンロードする
+   ・どちらも、未保存の変更を表示し、閉じるときに確認を出し、しばらく保存しないと一度だけ案内する
+   配布サイト版（https）と koma serve は、今までどおりブラウザの保存場所に自動保存する（サイトごとに保存場所が分かれている）。
+   判定はここ1か所（workSaveMode）。WorkStore・起動・画面・操作層はこれを見る
+   ========================================================================= */
+function workSaveMode(){ return location.protocol==='file:' ? 'file' : 'browser'; }
+const canPickSave = () => typeof window.showSaveFilePicker==='function';
+const canPickOpen = () => typeof window.showOpenFilePicker==='function';
+const workFileName = () => `komacut-work-${stamp()}.koma.json`;   // 作業ファイルの名前の決まり（ダウンロードと同じ）
+const workFileTypes = () => [{ description:t('Komacut の作業ファイル'), accept:{ 'application/json':['.json'] } }];
+const WORK_NAG_MS = 5*60*1000;   // 自動で上書きしていないまま未保存が続いたら、この間隔で一度だけ案内する
+const hhmm = at => { const d=new Date(at); return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; };
+// 未保存の変更がある（空の作品は失うものが無いので数えない）
+function workUnsaved(){ return workSaveMode()==='file' && FILE_WORK.dirty && hasWorkContent(); }
+const workAutoOn = () => !!(FILE_WORK.handle && FILE_WORK.auto);
+function workSaveStatusText(){
+  if (workSaveMode()!=='file' || FILE_WORK.savedJson===null) return '';
+  const W=FILE_WORK;
+  if (workAutoOn() && (W.writing || workUnsaved())) return t('自動保存中：{name}').replace('{name}', W.name);
+  if (workUnsaved()) return t('未保存の変更があります');
+  if (!W.savedAt || !W.name) return '';
+  if (W.via==='open') return t('開いたファイル：{name}').replace('{name}', W.name);
+  return t('保存済み：{name}・{time}').replace('{name}', W.name).replace('{time}', hhmm(W.savedAt));
+}
+// 状態の帯・ヘッダの「保存」・書き出しの画面の欄。ほかの開き方では何も出さない（今のまま）
+function syncWorkSaveUI(){
+  const file = workSaveMode()==='file';
+  document.body.classList.toggle('work-file', file);
+  document.body.classList.toggle('work-fsa', file && canPickSave());
+  if (!file) return;
+  const text = workSaveStatusText(), warn = workUnsaved() && !workAutoOn();
+  const sb = document.getElementById('sb-save');
+  if (sb){ sb.hidden = !text; sb.textContent = text; sb.classList.toggle('unsaved', warn); }
+  const hd = document.getElementById('hd-save');
+  if (hd){ hd.classList.toggle('unsaved', warn);
+    hd.title = warn ? t('未保存の変更があります。押すと作業ファイルに保存します') : t('作業ファイルに保存します（画像込み）'); }
+  setSaveStatus();
+}
+function setWorkDirty(on){
+  FILE_WORK.dirty = on;
+  FILE_WORK.unsavedSince = on ? (FILE_WORK.unsavedSince || Date.now()) : 0;
+  syncWorkSaveUI();
+}
+// 保存できた（開いた）。比べる元を替える。書いている間に変わっていれば、まだ未保存（次の自動保存で書く）
+function markWorkSaved(json, epoch, name, via){
+  Object.assign(FILE_WORK, { savedJson:json, savedEpoch:epoch, savedAt:Date.now(), name:name||FILE_WORK.name, via });
+  setWorkDirty(WORK_EPOCH!==epoch);
+}
+function dropWorkHandle(){ FILE_WORK.handle=null; FILE_WORK.auto=false; }
+// 'file' の自動保存。変わったらすぐ「未保存」にし、少し待って中身で確かめる（Undo で元に戻ったら未保存を外す）。
+// 選んだファイルがあれば、そこへ上書きする。空の作品では書かない（ブラウザの自動保存と同じ決まり）
+function scheduleFileAutosave(){
+  if (FILE_WORK.savedJson===null) return;            // 起動の途中（比べる元がまだ無い）
+  if (!FILE_WORK.dirty && WORK_EPOCH!==FILE_WORK.savedEpoch) setWorkDirty(true);
+  clearTimeout(FILE_WORK.timer);
+  FILE_WORK.timer = setTimeout(()=>{ fileAutosaveTick().catch(e=>softWarn('fileAutosaveTick', e)); }, 1500);
+}
+async function fileAutosaveTick(){
+  if (recording()) return;                            // 録画を止めたあとの描画で改めて予約される
+  if (typeof ERASE_UI!=='undefined' && ERASE_UI.on){ scheduleFileAutosave(); return; }   // 消しゴムの下書き中は書かない（非表示の層を残さない）
+  const json=snapshot(), epoch=WORK_EPOCH;
+  if (json===FILE_WORK.savedJson){ FILE_WORK.savedEpoch=epoch; if (FILE_WORK.dirty) setWorkDirty(false); else syncWorkSaveUI(); return; }
+  if (!FILE_WORK.dirty) setWorkDirty(true); else syncWorkSaveUI();
+  if (workAutoOn() && hasWorkContent()) await writeWorkFile(FILE_WORK.handle, json, epoch);
+}
+// ファイルに書けなかった理由（利用者向け）
+function workFileErrorText(e){
+  const n = e && e.name;
+  if (n==='NotAllowedError' || n==='SecurityError') return t('書き込みの許可がありません');
+  if (n==='NotFoundError') return t('ファイルが見つかりません。動かしたか消した可能性があります');
+  if (n==='NoModificationAllowedError' || n==='InvalidStateError') return t('ファイルがほかで使われているか、変更できません');
+  if (n==='QuotaExceededError') return t('ディスクの空きが足りません');
+  return String((e && e.message) || e);
+}
+// 選んだファイルへ書く。自動保存と手動の保存が重ならないよう1本ずつ。書けなければ知らせて「未保存」に戻し、保存先を選び直してもらう
+function writeWorkFile(h, json, epoch){
+  const run = async ()=>{
+    if (FILE_WORK.handle!==h) return { ok:false, code:'STALE' };   // 待っている間に保存先が替わった
+    let w=null;
+    try{
+      w = await h.createWritable();
+      await w.write(json);
+      await w.close();                                // 閉じたときに置き換わる。途中で失敗しても、ファイルは前の中身のまま
+    }catch(e){
+      if (w){ try{ await w.abort(); }catch(_){ /* 書きかけを捨てるだけ。閉じたあとなら捨てるものも無い */ } }
+      if (FILE_WORK.handle===h) dropWorkHandle();
+      setWorkDirty(true);
+      msg(t('⚠ 作業ファイル（{name}）に保存できませんでした（{why}）。未保存の変更があります。「作業ファイルを保存」で保存先を選び直してください。')
+        .replace('{name}', h.name).replace('{why}', workFileErrorText(e)));
+      return { ok:false, code:'WRITE_FAILED' };
+    }
+    if (FILE_WORK.handle===h) markWorkSaved(json, epoch, h.name, 'file');
+    return { ok:true, name:h.name, legacyCleared:await clearLegacyAfterSave() };
+  };
+  const p = (FILE_WORK.writing || Promise.resolve()).then(run, run);
+  FILE_WORK.writing = p;
+  syncWorkSaveUI();
+  p.then(()=>{ if (FILE_WORK.writing===p){ FILE_WORK.writing=null; syncWorkSaveUI(); } }, e=>softWarn('writeWorkFile', e));
+  return p;
+}
+// 前の版のデータを開いた文書を、ファイルに保存できた。共有の保存場所から消す（「開いて続ける」「ファイルに保存して、ブラウザから消す」）。
+// 開いたデータがファイルに入っていないときは消さない（次に開いたときにまた聞く）：別の作品を開いた（DOC_GEN が変わった）・
+// Undo で開く前まで戻した（doUndo が legacyGen を外す）・空の作品を保存した
+async function clearLegacyAfterSave(){
+  if (FILE_WORK.legacyGen===null || FILE_WORK.legacyGen!==DOC_GEN || !hasWorkContent()) return false;
+  const r = await KomaAPI.call('project', { action:'clearBrowser' });
+  return r.ok!==false;
+}
+// 開いたファイルに書く許可を求める。押した操作の中でないと確認を出せない（SecurityError）。そのときは 'later'（次に「作業ファイルを保存」を押したときに聞く）
+async function askWritePermission(h){
+  try{
+    if (typeof h.queryPermission==='function' && await h.queryPermission({ mode:'readwrite' })==='granted') return 'granted';
+    if (typeof h.requestPermission!=='function') return 'denied';
+    const p = await h.requestPermission({ mode:'readwrite' });
+    return p==='granted' ? 'granted' : (p==='denied' ? 'denied' : 'later');
+  }catch(e){ return 'later'; }   // 押した操作の外で呼んだ。確認は次の「作業ファイルを保存」で出す
+}
+// 「作業ファイルを保存」「名前を付けて保存」・ヘッダの「保存」（'file' のとき）。opts.as：保存先を選び直す
+async function saveWorkFile(opts={}){
+  const file = workSaveMode()==='file';
+  if (file && canPickSave()){
+    if (FILE_WORK.picking) return { ok:false, code:'BUSY' };
+    let h = opts.as ? null : FILE_WORK.handle;
+    if (h && !FILE_WORK.auto){                          // 開いたファイル：書く前に許可を求める（押した操作の中なので確認を出せる）
+      if ((await askWritePermission(h))!=='granted'){
+        dropWorkHandle(); syncWorkSaveUI();
+        msg(t('⚠ このファイル（{name}）への書き込みが許可されませんでした。もう一度「作業ファイルを保存」を押すと、保存先を選べます。').replace('{name}', h.name));
+        return { ok:false, code:'DENIED' };
+      }
+      FILE_WORK.auto = true;
+    }
+    if (!h){
+      FILE_WORK.picking = true;
+      try{ h = await window.showSaveFilePicker({ suggestedName:FILE_WORK.name || workFileName(), id:'komacut-work', types:workFileTypes() }); }
+      catch(e){
+        if (e && e.name==='AbortError') return { ok:false, code:'CANCELLED' };   // 保存先を選ぶのをやめた
+        msg(t('⚠ 保存先を選ぶ画面を開けませんでした（{why}）。もう一度「作業ファイルを保存」を押してください。').replace('{why}', workFileErrorText(e)));
+        return { ok:false, code:'PICKER_FAILED' };
+      } finally { FILE_WORK.picking = false; }
+      FILE_WORK.handle = h; FILE_WORK.auto = true;
+    }
+    const r = await writeWorkFile(h, snapshot(), WORK_EPOCH);
+    if (r.ok) msg(t('✅ 作業ファイル（{name}）に保存しました。以後の変更は、このファイルに自動で上書きします。').replace('{name}', r.name)
+      + (r.legacyCleared ? t('ブラウザに残っていた前の版の作品は消しました。') : ''));
+    return r;
+  }
+  // ダウンロード（選べないブラウザ・配布サイト版・koma serve）
+  const json=snapshot(), epoch=WORK_EPOCH, name=workFileName();
+  dl(new Blob([json],{type:'application/json'}), name);
+  let legacyCleared=false;
+  if (file){ markWorkSaved(json, epoch, name, 'download'); legacyCleared = await clearLegacyAfterSave(); }
+  msg(t('✅ 作業ファイルを保存しました（画像も含みます）。') + (legacyCleared ? t('ブラウザに残っていた前の版の作品は消しました。') : ''));
+  return { ok:true, name, legacyCleared };
+}
+// 「作業ファイルを開く」。'file' でファイルを選べるブラウザなら、開いたファイルへの自動保存を続けられるようにする
+async function openWorkFile(){
+  if (workSaveMode()!=='file' || !canPickOpen()){ $('work-file-input').click(); return; }
+  if (FILE_WORK.picking) return;
+  let h=null;
+  FILE_WORK.picking = true;
+  try{ [h] = await window.showOpenFilePicker({ id:'komacut-work', types:workFileTypes(), multiple:false }); }
+  catch(e){
+    if (e && e.name==='AbortError') return;             // 開くのをやめた
+    msg(t('⚠ ファイルを選ぶ画面を開けませんでした（{why}）。').replace('{why}', workFileErrorText(e)));
+    return;
+  } finally { FILE_WORK.picking = false; }
+  if (!h) return;
+  let text;
+  try{ text = await (await h.getFile()).text(); }
+  catch(e){ msg('作業ファイルを開けませんでした: '+workFileErrorText(e)); return; }
+  await openWorkFileText(text, h.name, h);
+}
+// 作業ファイルの中身を開く（project load と同じ経路）。'file' では、開いたファイルがこのタブの保存先になる
+async function openWorkFileText(text, name, handle){
+  const r = await KomaAPI.call('project',{ action:'load', data:text });
+  if(r.ok===false){ msg('作業ファイルを開けませんでした: '+r.error.message); return r; }
+  msg(r.repairedLayers ? t('✅ 作業ファイルを開きました。壊れていた吹き出しの参照を{n}件直しました').replace('{n}', r.repairedLayers) : '✅ 作業ファイルを開きました。');
+  if (workSaveMode()!=='file') return r;
+  dropWorkHandle();                                     // 前の保存先へは書かない（別の作品で上書きしない）
+  markWorkSaved(snapshot(), WORK_EPOCH, name, 'open');
+  if (handle){
+    const p = await askWritePermission(handle);
+    if (p==='denied') msg(t('⚠ このファイルへの書き込みが許可されなかったので、自動では保存しません。保存するときは「作業ファイルを保存」で保存先を選んでください。'));
+    else { FILE_WORK.handle=handle; FILE_WORK.auto = p==='granted'; }
+    syncWorkSaveUI();
+  }
+  return r;
+}
+// しばらく保存していないとき、一度だけ案内する（自動で上書きしているときは出さない）。間隔は WORK_NAG_MS
+function nagUnsavedWork(now){
+  if (!workUnsaved() || workAutoOn()) return false;
+  if (now - Math.max(FILE_WORK.unsavedSince, FILE_WORK.nagAt) < WORK_NAG_MS) return false;
+  FILE_WORK.nagAt = now;
+  msg(t('⚠ 保存していない変更があります。この版は作品をブラウザに自動保存しないので、「作業ファイルを保存」でファイルに保存してください。'));
+  return true;
+}
+// 閉じるときの確認に使う。待っている自動保存を当てにせず、いまの中身で確かめる
+function workUnsavedNow(){
+  if (workSaveMode()!=='file' || FILE_WORK.savedJson===null) return false;
+  if (FILE_WORK.writing) return true;                   // 書いている途中で閉じると、ファイルは前の中身のまま
+  if (!hasWorkContent()) return false;
+  if (recording()) return FILE_WORK.dirty;            // 録画中の形は作品ではないので、中身では比べない
+  return snapshot()!==FILE_WORK.savedJson;
+}
+
+/* ---- 前の版が共有の保存場所に残した作品（'file' の起動のあとに選んでもらう） ---- */
+// 開けるかを、今の復元の決まりで確かめる。開けなければ理由（消さずに知らせる）
+function legacyProblem(rec){
+  if (!rec || rec.corrupt) return '保存データを読み取れませんでした（JSONが壊れています）';
+  let d=null;
+  try{ d=JSON.parse(rec.json); }catch(_){ return '保存データを読み取れませんでした'; }
+  const e=savedDataError(d); if (e) return e;
+  const has=(Array.isArray(d.pages) && d.pages.length>0) || (Array.isArray(d.panels) && d.panels.length>0);
+  return has ? null : '中身が空です';
+}
+function legacyStatus(rec){
+  if (!rec) return { has:false };
+  return { has:true, corrupt:!!rec.corrupt, source:rec.source, bytes:rec.bytes || String(rec.json||'').length, ...(rec.savedAt ? { savedAt:rec.savedAt } : {}) };
+}
+function hideLegacyWork(){ const m=document.getElementById('legacy-work-modal'); if (m) m.hidden=true; }
+function showLegacyWork(rec){
+  const m=$('legacy-work-modal'); if (!m) return;
+  const problem=legacyProblem(rec), info=$('legacy-work-info');
+  $('lw-save').hidden = $('lw-open').hidden = !!problem;
+  $('legacy-work-choices').hidden = false; $('legacy-work-confirm').hidden = true;
+  if (problem){ info.className='warn mt8'; info.textContent=t('この作品は開けません（{why}）。データは消さずに残しています。消すか、あとで決めてください。').replace('{why}', problem); }
+  else { info.className='note mt8';
+    info.textContent=t('大きさ：{size}').replace('{size}', fmtSize(rec.bytes || rec.json.length)) + (rec.savedAt ? t('・保存した時刻：{time}').replace('{time}', new Date(rec.savedAt).toLocaleString()) : ''); }
+  m.hidden=false;
+  try{ $(problem ? 'lw-later' : 'lw-save').focus(); }catch(e){ softWarn('showLegacyWork', e); }
+}
+async function offerLegacyWork(){
+  if (workSaveMode()!=='file') return;
+  const rec = await WorkStore.legacy();
+  if (rec) showLegacyWork(rec);
+}
+// 選んだあと、開けなかったときは理由を出して画面に戻す
+async function legacyOpen(){
+  const r = await KomaAPI.call('project', { action:'loadBrowser' });   // 今の検証を通して開く（ほかの HTML が書き換えたかもしれない）
+  if (r.ok===false){ msg(t('前の版の作品を開けませんでした: {why}（データは残しています）').replace('{why}', r.error.message)); await offerLegacyWork(); }
+  return r;
+}
+try{
+  $('lw-save').onclick = async ()=>{
+    hideLegacyWork();
+    const r = await legacyOpen(); if (r.ok===false) return;
+    const s = await saveWorkFile();
+    if (s.code==='CANCELLED') msg(t('保存をやめました。作品は開いたままです。「作業ファイルを保存」で保存できたら、ブラウザの作品を消します。'));
+  };
+  $('lw-open').onclick = async ()=>{
+    hideLegacyWork();
+    const r = await legacyOpen(); if (r.ok===false) return;
+    msg(t('✅ 前の版の作品を開きました。自分の作品か確かめてから、「作業ファイルを保存」で保存してください（保存できたら、ブラウザの作品を消します）。'));
+  };
+  $('lw-delete').onclick = ()=>{ $('legacy-work-choices').hidden=true; $('legacy-work-confirm').hidden=false; $('lw-delete-cancel').focus(); };
+  $('lw-delete-cancel').onclick = ()=>{ $('legacy-work-confirm').hidden=true; $('legacy-work-choices').hidden=false; $('lw-delete').focus(); };
+  $('lw-delete-ok').onclick = async ()=>{
+    hideLegacyWork();
+    const r = await KomaAPI.call('project', { action:'clearBrowser' });
+    msg(r.ok===false ? t('消せませんでした: {why}').replace('{why}', r.error.message) : t('ブラウザに残っていた前の版の作品を消しました。'));
+  };
+  $('lw-later').onclick = ()=> hideLegacyWork();       // 何もしない。次に開いたときにまた聞く
+  $('legacy-work-modal').addEventListener('keydown', e=>{ if (e.key==='Escape'){ e.preventDefault(); hideLegacyWork(); } });
+}catch(e){ softWarn('前の版の作品の画面の結び付け', e); }
+
 // 起動時の復元（新形式 pages / 旧形式 panels の両方）。壊れていても消さず、理由を出す
 const KOMA_READY = (async function restoreSaved(){
   try{
+    if (workSaveMode()==='file'){
+      // #258：共有の保存場所から作品を自動では開かない（前の版のデータは、起動のあとに offerLegacyWork で選んでもらう）。
+      // 起動の残り（画面の組み立て）が済んでから、未保存かを比べる元を取る
+      await null;
+      FILE_WORK.savedJson = snapshot(); FILE_WORK.savedEpoch = WORK_EPOCH;
+      return;
+    }
     await WorkStore.migrateLegacy();
     const rec = await WorkStore.loadLast();
     if(!rec || !rec.json) return;
@@ -19699,7 +20158,8 @@ try{
 // 保存と書き出しは節の中に埋めず、常に手が届くヘッダに出す
 // Phase 3-B: 書き出し節は廃止しモーダルへ。クイック動作（保存）は現行どおり
 try{
-  if ($('hd-save')) $('hd-save').onclick = ()=> $('ex-save').click();
+  // HTML を直接開いた版（'file'）では、ブラウザに保存しないので「作業ファイルを保存」と同じ（#258）
+  if ($('hd-save')) $('hd-save').onclick = ()=> $(workSaveMode()==='file' ? 'ex-file-save' : 'ex-save').click();
   if ($('hd-export')) $('hd-export').onclick = ()=> openExportModal();
   const ec=$('export-close');
   if (ec) ec.onclick = ()=> closeExportModal();
@@ -20742,10 +21202,28 @@ syncNombleUI();           // ノンブル設定（UIPREF.nomble）を復元
   UIPREF.iconModeHinted = true; saveUI();
   setTimeout(()=>{ try{ msg(t('メニューを小さくするには、上の「⇱ 小さく」ボタンか \\ キーを使います')); }catch(e){ softWarn('iconModeHint', e); } }, 400);
 })();
-// #234：beta.24 までに保存された API キーを、この回の記憶へ移したことを一度だけ知らせる（上の案内より後に出して、消されないようにする）
-if (AI_KEY_MOVED){
-  setTimeout(()=>{ try{ msg(t(AI_KEY_MOVED_MSG)); }catch(e){ softWarn('aiKeyMoved', e); } }, 600);
+// #255：保存領域にあった API キーを、使わずに消したことを一度だけ知らせる（上の案内より後に出して、消されないようにする）
+if (AI_KEY_DROPPED){
+  setTimeout(()=>{ try{ msg(t(AI_KEY_DROPPED_MSG)); }catch(e){ softWarn('aiKeyDropped', e); } }, 600);
 }
+// #258：HTML を直接開いた版の作品の保存。状態の表示・しばらく保存しないときの案内・前の版の作品と下書き
+const PAINT_DRAFTS_MOVED_MSG = '⚠ 前の版がブラウザに保存した手描きの下書きを、このページを開いている間だけ読み込みました（ブラウザからは消しました）。残すには、手描きの画面で再開して「素材に保存」してください。';
+if (PAINT_DRAFTS_MOVED){
+  setTimeout(()=>{ try{ msg(t(PAINT_DRAFTS_MOVED_MSG)); }catch(e){ softWarn('paintDraftsMoved', e); } }, AI_KEY_DROPPED ? 8800 : 700);   // キーのお知らせを消さない
+}
+KOMA_READY.then(()=>{
+  syncWorkSaveUI();
+  if (workSaveMode()!=='file') return;
+  setInterval(()=>{ try{ nagUnsavedWork(Date.now()); }catch(e){ softWarn('nagUnsavedWork', e); } }, 30000);
+  return offerLegacyWork();
+}).catch(e=>softWarn('起動時:作品の保存', e));
+// 未保存のまま閉じようとしたら、ブラウザの標準の確認を出す（文言はブラウザが決める）
+window.addEventListener('beforeunload', e=>{
+  let unsaved=false;
+  try{ unsaved=workUnsavedNow(); }catch(err){ softWarn('beforeunload', err); }
+  if (!unsaved) return;
+  e.preventDefault(); e.returnValue='';
+});
 
 renderStock();
 startAnimLoop();

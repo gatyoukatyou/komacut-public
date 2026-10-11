@@ -365,7 +365,7 @@ const S = {
     stockFmt: z.enum(ids(STOCK_FMTS)).optional().describe('ストック形式'),
     cutout: z.boolean().optional().describe('単色背景を抜く'),
     cutStrong: z.boolean().optional().describe('縁の背景色を強めに落とす'),
-    saveKey: z.boolean().optional().describe('HTML を直接開いた版（file://）だけ。API キーをブラウザの保存領域に残すか（既定 false＝開いている間だけ）。false で保存済みのキーを消す。ほかの開き方では BAD_STATE（#234）')
+    saveKey: z.boolean().optional().describe('beta.25 との互換のために残す。HTML を直接開いた版（file://）は API キーと接続先を保存しない（開いている間だけ）ので、true は BAD_STATE、false は何もしない。ほかの開き方では BAD_STATE（#234・#255）')
   },
   assets: {
     action: z.enum(['list', 'add', 'generate', 'delete', 'export', 'cutout', 'clear', 'refs', 'paint', 'erase', 'batchStart', 'batchStop', 'zip'])
@@ -430,7 +430,7 @@ const DOCS = {
   applyPlan: '1ページ分の構成をまとめて流し込む。action:plan で構成AIに構成だけ作らせる（適用しない）',
   export: '書き出す。outPath を指定するとファイルに保存する（拡張子は形式に合うものだけ。既にあるファイルは overwrite:true のときだけ上書き）',
   undo: 'ひとつ前の状態へ戻す／進める。redo:true で進める',
-  project: '作業の保存・読み込み・全消去・同期競合の解決（conflict＋take）。ui はネーム列の開け閉め（names）・画面の組み方（layout：auto/phone/pc）、個別パレットの復帰、ページ帯の自動収納と表示を取得・変更する（作品には影響しない）。saveBrowser/loadBrowser はブラウザ保存（ローカル）と再開、save/load は作業ファイル用のJSON（outPath/imagePath でファイル経由にすると本文を会話に載せない）。load/loadBrowser は、壊れた吹き出しの層の参照を直して開き、直した数を repairedLayers で返す',
+  project: '作業の保存・読み込み・全消去・同期競合の解決（conflict＋take）。ui はネーム列の開け閉め（names）・画面の組み方（layout：auto/phone/pc）、個別パレットの復帰、ページ帯の自動収納と表示を取得・変更する（作品には影響しない）。saveBrowser/loadBrowser はブラウザ保存と再開（koma serve のとき。HTML を直接開いた版＝既定のヘッドレスでは作品をブラウザに保存せず saveBrowser は BAD_STATE、loadBrowser・clearBrowser は前の版が残した作品に使う）、save/load は作業ファイル用のJSON（outPath/imagePath でファイル経由にすると本文を会話に載せない）。status は保存のしかた mode と、file のとき未保存 unsaved・保存先 file を返す。load/loadBrowser は、壊れた吹き出しの層の参照を直して開き、直した数を repairedLayers で返す',
   aiStatus: 'AI設定の状態を見る・変える（action:set＋which＋provider/model/apiKey/base。キーは返さない）。action:models で使えるモデル名の一覧をAPIキーで取得する',
   assets: '素材ストックの操作。listは要約のみ（data URLなし）。取出しはexport',
   log: '操作の記録（誰が・いつ・何を）'

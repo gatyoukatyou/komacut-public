@@ -20,17 +20,19 @@
 
 ### 公開サイト版
 
-[https://komacut.ink/app/](https://komacut.ink/app/) を開くだけで使えます。作品はブラウザの中に保存され、運営者のサーバーへは送りません。ブラウザのデータを消すと作品も消えるので、続きを作る作品は「作業ファイルを保存（画像込み）」でファイルにしておいてください。
+[https://komacut.ink/app/](https://komacut.ink/app/) を開くだけで使えます。作品はブラウザの中に自動で保存され（次に開くと続きから始まります）、運営者のサーバーへは送りません。ブラウザのデータを消すと作品も消えるので、続きを作る作品は「作業ファイルを保存（画像込み）」でファイルにしておいてください。
 
 ### ダウンロード版
 
 このリポジトリの [`studio.html`](studio.html) を保存して、ブラウザで開きます。公開サイト版と同じアプリです。
 
+パソコンでファイルとして直接開いたとき（`file://`）は、作品をブラウザに自動保存しません。同じブラウザで開いたほかの HTML ファイルから、ブラウザの保存場所を読まれたり書き換えられたりするためです。「作業ファイルを保存」でファイルに保存してください。Chrome・Edge では、最初に選んだファイルへ以後の変更を自動で上書きします。そのほかのブラウザ（Safari・Firefox など）ではダウンロードで保存します。未保存の変更は画面に出し、保存しないまま閉じようとすると確認します。
+
 AI 機能（構成・台詞の生成、絵の生成）は BYOK です。自分で用意した AI の提供元の API キーを「AI設定」に入れて使います。
 
 - 送り先は、自分で選んだ提供元だけです。ブラウザから直接送ります。
-- パソコンでファイルとして直接開いたとき（`file://`）は、API キーを既定では保存せず、その画面を開いている間だけ使います。AI設定で「API キーをこのパソコンに保存する」を選んだときだけ、暗号化せずにブラウザに保存します。
-- `file://` で保存したキーは、同じブラウザで開いたほかの HTML ファイルから読まれる可能性があります。保存しない場合も、作品や AI 設定は読まれたり書き換えられたりすることがあります。
+- パソコンでファイルとして直接開いたとき（`file://`）は、API キーと接続先を保存せず、その画面を開いている間（閉じるか読み込み直すまで）だけ使います。キーを保存して使いたいときは `koma serve` を使ってください。
+- `file://` では、AI 設定のうち提供元・モデルなどは保存するので、同じブラウザで開いたほかの HTML ファイルから読まれたり書き換えられたりすることがあります。
 - 共用のパソコンでは使わないでください。
 - 使い終わったら「キーを消去」で消せます。
 
@@ -88,8 +90,8 @@ Komacut is a browser-based app for laying out manga panels and storyboards. You 
 | Downloaded app (save `studio.html` and open it) | Using it on your own device, using AI features | Available (your browser connects to the AI provider directly) |
 | `koma serve` (developer tool) | Driving it from the CLI or MCP, editing together with AI agents | Available (relayed by a local server) |
 
-- **Hosted app:** Works in your browser. Your work is stored in the browser and is not sent to our servers. Save a work file to keep your work safe.
-- **Downloaded app:** The same app as a single file. AI features are bring-your-own-key: enter your own provider API key in the AI settings. When the file is opened directly via `file://`, the key is not stored by default and is used only while the page is open. It is stored unencrypted in your browser only if you choose "Save API keys on this computer" in the AI settings, and other HTML files opened in the same browser may then be able to read it. Even if you do not save it, other local HTML files may be able to read or change your work and AI settings. Do not use it on shared computers, and use "Clear key" when you are done.
+- **Hosted app:** Works in your browser. Your work is autosaved in the browser and is not sent to our servers. Save a work file to keep your work safe.
+- **Downloaded app:** The same app as a single file. AI features are bring-your-own-key: enter your own provider API key in the AI settings. When the file is opened directly via `file://`, API keys and endpoints are never saved and are used only while the page is open (until you close or reload it). To keep your keys saved, use `koma serve`. Opened via `file://`, the app does not autosave your work in the browser, because other HTML files opened in the same browser can read or change browser storage. Save your work with "Save editable work file": in Chrome and Edge, later changes are then saved automatically to the file you chose; in other browsers (such as Safari and Firefox), the file is downloaded. Unsaved changes are shown on screen, and closing the page with unsaved changes asks for confirmation. Other HTML files may still read or change your AI settings (such as the provider and model). Do not use it on shared computers, and use "Clear key" when you are done.
 - **`koma serve`:** A developer tool in `tools/` (CLI, MCP server, sync server). Requires Node.js 20 or later. Run `cd tools && npm ci && node src/cli.mjs serve`, then open the `howto.human` URL it prints. It listens on 127.0.0.1 only and relays AI requests to a fixed set of HTTPS providers. See [`tools/README.md`](tools/README.md) (Japanese).
 
 ### Network connections

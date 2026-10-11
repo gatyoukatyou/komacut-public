@@ -8,6 +8,8 @@
  * F. 履歴に載っていなかった操作が1段ずつ積まれ、戻せる
  *    （書体・縦書き・太字・白フチ・はみ出し・効果音の文字・画風のひな型・AI カードの打ち込み）
  * G. コマに収めた吹き出しは、ページの要素の並びに入らない（二重に描かれない）
+ * B・C のブラウザへの保存と起動時の復元は、配布サイト版（https）の決まりなので、配布サイト版として開く
+ * （HTML を直接開いた版は作品をブラウザに保存しない。#258）
  * 使い方: KOMA_CHROMIUM=<chromeのパス> node tools/test/save-undo-integrity.mjs
  */
 import fs from 'node:fs';
@@ -16,6 +18,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { repairObjectLayers, validateSpecPages, MAX_LAYERS_PER_PANEL } from '../../src/core.mjs';
 import { collectPageErrors } from './lib/page-errors.mjs';
+import { HOSTED_URL, routeHosted } from './lib/hosted.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 let failures = 0;
@@ -58,13 +61,16 @@ const CHROME = [process.env.KOMA_CHROMIUM, '/opt/pw-browsers/chromium-1194/chrom
 if (!CHROME) { console.error('Chromium が見つかりません'); process.exit(1); }
 
 const browser = await chromium.launch({ executablePath: CHROME });
-const STUDIO = pathToFileURL(process.env.KOMA_STUDIO || path.join(root, 'studio.html')).href;
-async function open() {
+const STUDIO_PATH = process.env.KOMA_STUDIO || path.join(root, 'studio.html');
+const STUDIO = pathToFileURL(STUDIO_PATH).href;
+// hosted：配布サイト版として開く（ブラウザへの保存と起動時の復元を確かめる B・C）
+async function open({ hosted = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 }, locale: 'ja-JP' });
   const page = await ctx.newPage();
   const errs = []; collectPageErrors(page, errs);
-  await page.route(/^https?:/, r => r.abort());
-  await page.goto(STUDIO);
+  if (hosted) await routeHosted(page, STUDIO_PATH);
+  else await page.route(/^https?:/, r => r.abort());
+  await page.goto(hosted ? HOSTED_URL : STUDIO);
   await page.evaluate(() => window.KOMA_READY);
   await page.evaluate(() => localStorage.clear());
   await page.evaluate(() => new Promise(res => { const q = indexedDB.deleteDatabase('koma-work'); q.onsuccess = q.onerror = q.onblocked = () => res(); }));
@@ -103,7 +109,7 @@ const tiny = page => page.evaluate(color => {
 try {
   console.log('--- B. 画面で吹き出しを消しても、層に参照が残らない ---');
   {
-    const { ctx, page, errs } = await open();
+    const { ctx, page, errs } = await open({ hosted: true });
     const a = await addBalloon(page, 0), b = await addBalloon(page, 1);
     await selectObj(page, a);
     const u0 = await U(page);
@@ -140,7 +146,7 @@ try {
 
   console.log('--- C. 壊れて保存された作品も、直して開ける ---');
   {
-    const { ctx, page, errs } = await open();
+    const { ctx, page, errs } = await open({ hosted: true });
     const a = await addBalloon(page, 0);
     // 以前の不具合で残った「無い吹き出しを指す層」を再現して保存する
     const saved = await page.evaluate(async () => {

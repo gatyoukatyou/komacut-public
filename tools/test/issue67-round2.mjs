@@ -74,9 +74,9 @@ try {
   // 規則だけの set（which 不要）
   const sr = await driver.call('aiStatus', { action: 'set', keepTpl: false });
   check(sr.ok && sr.rules.keepLayout === false, '規則だけの set', JSON.stringify(sr.rules));
-  // GUI と同じ保存先・同じ決まり。ドライバーは file:// で開くので、キーは記憶だけに持ち、保存しない（#234）
+  // GUI と同じ保存先・同じ決まり。ドライバーは file:// で開くので、キーと接続先は記憶だけに持ち、保存しない（#234・#255）
   const stored = await driver.page.evaluate(() => localStorage.getItem('koma-ai') || '');
-  check(stored.includes('compatible') && !stored.includes(KEY), 'localStorage[koma-ai] に保存（GUIと同一。file:// ではキーを除く）', stored.slice(0, 120));
+  check(stored.includes('compatible') && !stored.includes(KEY) && !stored.includes('127.0.0.1:9'), 'localStorage[koma-ai] に保存（GUIと同一。file:// ではキーと接続先を除く）', stored.slice(0, 120));
 
   console.log('\n--- b) KOMA_AI_* 注入（NO_API_KEY 以外の失敗に変わる） ---');
   process.env.KOMA_AI_PROVIDER = 'compatible';

@@ -2,7 +2,8 @@
  * A. core：AI が URL で返した画像を取りに行ってよい宛先（https だけ・手元や内部のアドレスは断る・利用者名入りは断る）
  * B. 画面：断る宛先には通信を出さない。転送（リダイレクト）は追わない。ふつうの https の画像は取れ、キーも Cookie も付けない
  * C. AI設定に「何を、どこへ送るか」を書いてある（英語でも）
- * D. 鍵を設定してあっても、作品を開く・起動して前の作品を戻すだけでは、外へ何も送らない
+ * D. 鍵を設定してあっても、作品を開く・前の版がブラウザに残した作品を開くだけでは、外へ何も送らない
+ *    （HTML を直接開いた版は、起動時に作品を自動では戻さない。前の版が残した作品は、起動のあとに「開いて続ける」で開く。#258）
  * 使い方: KOMA_CHROMIUM=<chromeのパス> node tools/test/sec05-external-send.mjs
  */
 import path from 'node:path';
@@ -78,23 +79,29 @@ try {
   await page.evaluate(() => { setLang('ja'); document.getElementById('ai-close').click(); });
 
   console.log('--- D. 開いただけでは何も送らない ---');
-  await page.evaluate(async () => {
+  const setKeys = () => page.evaluate(async () => {
     await KomaAPI.call('aiStatus', { action: 'set', which: 'text', provider: 'compatible', apiKey: 'sk-test-0000', base: 'https://api.example.com/v1', model: 'm' });
     await KomaAPI.call('aiStatus', { action: 'set', which: 'image', provider: 'compatible', apiKey: 'sk-test-0000', base: 'https://api.example.com/v1', model: 'm' });
   });
+  await setKeys();
   const work = await page.evaluate(async () => {
     await KomaAPI.call('setPanel', { panelId: state.panels[0].id, prompt: '屋上で空を見上げる' });
     await KomaAPI.call('balloon', { action: 'add', type: 'bubble', text: 'いい天気', panelId: state.panels[0].id });
-    await KomaAPI.call('project', { action: 'saveBrowser' });
     return snapshot();
   });
   const n1 = sent.length;
   await page.evaluate(async w => { await KomaAPI.call('project', { action: 'load', data: w }); }, work);
+  // 前の版がブラウザに残した作品（同じ file:// の保存場所）。起動のあとに「開いて続ける」で開く。鍵はこの回の記憶だけなので入れ直す
+  await page.evaluate(w => localStorage.setItem('koma-studio', w), work);
   await page.reload(); await page.evaluate(() => window.KOMA_READY);
+  await page.waitForFunction(() => !document.getElementById('legacy-work-modal').hidden);
+  await setKeys();
+  await page.click('#lw-open');
+  await page.waitForFunction(() => state.panels[0].prompt === '屋上で空を見上げる');
   await page.waitForTimeout(800);
   const restored = await page.evaluate(() => state.panels[0].prompt);
   const out = sent.slice(n1).map(s => s.url);
-  check(restored === '屋上で空を見上げる' && out.length === 0, '鍵があっても、作品を開く・起動して戻すだけでは外へ何も送らない', JSON.stringify({ restored, out }));
+  check(restored === '屋上で空を見上げる' && out.length === 0, '鍵があっても、作品を開く・前の版が残した作品を開くだけでは外へ何も送らない', JSON.stringify({ restored, out }));
 
   check(errs.length === 0, 'ページの例外・警告なし', errs.join(' / ').slice(0, 300));
   await ctx.close();

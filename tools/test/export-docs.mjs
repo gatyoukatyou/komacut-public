@@ -191,7 +191,8 @@ try {
       else if (typeof openSection === 'function') openSection('書き出し');
     });
     const nv = await narrow.evaluate(() => {
-      const ids = ['ex-png', 'ex-mask', 'ex-plan', 'ex-save'];
+      // file:// は作品をブラウザに保存しないので、保存は「作業ファイルを保存」（#258）
+      const ids = ['ex-png', 'ex-mask', 'ex-plan', 'ex-file-save'];
       const gone = !document.getElementById('ex-frames') && !document.getElementById('ex-svg');
       return gone && ids.every((x) => {
         const r = document.getElementById(x).getBoundingClientRect();

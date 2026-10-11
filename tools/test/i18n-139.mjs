@@ -235,6 +235,15 @@ try {
     });
     check(Object.values(names).every(n => /^komacut[-.]/.test(n)), 'API の書き出しはどれも komacut で始まる', JSON.stringify(names));
     check(names.png === 'komacut-p2.png' && names.pdf1 === 'komacut-p2.pdf' && names.svg === 'komacut-frames.svg', 'ページ番号などの形は保つ', JSON.stringify(names));
+    // HTML を直接開いた版では、ファイルを選べるブラウザは保存先を選ぶ画面に名前の候補を出し、選べないブラウザはダウンロードする（#258）
+    const suggested = await page.evaluate(async () => {
+      const keep = window.showSaveFilePicker; let name = null;
+      window.showSaveFilePicker = async o => { name = o.suggestedName; throw new DOMException('選ぶのをやめた', 'AbortError'); };
+      try { await saveWorkFile(); } finally { window.showSaveFilePicker = keep; }
+      return name;
+    });
+    check(/^komacut-work-.*\.koma\.json$/.test(suggested || ''), '保存先を選ぶ画面の名前の候補も komacut-work-*.koma.json', String(suggested));
+    await page.evaluate(() => { window.showSaveFilePicker = undefined; });   // 選べないブラウザ（Safari・Firefox）の役
     const [dl] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => document.getElementById('ex-file-save').click())]);
     check(/^komacut-work-.*\.koma\.json$/.test(dl.suggestedFilename()), '作業ファイルは komacut-work-*.koma.json（拡張子は変えない）', dl.suggestedFilename());
     check(errs.length === 0, 'ページエラーなし', errs.join(' / '));

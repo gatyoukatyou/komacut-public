@@ -80,7 +80,7 @@ jobs:
             case "$f" in */make-evidence.mjs) continue;; esac   # 試験ではなく画像生成
             out=$(node "$f" 2>&1); code=$?
             if [ $code -ne 0 ]; then
-              fail=$((fail+1)); failed="$failed $f"; echo "FAILED: $f"; echo "$out" | tail -30
+              fail=$((fail+1)); failed="$failed $f"; echo "FAILED: $f"; echo "--- 落ちた項目"; echo "$out" | grep -nE '^FAIL|❌|Error' | head -40; echo "--- 末尾"; echo "$out" | tail -30
             elif echo "$out" | grep -q '^SKIP'; then
               skip=$((skip+1)); echo "SKIP: $f"
             else

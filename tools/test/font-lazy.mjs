@@ -1,5 +1,5 @@
 /** Webフォント遅延ロード（Issue #86・4b′）。
- * - 起動時・復元時・文字なし作品の書き出しでは Google Fonts へ接続しない
+ * - 起動時・作品を開き直したとき（file:// は作業ファイル、配布サイト版は起動時の復元。#258）・文字なし作品の書き出しでは Google Fonts へ接続しない
  * - 描画されるテキストに書体を割り当てたときだけ、その1書体ぶんの css を読む
  * - 既定の2書体 sans / mincho は Web フォントを読まない（OS 標準で描く）
  * - koma serve（http://）で開いたときも、起動時は0件、1書体で1件、再選択で増えない
@@ -14,6 +14,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { createServer } from '../src/server.mjs';
 import { collectPageErrors } from './lib/page-errors.mjs';
+import { HOSTED_URL, routeHosted } from './lib/hosted.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const STUDIO = process.env.KOMA_STUDIO || path.join(root, 'studio.html');
@@ -62,6 +63,7 @@ try {
     if (opts.offline) await page.context().setOffline(true);
     // 既定は http(s) をすべて遮断。koma serve で開くときは、手元のサーバー以外を遮断する
     if (opts.localOnly) await page.route(u => /^https?:$/.test(u.protocol) && !['127.0.0.1', 'localhost'].includes(u.hostname), r => r.abort());
+    else if (opts.hosted) await routeHosted(page, STUDIO);   // 配布サイト版として返す（ほかは遮断）
     else await page.route(/^https?:/, r => r.abort());
     await page.goto(url);
     await page.evaluate(() => window.KOMA_READY);
@@ -73,19 +75,36 @@ try {
   await wait(1500);
   check(a.reqs.length === 0, '起動直後は外部要求が0件', a.reqs.slice(0, 2).join(','));
 
-  console.log('--- B. 復元経路（保存→再読み込み） ---');
-  await a.page.evaluate(async () => {
+  console.log('--- B. 開き直す経路（作業ファイルを開く・配布サイト版の起動時の復元） ---');
+  // file:// は作品をブラウザに保存しない（#258）。読み込み直したあと、作業ファイル（project save の中身）を開く
+  const saved = await a.page.evaluate(async () => {
     await KomaAPI.call('applyTemplate', { templateId: 'v4wedge', keepContent: false });   // 文字なし
-    await KomaAPI.call('project', { action: 'saveBrowser' });
+    return (await KomaAPI.call('project', { action: 'save' })).data;
   });
   a.take();
   await a.page.reload();
   await a.page.evaluate(() => window.KOMA_READY);
+  await a.page.evaluate(d => KomaAPI.call('project', { action: 'load', data: d }), saved);
   await wait(3000);   // 遅延ロードの誤発火があれば出る猶予
-  check(a.reqs.length === 0, '作品を復元しても外部要求は0件（既定2書体を読まない）',
+  check(a.reqs.length === 0, '作品を開き直しても外部要求は0件（既定2書体を読まない）',
     a.take().map(famOf).join(',') || '0');
-  check((await a.page.evaluate(() => typeof state !== 'undefined' && state.pages.length)) === 1,
-    '前提：復元されている');
+  check((await a.page.evaluate(() => state.tpl)) === 'v4wedge', '前提：開き直せている');
+  // 配布サイト版（https）は、起動したときに前の作品を戻す
+  {
+    const h = await newPage(HOSTED_URL, { hosted: true });
+    await h.page.evaluate(async () => {
+      await KomaAPI.call('applyTemplate', { templateId: 'v4wedge', keepContent: false });
+      await KomaAPI.call('project', { action: 'saveBrowser' });
+    });
+    h.take();
+    await h.page.reload();
+    await h.page.evaluate(() => window.KOMA_READY);
+    await wait(3000);
+    check(h.reqs.length === 0, '配布サイト版：起動して前の作品を戻しても外部要求は0件', h.take().map(famOf).join(',') || '0');
+    check((await h.page.evaluate(() => state.tpl)) === 'v4wedge', '前提：配布サイト版で復元されている');
+    check(h.errs.length === 0, '配布サイト版で画面の例外なし', h.errs.join(';'));
+    await h.page.context().close();
+  }
 
   console.log('--- C. テキストが無い作品で書き出しまで ---');
   await a.page.evaluate(async () => { await KomaAPI.call('export', { what: 'png', inline: true }); });

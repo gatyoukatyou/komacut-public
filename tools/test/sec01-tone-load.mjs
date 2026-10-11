@@ -3,12 +3,15 @@
  *  - 断る（BAD_DATA）。元の作品・元に戻す履歴は変えない
  *  - コマを選んでもコードは動かず、APIキー（ダミー）を読めない
  * さらに、検査をすり抜けた値が画面の状態に入っても、レイヤー一覧はテキストとして出す（表示側の守り）。
+ * C（ブラウザに保存した作業の起動の復元）は、配布サイト版（https）として開く（HTML を直接開いた版は作品をブラウザに保存しない。#258。
+ *   file:// で前の版が残した作品を開く経路は file-work-save-258.mjs が見る）
  * 使い方: KOMA_CHROMIUM=<chrome> node tools/test/sec01-tone-load.mjs
  */
 import { chromium } from 'playwright';
 import path from 'node:path';
 import url from 'node:url';
 import { collectPageErrors } from './lib/page-errors.mjs';
+import { openHosted } from './lib/hosted.mjs';
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
@@ -24,10 +27,11 @@ const KEY = 'SEC01-DUMMY-NOT-A-REAL-KEY';
 // 発火したら window.__sec01 に「ダミーキーを読めたか」を書く
 const PAYLOAD = `<img src=x onerror="window.__sec01=(JSON.parse(localStorage.getItem('koma-ai')||'{}').text||{}).key==='${KEY}'">`;
 
-async function open(ctx){
+async function open(ctx, { hosted = false } = {}){
   const p = await ctx.newPage();
   const errs = [];
   collectPageErrors(p, errs);
+  if (hosted){ await openHosted(p, STUDIO); return { p, errs }; }
   await p.route(/^https?:/, r => r.abort());
   await p.goto('file://' + STUDIO);
   await p.waitForFunction(() => typeof window.KomaAPI !== 'undefined');
@@ -94,8 +98,8 @@ try {
     check(await fired(p) === undefined && errs.length === 0, 'B 断っても何も動かず、例外もない', errs.join(';'));
     await ctx.close(); }
 
-  // ── C. ブラウザに保存した作業（起動の復元・ブラウザから開く）
-  { const ctx = await browser.newContext(); let { p } = await open(ctx);
+  // ── C. ブラウザに保存した作業（起動の復元・ブラウザから開く）。配布サイト版として開く
+  { const ctx = await browser.newContext(); let { p } = await open(ctx, { hosted:true });
     await p.evaluate(async ({ KEY, PAYLOAD }) => {
       await KomaAPI.call('aiStatus', { action:'set', which:'text', provider:'openai', apiKey:KEY });
       // 検査を通さずに保存データへ入れる（細工したデータがブラウザの保存に残っている状態）
@@ -103,7 +107,7 @@ try {
       await KomaAPI.call('project', { action:'saveBrowser' });
     }, { KEY, PAYLOAD });
     await p.close();
-    const o = await open(ctx); p = o.p;
+    const o = await open(ctx, { hosted:true }); p = o.p;
     const r = await p.evaluate(() => ({ failed: KOMA_RESTORE_FAILED, hasPayload: JSON.stringify(state).includes('onerror') }));
     check(r.failed === true && !r.hasPayload, 'C1 起動の復元は断る（保存データは消さない）', JSON.stringify(r));
     await clickPanel(p);

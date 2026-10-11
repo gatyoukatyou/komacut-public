@@ -99,7 +99,9 @@ try {
   await page.goto('file://' + studio); await page.evaluate(() => window.KOMA_READY);
   await page.evaluate(() => localStorage.clear()); await page.reload(); await page.evaluate(() => window.KOMA_READY);
   const pid = await page.evaluate(() => state.panels[0].id);
-  const snapshot = () => page.evaluate(() => ({ doc: snapshot(), undo: undoStack.length, saved: localStorage.getItem('koma-studio') }));
+  // 保存：file:// は作品をブラウザに保存しない（#258）。最後に作業ファイルとして保存した中身（比べる元）と、共有の保存場所に作品が無いこと
+  const snapshot = () => page.evaluate(() => ({ doc: snapshot(), undo: undoStack.length,
+    saved: JSON.stringify([typeof FILE_WORK === 'undefined' ? null : FILE_WORK.savedJson, localStorage.getItem('koma-studio')]) }));
   const setImg = src => page.evaluate(([pid, src]) => KomaAPI.call('setPanel', { panelId: pid, imageDataUrl: src }), [pid, src]);
 
   console.log('--- B. 操作層（setPanel） ---');
@@ -116,7 +118,7 @@ try {
   const rAnim = await setImg(du('anim-over.gif', 'image/gif'));
   check(rAnim.ok === false && rAnim.error.code === 'IMAGE_TOO_LARGE' && /101コマ/.test(rAnim.error.message), '1000×1000×101コマの GIF は、コマを復号する前に断る（全コマの画素の上限）', JSON.stringify(rAnim.error));
   const b1 = await snapshot();
-  check(b1.doc === b0.doc && b1.undo === b0.undo && b1.saved === b0.saved, '断ったあとも、作品・undo・ブラウザ保存は変わらない');
+  check(b1.doc === b0.doc && b1.undo === b0.undo && b1.saved === b0.saved, '断ったあとも、作品・undo・保存（作業ファイルとして保存した中身・共有の保存場所）は変わらない');
   const rMax = await setImg(du('wide-max.png'));
   check(rMax.ok === true, '幅 12000px（上限ちょうど）は入る', JSON.stringify(rMax).slice(0, 120));
   const rGif = await setImg(du('anim-ok.gif', 'image/gif'));
@@ -155,7 +157,7 @@ try {
   const lPts = await load(manyPts);
   check(lPts.r.ok === false && /頂点が多すぎます/.test(lPts.r.error.message) && lPts.ms < 2000, '頂点9,990個のコマを含む作品は、重い処理の前にすぐ断る（以前は12秒止まった）', JSON.stringify({ e: lPts.r.error, ms: lPts.ms }));
   const d1 = await snapshot();
-  check(d1.doc === d0.doc && d1.undo === d0.undo && d1.saved === d0.saved, '開けなかったあとも、元の作品・undo・ブラウザ保存のまま');
+  check(d1.doc === d0.doc && d1.undo === d0.undo && d1.saved === d0.saved, '開けなかったあとも、元の作品・undo・保存（作業ファイルとして保存した中身・共有の保存場所）のまま');
   const rPts = await page.evaluate(n => KomaAPI.call('reshapePanel', { action: 'add', points: Array.from({ length: n }, (_, i) => [0.5 + 0.1 * Math.cos(i), 0.5 + 0.1 * Math.sin(i)]) }), 257);
   check(rPts.ok === false && rPts.error.code === 'TOO_MANY_POINTS', '操作層でも、頂点257個のコマは足さない', JSON.stringify(rPts.error));
 

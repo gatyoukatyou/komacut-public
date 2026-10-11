@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import url from 'node:url';
 import { chromium } from 'playwright';
+import { openHosted } from './lib/hosted.mjs';
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
@@ -32,7 +33,8 @@ const browser = await chromium.launch({ executablePath: CHROME });
 const page = await browser.newPage({ viewportSize: { width: 1440, height: 900 } });
 page.on('pageerror', e => console.log('  PAGEERROR', e.message));
 
-await page.goto('file://' + STUDIO);
+// 自動保存に乗ることも見るので、配布サイト版（https）として開く（HTML を直接開いた版は作品をブラウザに保存しない。#258）
+await openHosted(page, STUDIO);
 await page.evaluate(() => localStorage.clear());
 await page.reload();
 await page.waitForFunction(() => typeof window.KomaAPI !== 'undefined', null, { timeout: 30000 });

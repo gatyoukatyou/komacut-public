@@ -64,9 +64,11 @@ try{
  check(await page.locator('#pal-style').count()===0 && await page.locator('#pal-order').count()===0,'「画風」「生成の順番」のパレットはなくなった（ネーム列の上へ移した）');
  const capture=()=>page.evaluate(()=>({snapshot:snapshot(),sel:JSON.stringify(state.sel),layer:state.selLayer,undo:undoStack.length}));
  const initial=await capture();
- const saved=await page.evaluate(()=>localStorage.getItem('koma-studio'));
+ // file:// は作品をブラウザに保存しない（#258）。保存の印は「未保存の変更」と作品の版（WORK_EPOCH）で見る
+ const saveMark=()=>page.evaluate(async()=>JSON.stringify({ epoch:WORK_EPOCH, unsaved:(await KomaAPI.call('project',{action:'status'})).unsaved, stored:localStorage.getItem('koma-studio') }));
+ const saved=await saveMark();
  await page.click('#btn-names');
- check(JSON.stringify(await capture())===JSON.stringify(initial) && await page.evaluate(()=>localStorage.getItem('koma-studio'))===saved,'開いても作品・選択・undo・ブラウザ保存は変わらない');
+ check(JSON.stringify(await capture())===JSON.stringify(initial) && await saveMark()===saved,'開いても作品・選択・undo・保存の印（未保存の変更・作品の版）は変わらない');
  check(await page.locator('#ai-namelist').isVisible() && await page.locator('#btn-names').getAttribute('aria-pressed')==='true','ボタンで紙面の左にネーム列が開く');
  const order=await page.evaluate(()=>['dock-left','ai-namelist','ai-connector','stage-col','dock-right'].map(id=>{ const e=id==='stage-col'?document.querySelector('.stagecol'):document.getElementById(id); return Math.round(e.getBoundingClientRect().left); }));
  check(order.every((x,i)=>i===0 || x>order[i-1]),'並びは 左の列｜ネーム｜連結帯｜紙面｜右の列 '+JSON.stringify(order));

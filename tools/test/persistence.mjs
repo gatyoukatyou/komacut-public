@@ -1,5 +1,7 @@
 /**
- * 段階S1：保存・読込・前回再開の検証。
+ * 段階S1：保存・読込・前回再開の検証（配布サイト版として開く）。
+ * HTML を直接開いた版（file://）は作品をブラウザに保存しない（#258。file-work-save-258.mjs が見る）。
+ * ブラウザへの保存・起動時の復元は、配布サイト版（https）と koma serve の決まりなので、ここでは https://komacut.test/app/ として開く。
  *
  * 見るもの
  *   - 新形式(v2/pages)・旧形式(v1/panels)の起動復元（実際にリロードして自動復元を通す）
@@ -16,6 +18,7 @@ import path from 'node:path';
 import url from 'node:url';
 import { chromium } from 'playwright';
 import { collectPageErrors } from './lib/page-errors.mjs';
+import { HOSTED_URL, routeHosted } from './lib/hosted.mjs';
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
@@ -36,7 +39,8 @@ const page = await browser.newPage({ viewportSize: { width: 1440, height: 900 } 
 const errs = [];
 collectPageErrors(page, errs);
 
-const URL = 'file://' + STUDIO;
+await routeHosted(page, STUDIO);
+const URL = HOSTED_URL;
 const waitReady = () => page.evaluate(() => window.KOMA_READY);
 // localStorage を消してから読み込み直す＝「初期状態」。IndexedDB は見ない（目印が消えるため）
 const cleanBoot = async () => {

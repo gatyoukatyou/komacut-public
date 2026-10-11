@@ -248,28 +248,27 @@ console.log('\n--- 8. GUI: 道具・ペン先・透明度 ---');
   check(op2.tool === 'pen' && op2.tip === 'crayon', 'クレヨンで描ける', JSON.stringify({ tool: op2.tool, tip: op2.tip }));
 }
 
-console.log('\n--- 9. 下書き保存・再開・削除（localStorage） ---');
+// 下書きの置き場所：HTML を直接開いた版（file://）は、保存場所に書かずこのページの記憶だけ（#258）。
+// 一覧は loadPaintDrafts／storePaintDrafts を通して見る（配布サイト版で localStorage に置くことは file-work-save-258.mjs が見る）
+console.log('\n--- 9. 下書き保存・再開・削除（file:// はページの記憶） ---');
 {
   const saved = await page.evaluate(() => {
     PAINT_UI.tool = 'spray'; PAINT_UI.tip = 'fude'; PAINT_UI.opacity = 60;
     const n = PAINT_UI.ops.length;
     document.getElementById('paint-draft-save').click();
-    const raw = JSON.parse(localStorage.getItem('koma-paint-drafts') || '[]');
-    return { n, count: raw.length, ops: (raw[0] && raw[0].ops || []).length, chars: JSON.stringify(raw).length };
+    const raw = loadPaintDrafts();
+    return { n, count: raw.length, ops: (raw[0] && raw[0].ops || []).length, chars: JSON.stringify(raw).length, stored: localStorage.getItem('koma-paint-drafts') };
   });
-  check(saved.count === 1 && saved.ops === saved.n, '下書きとして保存される', JSON.stringify(saved));
+  check(saved.count === 1 && saved.ops === saved.n && saved.stored === null, '下書きとして持つ（file:// では保存場所に書かない）', JSON.stringify({ ...saved, stored: saved.stored && saved.stored.length }));
   console.log('  下書き合計文字数（実測・短い2ストローク）:', saved.chars);
   // 件数の上限（10件）を超えたら古いものから落ちる
   const trimmed = await page.evaluate(() => {
     for (let i = 0; i < 12; i++) document.getElementById('paint-draft-save').click();
-    return JSON.parse(localStorage.getItem('koma-paint-drafts') || '[]').length;
+    return loadPaintDrafts().length;
   });
   check(trimmed === 10, '下書きは10件で打ち切られる', String(trimmed));
   // 最新の1件だけ残して再開を確かめる
-  await page.evaluate(() => {
-    const list = JSON.parse(localStorage.getItem('koma-paint-drafts') || '[]');
-    localStorage.setItem('koma-paint-drafts', JSON.stringify(list.slice(0, 1)));
-  });
+  await page.evaluate(() => { storePaintDrafts(loadPaintDrafts().slice(0, 1)); });
   await page.evaluate(() => document.getElementById('paint-cancel').click());
   await page.evaluate(() => { PAINT_UI.ops = []; });
   await openPaint();
@@ -281,7 +280,7 @@ console.log('\n--- 9. 下書き保存・再開・削除（localStorage） ---');
   check(resumed.ops === saved.n && resumed.opacity === 60 && resumed.tip === 'fude' && resumed.tool === 'spray',
         '下書きを再開すると設定ごと戻る', JSON.stringify(resumed));
   await page.evaluate(() => document.getElementById('paint-draft-del').click());
-  check(await page.evaluate(() => JSON.parse(localStorage.getItem('koma-paint-drafts') || '[]').length) === 0, '下書きを削除できる');
+  check(await page.evaluate(() => loadPaintDrafts().length) === 0, '下書きを削除できる');
   await page.evaluate(() => document.getElementById('paint-cancel').click());
 }
 
