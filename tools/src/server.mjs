@@ -13,6 +13,7 @@ import path from 'node:path';
 import url from 'node:url';
 import crypto from 'node:crypto';
 import { aiRelayHosts } from '../../src/core.mjs';
+import { createChatGPT, CALLBACK_PATH } from './chatgpt.mjs';
 
 // AI 中継が転送してよいホスト。ここに無いものへは飛ばさない（踏み台化の防止）。
 // 画面の提供元の表と同じ core の表から作る（#139 の 4。以前はここに手で書き写していた）
@@ -29,11 +30,31 @@ export function relayContentType(ct){
   return RELAY_TYPES.has(mime) ? String(ct) : 'application/octet-stream';
 }
 
-export function createServer({ studio, sessionFile, extraHosts } = {}) {
+const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+// サインインの戻り先で見せるページ。スクリプトは置かない（CSP で禁止）。言語は分からないので日英を並べる
+function callbackPage(r){
+  const ok = r.ok;
+  const head = ok ? '✅ ChatGPT にサインインしました / Signed in with ChatGPT' : '⚠ サインインできませんでした / Sign-in failed';
+  const body = ok
+    ? (r.plan ? 'このタブを閉じて、Komacut に戻ってください。<br>Close this tab and return to Komacut.'
+              : 'サインインはできましたが、ChatGPT のプランの利用は許可されませんでした。Komacut に戻ってください。<br>Signed in, but ChatGPT plan usage was not allowed. Return to Komacut.')
+    : escapeHtml(r.error.message) + '<br>Return to Komacut and try again.';
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Komacut</title>`
+    + `<style>body{font:16px/1.7 system-ui,sans-serif;max-width:560px;margin:15vh auto;padding:0 16px;color:#222;background:#fafafa}h1{font-size:20px}</style></head>`
+    + `<body><h1>${head}</h1><p>${body}</p></body></html>`;
+}
+// ChatGPT のプランの答えの code を、HTTP の状態の番号にする（画面は本文の ok を見る。番号は道具やログのため）
+const CHATGPT_HTTP = { BAD_REQUEST:400, BAD_JSON:400, BAD_PORT:400, TOO_LARGE:413, NOT_SIGNED_IN:403, REAUTH:403, PLAN_NOT_ALLOWED:403,
+  NOT_ELIGIBLE:403, FORBIDDEN:403, USAGE_LIMIT:429, RATE_LIMITED:429, UNAVAILABLE:503, TIMEOUT:504 };
+
+export function createServer({ studio, sessionFile, extraHosts, chatgpt } = {}) {
   const STUDIO = studio || path.join(ROOT, 'studio.html');
   // 検証用の追加ホスト（createServer の引数でのみ渡せる。koma serve は渡さない）。
   // 偽サーバーで中継経路を通すためのもの。ここに足したホストは https 以外も許す。
   const TEST_HOSTS = new Set(extraHosts || []);
+  // ChatGPT のプラン（#262）。試験だけが設定フォルダと偽の接続先を渡す（koma serve は渡さない）。使われるまで作らない
+  let GPT = null;
+  const gpt = () => (GPT ||= createChatGPT(chatgpt || {}));
 
   let doc = null;      // 作品データ（project save が返す JSON 文字列）
   let rev = 0;         // 版番号。書き換えるたびに増える
@@ -202,6 +223,66 @@ export function createServer({ studio, sessionFile, extraHosts } = {}) {
       }
     }
 
+    // ---- ChatGPT のプラン：サインインの戻り先（#262） ----
+    // OpenAI の認証画面から、ブラウザがここへ戻ってくる（http://127.0.0.1:<port>/auth/callback の決まった道）。
+    // state を確かめてからトークンと交換する。返すページにスクリプトは置かず、どこにも埋め込ませない
+    if (u.pathname === CALLBACK_PATH && req.method === 'GET') {
+      if (apiGuard(req, res)) return;
+      const r = await gpt().handleCallback(u.searchParams);
+      res.writeHead(r.ok ? 200 : 400, { 'content-type':'text/html; charset=utf-8',
+        'content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+        'x-frame-options':'DENY', 'x-content-type-options':'nosniff', 'referrer-policy':'no-referrer', 'cache-control':'no-store' });
+      return res.end(callbackPage(r));
+    }
+
+    // ---- ChatGPT のプラン：画面と操作層からの入口（#262） ----
+    // トークンはこのサーバーだけが持ち、画面には渡さない。そのぶん、ここを呼べる相手を絞る：
+    //   1. ループバックの Host・Origin（共通の門番）
+    //   2. Origin があるなら、この画面と同じ配信元（ほかのポートの localhost のページから利用者のプランを使わせない）
+    //   3. 同期のトークン（画面は URL の ?token=、CLI・MCP は KOMA_SYNC_TOKEN）
+    if (u.pathname.startsWith('/api/chatgpt/')) {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'no-store');
+      if (apiGuard(req, res)) return;
+      const origin = originOf(req);
+      if (origin && origin.toLowerCase() !== `http://${String(req.headers.host || '').toLowerCase()}`)
+        return json(res, 403, { ok:false, error:{ code:'BAD_ORIGIN',
+          message:`ChatGPT のプランは、この koma serve の画面からだけ使えます（受信した Origin: ${origin}）` } });
+      if (!syncAuthed(req))
+        return json(res, 401, { ok:false, error:{ code:'UNAUTHORIZED',
+          message:'ChatGPT のプランを使うには、koma serve が表示した URL（?token= 付き）で開いてください',
+          hint:'CLI・MCP は KOMA_SYNC_TOKEN を x-sync-token ヘッダで付けてください' } });
+      const op = u.pathname.slice('/api/chatgpt/'.length);
+      const reply = r => json(res, r.ok ? 200 : (CHATGPT_HTTP[r.error.code] || 502), r);
+      if (req.method === 'GET' && op === 'status') return reply(gpt().status());
+      if (req.method === 'GET' && op === 'models') return reply(await gpt().models());
+      if (req.method !== 'POST' || !['login', 'responses', 'logout', 'welcomed'].includes(op))
+        return json(res, 404, { ok:false, error:{ code:'NOT_FOUND', message:`${req.method} ${u.pathname} はありません`,
+          hint:'GET /api/chatgpt/status・models、POST /api/chatgpt/login・responses・logout・welcomed' } });
+      let raw = '';
+      req.setEncoding('utf8');
+      for await (const chunk of req) {
+        raw += chunk;
+        if (raw.length > 4 * 1024 * 1024) {
+          // 本文を読み切らずに答えるので、この接続は使い回させない（続きのデータが次の要求に混ざる）
+          res.setHeader('Connection', 'close');
+          return reply({ ok:false, error:{ code:'TOO_LARGE', message:'本文が大きすぎます（4MBまで）' } });
+        }
+      }
+      let body; try { body = JSON.parse(raw || '{}'); } catch (_) { body = null; }
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return reply({ ok:false, error:{ code:'BAD_JSON', message:'本文が JSON のオブジェクトではありません' } });
+      if (op === 'login') {
+        // 戻り先は 127.0.0.1 の決まり。このサーバーが 127.0.0.1 で待っていなければ戻ってこられない
+        const la = String(req.socket.localAddress || '');
+        if (la !== '127.0.0.1' && la !== '::ffff:127.0.0.1')
+          return reply({ ok:false, error:{ code:'BAD_PORT', message:'ChatGPT へのサインインは、koma serve を 127.0.0.1 で動かしたときだけ使えます' } });
+        return reply(gpt().startLogin({ port: req.socket.localPort, addAccount: body.addAccount === true }));
+      }
+      if (op === 'responses') return reply(await gpt().respond(body));
+      if (op === 'logout') return reply(await gpt().logout());
+      return reply(gpt().markWelcomed());
+    }
+
     // ---- 画面 ----
     if (req.method === 'GET' && (u.pathname === '/' || u.pathname === '/studio.html')) {
       let html;
@@ -289,7 +370,7 @@ export function createServer({ studio, sessionFile, extraHosts } = {}) {
     }
 
     json(res, 404, { ok:false, error:{ code:'NOT_FOUND', message:`${req.method} ${u.pathname} はありません`,
-      hint:'GET / , GET /api/doc , PUT /api/doc , GET /api/events' } });
+      hint:'GET / , GET /api/doc , PUT /api/doc , GET /api/events , /api/chatgpt/*' } });
     }catch(_){ if(!res.headersSent && !res.destroyed) json(res,400,{ok:false,error:{code:'BAD_REQUEST',message:'リクエストを読み込めません'}}); else res.destroy(); }
   });
 

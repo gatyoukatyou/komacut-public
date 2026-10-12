@@ -220,6 +220,31 @@ node tools/check-models.mjs                        # 固定の名前が一覧に
 
 使っている途中にモデルが「見つからない」と返ったときは、画面がその場で一覧を取り、候補を案内します（⚙ AI設定のモデル欄の▼にも入ります）。
 
+### ChatGPT のプランで構成AIを使う（koma serve のみ）
+
+koma serve で開いた画面では、構成AIを自分の ChatGPT のプラン（Plus・Pro）の利用枠で動かせます。API キーは要りません（#262）。
+OpenAI の「Sign in with ChatGPT」のプラン利用（オープンソース・手元で動くアプリ向け）を使います。
+
+1. `koma serve` が表示した URL（`?token=` 付き）で開く
+2. ⚙ AI設定の①で、提供元に「ChatGPT のプラン」を選ぶ
+3. 「Continue with ChatGPT」を押し、開いたタブで ChatGPT にサインインして許可する
+4. 元の画面に「サインイン中」と「Using ChatGPT plan」が出たら使える。モデルは「一覧取得」で選ぶ（空なら一覧の先頭）
+
+| | |
+| :--- | :--- |
+| 使えるもの | 構成AI（テーマから全部組み立てる・`applyPlan` の `action:"plan"`・接続テスト）だけ。**画像AIには使えません**（プラン利用は画像生成に未対応。画像AIは今までどおり API キー） |
+| 使える開き方 | koma serve だけ。HTML を直接開いた版と公開サイト版には出ません（サインインの戻り先を `127.0.0.1` で待ち受けられず、トークンをブラウザに置けないため） |
+| トークンの置き場所 | koma serve が設定フォルダの `chatgpt/` に置きます（既定は `~/.config/komacut/chatgpt/`。`$XDG_CONFIG_HOME` があればその下、Windows は `%APPDATA%\komacut\chatgpt\`）。フォルダは 0700、ファイルは 0600。**画面とブラウザには渡しません** |
+| 消し方 | 画面の「サインアウト」で、ChatGPT 側の取り消しを送ってから手元のトークンを消します。取り消しを確かめられなかったときは、ChatGPT の設定でこのアプリの接続を外してください。フォルダごと消してもかまいません |
+| 利用状況・上限 | ChatGPT の設定（[Manage usage](https://chatgpt.com/settings/usage)）で確かめ、変えられます。上限に達すると、画面が案内を出します |
+
+操作層からは `aiStatus` の `action:"signin"`（人がブラウザで開く URL を返す）・`action:"signout"`、状態は `aiStatus`（get）の `chatgpt`（`signedIn`・`plan`・`email` など。トークンは返さない）で扱えます。
+koma serve の入口は `/api/chatgpt/*`（状態・モデル・サインイン・生成・サインアウト）と `/auth/callback`（サインインの戻り先）です。
+`/api/chatgpt/*` は、同期のトークン（`?token=` か `x-sync-token`）と、この画面と同じ配信元を必須にしています（ほかの localhost のページから利用者のプランを使わせないため）。
+
+公式の手順（[developers.openai.com/siwc](https://developers.openai.com/siwc/token-sharing-open-source)）に従って `tools/src/chatgpt.mjs` に書きました。公式 DevKit（非商用のライセンス）のコードは使っていません。
+Komacut を有料で配る・サーバーに置いて配るときは、OpenAI への申請が要ります（公式の条件）。
+
 ### 入力の大きさの上限
 
 MCP と CLI の入力は、ブラウザへ渡す前に大きさを確かめます（`src/core.mjs` の `INPUT_LIMITS`）。
@@ -332,19 +357,25 @@ node test/clip.mjs       # はみ出し。コマの中／ページの中／ど�
 node test/cutout.mjs     # 素材だけ作る／背景を抜く（クロマキー）
 node test/resolution.mjs # 解像度。素材の縮小上限と、OpenAI互換に送る大きさ
 node test/layout.mjs     # 画面の並び（3タブ・作業順）と、原稿の表示（拡大・回転・移動）
+node test/header-select-stable.mjs # コマや画像を選んでも、メニューバーの段数と紙面の位置・倍率が変わらない（幅 1024〜1920px・日英・版の文字の長短）。1.0.0 の短い版の文字で 1180px のとき、選んだ瞬間に2段へ折り返して掴んだ画像が跳んだ
 node test/asset-options.mjs # 素材の指定（対象・効果・画風・動く素材のGIF）
 node test/image-gen-guard.mjs # 意図しない画像生成。IME確定・キー長押し・多重送信を偽AIの送信回数で見る
 node test/inspector-ux.mjs # 編集導線。レイヤー最上部・その場で素材追加・調整完了ボタン
 node test/numeric-controls.mjs # 数値調整（−／数値／＋）と画像・文字の拡大上限
 node test/i18n.mjs       # 表示言語（JA/EN）。ブラウザ言語判定・トグル・保存・AIプロンプト
 node test/panel-layer-bugs.mjs # B1〜B5。子コマ選択・斜めテンプレの重なり・濃さの対象・トーン重ね・層ラベル
+node test/drag-no-rebuild-238.mjs # #238。画像のドラッグ・吹き出しの大きさ変えの間、レイヤー一覧とチップの HTML を作り直さない。あとで中身・位置・欄の値が正しい
 node test/html-injection.mjs # H-1。作業ファイル/API読込でのHTML注入防止、ID保持、編集・保存・Undo・PNG出力
 node test/balloon-validation.mjs # H-4。吹き出し数値の不正入力拒否、作品/Undo保持、正常値・描画・出力
 node test/gif-large.mjs # H-6。大画像GIFをNode/ブラウザで生成し、Pillowで全画素・フレーム・透過・時間を照合（Pillow必須）
+node test/gif-fast-239.mjs # #239。GIF の色の対応（箱で候補を絞る）と圧縮（数値の辞書）が、直す前と1バイトも違わない GIF を作り、写真調で3倍以上速い（Node・ブラウザ）。Pillow で開いた各画素が一番近いパレットの色
 node test/grid-limits.mjs # H-7。空き領域の格子数8〜256、過大確保前の拒否、Node/ブラウザの境界値検証
 node test/sec03-image-limits.mjs # SEC-03/04。画像の取り込みの上限（大きさ・形式・画素・動く画像・コマ数・頂点数）と、断ったあとに作品・undo・保存が変わらないこと
+node test/paint-incremental-237.mjs # #237 手描きのプレビュー。線を60本描いても1回のペンの移動で描くのは今の線だけ（全画面・コマ・紙面・消しゴム）、表示は全部を描き直した絵と同じ。KOMA_STUDIO_BASE に直す前の studio.html を渡すと、プレビューと確定した絵を画素まで比べる
 node test/sec05-external-send.mjs # SEC-05。AI が URL で返した画像の宛先（https だけ・手元や内部は断る・転送は追わない）、送るものの案内、開いただけでは送らない
 node test/file-work-save-258.mjs # #258。file:// では作品を localStorage・IndexedDB に置かない（ほかのローカル HTML から読めない）。未保存の表示・閉じるときの確認・5分おきの案内。選んだファイルへの自動の上書き（模擬の showSaveFilePicker）・書けないときは知らせて未保存に戻す・名前を付けて保存・開いたファイルへの自動保存。API が無いブラウザはダウンロード。前の版の作品の3つの選択と、壊れたデータを消さないこと。手描きの下書き。英語・スマホ幅。配布サイト版と koma serve は今までどおり（写真は KOMA_WORKSAVE_OUT）
+node test/chatgpt-plan-262.mjs # #262。koma serve の ChatGPT のプラン（ブラウザなし）。偽の認証サーバーと偽の Responses で、入口の門番（同期のトークン・同じ配信元）、初回登録の問い（dynamic_agent_client・127.0.0.1 の戻り先・PKCE）、state・ID トークン（nonce・宛先・署名）の確認、保存の権限（0700・0600）、stream:true・store:false、各エラー（利用上限・対象外・途中で切れた・503 の送り直し）、更新トークンの入れ替わり（同時の要求・別の koma serve でも1回）、サインアウトの取り消し、答えにトークンが無いこと
+node test/chatgpt-plan-ui-262.mjs # #262。画面から ChatGPT のプランを使う（koma serve・本物のブラウザ）。提供元とカード、別のタブでのサインイン、初回の説明は1回だけ、Using ChatGPT plan と Manage usage、構成AI・applyPlan plan・接続テスト、利用上限の案内、サインアウト、画面にトークンが出ない・外へ送らない、HTML を直接開いた版とトークンの無い URL では使えない
 node test/sec234-file-key.mjs # #234・#255。file:// では API キーと接続先を保存せず、保存領域にあっても使わない（この回の記憶だけ）。ほかのローカル HTML が saveKey・偽のキー・提供元と接続先を書き換えても、キーは保存されず攻撃元へ送らない。旧版の保存キーは使わずに消して1回知らせる。aiStatus set saveKey:true は BAD_STATE。koma serve は今までどおり
 node test/make-evidence.mjs  # 切り抜きの比較画像を作り直す（docs/evidence/）
 node test/sync.mjs       # 同期サーバー。2画面での同時編集と競合

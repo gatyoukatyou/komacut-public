@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.1",
+    "jose": "^6.2.12",
     "playwright": "^1.49.0",
     "zod": "^4.5.0"
   }

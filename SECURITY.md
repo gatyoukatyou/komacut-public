@@ -9,7 +9,7 @@
 書いてほしいこと：
 
 - 対象（公開サイト版・ダウンロード版・`koma serve`・CLI・MCP のどれか）
-- 版（画面の上部の版の表示。例：`v0.1.0-beta.22`。CLI・MCP では `describe` の `appVersion`）
+- 版（画面の上部の版の表示。例：`v1.0.0`。CLI・MCP では `describe` の `appVersion`）
 - 再現の手順と、起きること・その影響
 
 送らないでほしいもの：本物の API キー・パスワード・ほかの人の個人情報・公開していない作品のデータ。再現に作品ファイルが要るときは、公開してよい最小のものにしてください。
@@ -31,7 +31,7 @@ If you find a security vulnerability, **please do not open a public issue**. Ema
 Please include:
 
 - Which part is affected (hosted app, downloaded app, `koma serve`, CLI, or MCP)
-- The version (shown at the top of the app, e.g. `v0.1.0-beta.22`; `appVersion` from `describe` for the CLI and MCP)
+- The version (shown at the top of the app, e.g. `v1.0.0`; `appVersion` from `describe` for the CLI and MCP)
 - Steps to reproduce, what happens, and the impact
 
 Please do not send real API keys, passwords, other people's personal information, or unpublished work data. If a work file is needed to reproduce the issue, please send the smallest one that you are comfortable sharing.

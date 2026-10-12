@@ -14,7 +14,7 @@
 
 // アプリの版番号（開発版）。画面ヘッダーの表示と describe の appVersion の正本。
 // 作品・保存データには含めない。実行中のアプリの版を示す。更新手順は docs/versioning.md。
-export const APP_VERSION = '0.1.0-beta.27';
+export const APP_VERSION = '1.0.0';
 
 /* =========================================================================
    数値の範囲と既定値の正本（#139 の 4）。画面のスライダー（min・max・初めの値）、API の検査、
@@ -1623,8 +1623,12 @@ export function makeZip(files){
 }
 
 export const GIF_PALETTE_MAX = 256; // 通常256色。透過時は色用255枠+透明1枠=256。
-export const PALETTE_CACHE_MAX = 4096; // paletteMapperの上限。16×256。evict+再計算で出力不変、メモリ有界。
+// paletteMapperが覚える箱の数の上限。色の空間を16×16×16＝4096箱に分ける。
+// 1箱に覚えるのは候補の色（最大256色×4バイト）なので、覚える量は最大4MBで有界。
+export const PALETTE_CACHE_MAX = 4096;
 export const GIF_DIM_MAX = 65535; // GIFで表現できる各辺の上限（16bit）。総画素数等の上限は別途未解決。
+// 箱の細かさ（各軸を 2^この数 に分ける）。箱の数（8^この数）が PALETTE_CACHE_MAX を超えないように決める。
+const PALETTE_BOX_BITS = Math.floor(Math.log2(PALETTE_CACHE_MAX)/3);
 
 function throwBadPaletteSize(param, gotDefault){
   throw Object.assign(new RangeError(`${param} は1〜${GIF_PALETTE_MAX}の整数で指定してください`), {
@@ -1690,46 +1694,96 @@ export function paletteMapper(pal){
     throw Object.assign(new RangeError(`パレットは1〜${GIF_PALETTE_MAX}色の配列で指定してください`), {
       code:'BAD_PALETTE_SIZE', hint:`buildPalette の戻り値を使うか、1〜${GIF_PALETTE_MAX}件の [r,g,b] 配列を渡してください`
     });
-  const cache=new Map();
-  // cacheは純粋なメモ化（パレットとRGB→最近傍）。上限超過時は最古を捨て再計算するので、
-  // 削除・再計算で最近傍の選択や出力画素は変わらない。無制限に増やさないための上限。
-  const fn=(r,g,b)=>{
-    const key=(r<<16)|(g<<8)|b;
-    let idx=cache.get(key);
-    if (idx!==undefined) return idx;
-    let bd=Infinity; idx=0;
+  // 選ぶ色は「距離の2乗が一番小さい色。同じ距離なら番号の小さい色」。箱で探す道も、必ずこの答えになる。
+  // 総当たり（元の探し方）。パレットや問いの値が 0〜255 の整数でないときは、こちらで答える。
+  const scan=(r,g,b)=>{
+    let bd=Infinity, idx=0;
     for(let i=0;i<pal.length;i++){
       const dr=r-pal[i][0], dg=g-pal[i][1], db=b-pal[i][2];
       const d=dr*dr+dg*dg+db*db;
       if(d<bd){ bd=d; idx=i; if(!d) break; }
     }
-    if (cache.size>=PALETTE_CACHE_MAX) cache.delete(cache.keys().next().value);
-    cache.set(key,idx); return idx;
+    return idx;
   };
-  fn.cache=cache;
+  // 箱で探す道。写真のような絵ではほぼ毎画素が初めての色なので、色ごとに覚えるのではなく、
+  // 色の空間を箱に分け、箱ごとに「箱の中のどの色にとっても一番近くなりうる色」だけを候補に残す
+  // （箱への最短距離が、全色の「箱への最長距離」の最小値以下の色）。箱は初めて使うときに作る。
+  // 同じ色が重なるときは番号の小さいほうしか選ばれないので、候補には先の1つだけ入れる。
+  const BB=PALETTE_BOX_BITS, SH=8-BB, SPAN=(1<<SH)-1, AX=(1<<BB)-1;
+  const uniq=[], seen=new Set();   // 重ならない色を [番号,r,g,b] で並べる
+  let bytePal=true;
+  for(let i=0;i<pal.length;i++){
+    const c=pal[i];
+    const r=c==null ? NaN : c[0], g=c==null ? NaN : c[1], b=c==null ? NaN : c[2];
+    if (r!==(r&255) || g!==(g&255) || b!==(b&255)){ bytePal=false; break; }
+    const key=(r<<16)|(g<<8)|b;
+    if (!seen.has(key)){ seen.add(key); uniq.push(i, r, g, b); }
+  }
+  const far=(v,lo,hi)=>Math.max(v-lo, hi-v);
+  const near=(v,lo,hi)=> v<lo ? lo-v : v>hi ? v-hi : 0;
+  const boxStart=new Int32Array(1<<(3*BB)).fill(-1), boxEnd=new Int32Array(1<<(3*BB));
+  let cand=new Uint8Array(4096), candLen=0, boxes=0;   // 候補を [番号,r,g,b] の4バイトずつ並べる
+  const buildBox=bi=>{
+    const r0=(bi>>(2*BB))<<SH, g0=((bi>>BB)&AX)<<SH, b0=(bi&AX)<<SH, r1=r0+SPAN, g1=g0+SPAN, b1=b0+SPAN;
+    let limit=Infinity;
+    for(let k=0;k<uniq.length;k+=4){
+      const fr=far(uniq[k+1],r0,r1), fg=far(uniq[k+2],g0,g1), fb=far(uniq[k+3],b0,b1);
+      limit=Math.min(limit, fr*fr+fg*fg+fb*fb);
+    }
+    if (cand.length < candLen+uniq.length){   // 1箱の候補は uniq.length バイトまでなので、全箱ぶんを超えては広げない
+      const grown=new Uint8Array(Math.min(boxStart.length*uniq.length, Math.max(cand.length*2, candLen+uniq.length)));
+      grown.set(cand.subarray(0,candLen)); cand=grown;
+    }
+    boxStart[bi]=candLen;
+    for(let k=0;k<uniq.length;k+=4){
+      const nr=near(uniq[k+1],r0,r1), ng=near(uniq[k+2],g0,g1), nb=near(uniq[k+3],b0,b1);
+      if (nr*nr+ng*ng+nb*nb>limit) continue;
+      cand[candLen++]=uniq[k]; cand[candLen++]=uniq[k+1]; cand[candLen++]=uniq[k+2]; cand[candLen++]=uniq[k+3];
+    }
+    boxEnd[bi]=candLen; boxes++;
+    return boxStart[bi];
+  };
+  const boxed=(r,g,b)=>{
+    const bi=((r>>SH)<<(2*BB))|((g>>SH)<<BB)|(b>>SH);
+    let k=boxStart[bi]; if (k<0) k=buildBox(bi);
+    let bd=Infinity, idx=0;
+    for(const end=boxEnd[bi];k<end;k+=4){
+      const dr=r-cand[k+1], dg=g-cand[k+2], db=b-cand[k+3];
+      const d=dr*dr+dg*dg+db*db;
+      if(d<bd){ bd=d; idx=cand[k]; if(!d) break; }
+    }
+    return idx;
+  };
+  const fn=(r,g,b)=> bytePal && r===(r&255) && g===(g&255) && b===(b&255) ? boxed(r,g,b) : scan(r,g,b);
+  // 作った箱の数（PALETTE_CACHE_MAX まで）。箱は捨てないが、数に上限があるので覚える量は有界。
+  fn.cache={ get size(){ return boxes; } };
   return fn;
 }
 
+// indices は 0〜255 の色番号（encodeGIF は Uint8Array で渡す。GIF の色は最大256なので必ず収まる）。
 export function lzwEncode(indices, minCodeSize){
   const clear=1<<minCodeSize, end=clear+1;
-  let dict=new Map(), next=end+1, size=minCodeSize+1;
+  // 辞書は「前の並びの符号×256＋色」を番地にした表で、中身は続きの符号（0は未登録。符号は end+1 以上）。
+  // 符号は4096未満なので番地は 4096×256 未満（2MB）。登録した番地を覚えておき、やり直しではそこだけ消す。
+  const dict=new Uint16Array(4096*256), used=new Int32Array(4096);
+  let nUsed=0, next=end+1, size=minCodeSize+1;
   const out=[]; let cur=0, bits=0;
   const push=code=>{
     cur |= code<<bits; bits += size;
     while(bits>=8){ out.push(cur&255); cur>>=8; bits-=8; }
   };
-  const reset=()=>{ dict=new Map(); next=end+1; size=minCodeSize+1; };
+  const reset=()=>{ for(let k=0;k<nUsed;k++) dict[used[k]]=0; nUsed=0; next=end+1; size=minCodeSize+1; };
   push(clear); reset();
-  let prev=String(indices[0]);
+  let prev=indices[0];   // いまの並びの符号（1色だけの並びは色番号そのもの）
   for(let i=1;i<indices.length;i++){
-    const c=indices[i], key=prev+','+c;
-    if (dict.has(key)) { prev=key; continue; }
-    push(prev.includes(',') ? dict.get(prev) : +prev);
-    if (next < 4096){ dict.set(key, next++); if (next-1 === (1<<size) && size<12) size++; }
+    const c=indices[i], key=prev*256+c, hit=dict[key];
+    if (hit) { prev=hit; continue; }
+    push(prev);
+    if (next < 4096){ used[nUsed++]=key; dict[key]=next++; if (next-1 === (1<<size) && size<12) size++; }
     else { push(clear); reset(); }
-    prev=String(c);
+    prev=c;
   }
-  push(prev.includes(',') ? dict.get(prev) : +prev);
+  push(prev);
   push(end);
   if (bits>0) out.push(cur&255);
   // 255バイトごとのサブブロックに分ける
@@ -1793,10 +1847,15 @@ export function encodeGIF(frames, w, h, delayCs, opts){
     // 透過ありは「背景に戻す」(2)。戻さないと前のコマが透明部分から透けて残る
     push(0x21,0xF9,4, clear ? 0x09 : 0x04); short(delayCs); push(0,0);
     push(0x2C); short(0); short(0); short(w); short(h); push(0);
-    const idx=new Uint8Array(w*h);
-    for(let i=0,p=0;i<idx.length;i++,p+=4)
-      idx[i] = clear && f.data[p+3] < 128 ? 0
-             : map(f.data[p],f.data[p+1],f.data[p+2]) + (clear ? 1 : 0);
+    // 隣の画素と同じ色が続くことが多いので、直前の色の答えを使い回す（map は同じ色に同じ答えを返す）
+    const d=f.data, idx=new Uint8Array(w*h), shift=clear ? 1 : 0;
+    let pr=-1, pg=-1, pb=-1, pi=0;
+    for(let i=0,p=0;i<idx.length;i++,p+=4){
+      if (clear && d[p+3] < 128){ idx[i]=0; continue; }
+      const r=d[p], g=d[p+1], b=d[p+2];
+      if (r!==pr || g!==pg || b!==pb){ pr=r; pg=g; pb=b; pi=map(r,g,b)+shift; }
+      idx[i]=pi;
+    }
     const mcs=Math.max(2,bitsPerPixel);
     push(mcs);
     // Compressed frames can exceed the engine's function-argument limit.
@@ -3409,7 +3468,9 @@ export function checkImageDims(w, h){
 
 // op列を画素へ適用する（入力バッファを直接書き換えて返す）。決定的。
 // pixels: 作業用 RGBA（Uint8ClampedArray）。範囲外の点は切り捨てる。
-export function rasterizePaintOps(pixels, w, h, ops){
+// first: ops[0] が下書き全体の何番目か（既定 0）。乱数の種は全体の番号で決まるので、
+//   描き終えた線を描いた画素に続きの線だけを足すときに渡すと、全部を一度に描いたときと同じ画素になる（#237）
+export function rasterizePaintOps(pixels, w, h, ops, first = 0){
   const hex2 = s => parseInt(s, 16);
   // 画素を置く/合成する。erase は透明へ。a>=1 は今までどおりの上書き（後方互換）。
   // a<1（透明度）のときだけ source-over で合成する（半透明の場合のみ上書きから切替）
@@ -3512,7 +3573,7 @@ export function rasterizePaintOps(pixels, w, h, ops){
       const n = Math.max(1, Math.ceil(len * 2));
       for (let k = 0; k <= n; k++){
         const cx = c[0] + dx * k / n, cy = c[1] + dy * k / n;
-        const seed = (Math.imul(oi + 1, 7919) ^ (k & 0xffff)) | 0;
+        const seed = (Math.imul(first + oi + 1, 7919) ^ (k & 0xffff)) | 0;
         if (spray){ stampSpray(cx, cy, m, seed, put); continue; }
         // 速度（線分長）で太さを変えるのは筆とGペンだけ。丸/平/クレヨンは widthPx のまま
         let wd = m;

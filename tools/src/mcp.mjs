@@ -350,9 +350,10 @@ const S = {
     overwrite: z.boolean().optional().describe('outPath 用。true のときだけ、既にあるファイルを上書きする（無いと OUT_EXISTS）'),
     imagePath: z.string().optional().describe('load用。作業JSONファイルのパス（data の代わり。会話に載せない）') },
   aiStatus: {
-    action: z.enum(['get', 'set', 'models']).optional().describe('既定 get。set でAI設定を変える（GUIの⚙ダイアログと同じ保存先。キーの中身は返さない）。models は使えるモデル名の一覧をAPIキーで取得する'),
+    action: z.enum(['get', 'set', 'models', 'signin', 'signout']).optional().describe('既定 get。set でAI設定を変える（GUIの⚙ダイアログと同じ保存先。キーの中身は返さない）。models は使えるモデル名の一覧をAPIキーで取得する。signin・signout は構成AIに使う ChatGPT のプランへのサインイン・サインアウト（koma serve で開いたときだけ。signin は人がブラウザで開く URL を返す）'),
     which: z.enum(['text', 'image']).optional().describe('set で provider/model/apiKey/base の対象。models では既定 text。text=構成AI、image=画像AI'),
-    provider: z.string().optional().describe('提供元id（text: anthropic/openai/google/xai/openrouter/deepseek/qwen/glm/zen/compatible、image: openai/xai/google/compatible/空）'),
+    provider: z.string().optional().describe('提供元id（text: anthropic/openai/chatgpt/google/xai/openrouter/deepseek/qwen/glm/zen/compatible、image: openai/xai/google/compatible/空）。chatgpt は ChatGPT のプラン（キーではなく signin で使う。koma serve のみ）'),
+    addAccount: z.boolean().optional().describe('signin 用。true で、いまのアカウントとは別の ChatGPT アカウントを足す'),
     model: z.string().optional().describe('モデル名。空で既定へ'),
     apiKey: z.string().optional().describe('APIキー。空で消去。返り値には含めない（maskのみ）'),
     base: z.string().optional().describe('OpenAI互換のベースURL。空で既定へ'),
@@ -431,7 +432,7 @@ const DOCS = {
   export: '書き出す。outPath を指定するとファイルに保存する（拡張子は形式に合うものだけ。既にあるファイルは overwrite:true のときだけ上書き）',
   undo: 'ひとつ前の状態へ戻す／進める。redo:true で進める',
   project: '作業の保存・読み込み・全消去・同期競合の解決（conflict＋take）。ui はネーム列の開け閉め（names）・画面の組み方（layout：auto/phone/pc）、個別パレットの復帰、ページ帯の自動収納と表示を取得・変更する（作品には影響しない）。saveBrowser/loadBrowser はブラウザ保存と再開（koma serve のとき。HTML を直接開いた版＝既定のヘッドレスでは作品をブラウザに保存せず saveBrowser は BAD_STATE、loadBrowser・clearBrowser は前の版が残した作品に使う）、save/load は作業ファイル用のJSON（outPath/imagePath でファイル経由にすると本文を会話に載せない）。status は保存のしかた mode と、file のとき未保存 unsaved・保存先 file を返す。load/loadBrowser は、壊れた吹き出しの層の参照を直して開き、直した数を repairedLayers で返す',
-  aiStatus: 'AI設定の状態を見る・変える（action:set＋which＋provider/model/apiKey/base。キーは返さない）。action:models で使えるモデル名の一覧をAPIキーで取得する',
+  aiStatus: 'AI設定の状態を見る・変える（action:set＋which＋provider/model/apiKey/base。キーは返さない）。action:models で使えるモデル名の一覧をAPIキーで取得する。action:signin・signout で構成AIに使う ChatGPT のプランにサインイン・サインアウトする（koma serve のみ。トークンは koma serve が持ち、返さない）',
   assets: '素材ストックの操作。listは要約のみ（data URLなし）。取出しはexport',
   log: '操作の記録（誰が・いつ・何を）'
 };

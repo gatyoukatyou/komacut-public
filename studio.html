@@ -56,6 +56,8 @@
     --tgFrame:#eab308; --tgFrameInk:#1f1500;
     --tgPage-rgb:100,116,139; --tgPanel-rgb:37,99,235; --tgImage-rgb:21,128,61; --tgText-rgb:194,65,12; --tgFigure-rgb:126,34,206; --tgFrame-rgb:234,179,8;
     --kb-inset:0px;   /* ソフトキーボードに隠れる高さ（C2）。JSが更新する */
+    /* Continue with ChatGPT のボタン（公式の形：黒地に白文字。#262）。夜の画面で縁が溶けないよう薄い縁 */
+    --cgpt-bg:#000; --cgpt-bgh:#222; --cgpt-fg:#fff; --cgpt-bd:rgba(255,255,255,.3);
   }
   /* 夜（設計書 §6-1 夜列）。既定の見た目。切替は body[data-theme="dark"] の有無だけ */
   body[data-theme="dark"]{
@@ -177,8 +179,10 @@
   /* 1440px 未満は「AI設定」を歯車だけにする（名前は title で出す）。#158 で画面を1つにし、
      AI を使える版では「AI設定」が常に出るようになったため、1280px で現在地の幅が足りなくなった */
   @media(max-width:1439px){ header #btn-ai-cfg .lbl{display:none} }
-  /* 1280px 未満はメニューバーがもともと複数行になる。すき間に押し込まず、現在地が入る行へ送る（上の 1750px 以下の後に置く） */
-  @media(max-width:1279px){ header #edit-target{flex:1 1 auto} }
+  /* 1280px 未満は、現在地をすき間に押し込まず、入る行へ送る（上の 1750px 以下の後に置く）。
+     基準の幅は中身から決めない（決まった 320px）。中身から決めると、選んで現在地が伸びた瞬間に保存・書き出しが
+     2段目へ押し出され、紙面が下がって縮み、指やマウスで掴んだ画像が跳んだ。段数は幅だけで決まり、選んでも変わらない */
+  @media(max-width:1279px){ header #edit-target{flex:1 1 320px} }
   .spacer{flex:1}
   .hint{font-size:10px;color:var(--tx2)}
 
@@ -400,6 +404,16 @@
   #statusbar #sb-save.unsaved{color:var(--warnLt); font-weight:700}
   #sb-save[hidden],#legacy-work-modal [hidden]{display:none !important}
   #legacy-work-modal .modalbox{max-width:520px}
+  #cgpt-welcome .modalbox,#cgpt-limit .modalbox{max-width:460px}
+  .cgpt{margin:4px 0 8px}
+  .cgpt-btns{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+  .cgpt-btn{background:var(--cgpt-bg);color:var(--cgpt-fg);border:1px solid var(--cgpt-bd);border-radius:7px;padding:8px 16px;font-weight:600;cursor:pointer}
+  .cgpt-btn:hover{background:var(--cgpt-bgh)}
+  .cgpt-btn:disabled{opacity:.5;cursor:default}
+  .cgpt-link{display:inline-block;text-decoration:none;text-align:center}
+  .cgpt-using{font-size:11.5px;color:var(--info);margin:6px 0 0}
+  .cgpt-using a{color:inherit;font-weight:600}
+  .cgpt [hidden],.cgpt-btns [hidden],.cgpt-using[hidden]{display:none !important}
   #legacy-work-modal .lw-choices{display:grid; gap:8px}
   #legacy-work-modal .lw-choices button{min-height:36px; text-align:left; white-space:normal}
   #toast.warn{border-left:4px solid var(--warn)}
@@ -1066,6 +1080,7 @@
               <button class="b2 on span-all" id="ai-keeptpl">コマ割りは今のまま</button>
               <button class="b1 span-all" id="ai-run">テーマから全部組み立てる</button>
             </div>
+            <p class="cgpt-using mt4" id="cgpt-using-run" hidden><span>Using ChatGPT plan</span> · <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">Manage usage</a></p>
             <p class="hint mt4">ト書きと台詞だけを作ります。絵は各コマから指示します。</p>
             <div id="ai-run-msg" class="aimsg"></div>
           </div>
@@ -1990,11 +2005,24 @@
       <h3 id="ai-sec-text">① 構成AI（テキスト）— ネタ出し・コマ割り・セリフ</h3>
       <div class="card">
         <div class="row"><label>提供元</label><select class="grow" id="ai-t-prov"></select></div>
+        <!-- ChatGPT のプラン（Sign in with ChatGPT・#262）。koma serve で開いたときだけ使える。
+             サインインとトークンは koma serve が持ち、この画面には来ない（画面が知るのはサインインの有無とメールアドレスだけ） -->
+        <div id="ai-cgpt" class="cgpt" hidden>
+          <p class="hint keep">構成AIを、あなたの ChatGPT のプラン（Plus・Pro）の利用枠で動かします。API キーは要りません。Komacut の料金ではありません（Komacut は無料です）。画像AIには使えません。</p>
+          <p class="hint keep">サインインの記録（トークン）は、koma serve がこのパソコンの設定フォルダ（~/.config/komacut/chatgpt）にだけ置きます。この画面とブラウザには置きません。サインアウトすると消えます。</p>
+          <p class="aimsg" id="cgpt-state" role="status"></p>
+          <div class="cgpt-btns">
+            <button class="cgpt-btn" id="cgpt-signin" type="button">Continue with ChatGPT</button>
+            <button class="b2" id="cgpt-add" type="button">別のアカウントで</button>
+            <button class="b3" id="cgpt-signout" type="button">サインアウト</button>
+          </div>
+          <p class="cgpt-using" id="cgpt-using" hidden><span>Using ChatGPT plan</span> · <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">Manage usage</a></p>
+        </div>
         <div class="row"><label>モデル</label><input class="grow" type="text" id="ai-t-model" list="ai-t-models" autocomplete="off"><button class="b2 nowrap" id="ai-t-models-btn" title="APIキーでモデル一覧を取得する">一覧取得</button></div>
         <datalist id="ai-t-models"></datalist>
         <!-- 監査R2（案D）：キーを入れる場所のすぐ上に、保存のされ方と注意を常に出す。file:// ではキーと接続先を保存しない（#255） -->
-        <p class="hint keep ai-key-note"><span class="not-file">入力した API キーは、このブラウザに暗号化せずに保存されます。</span><span class="file-only">HTML を直接開いているときは、API キーと接続先を保存しません（この画面を閉じるか読み込み直すまでだけ使います）。保存して使いたいときは koma serve を使ってください。</span>共用のパソコンでは使わないでください。使い終わったら「キーを消去」で消せます。</p>
-        <div class="row"><label>APIキー</label><input class="grow" type="password" id="ai-t-key" placeholder="sk-..."></div>
+        <p class="hint keep ai-key-note" id="ai-t-keynote"><span class="not-file">入力した API キーは、このブラウザに暗号化せずに保存されます。</span><span class="file-only">HTML を直接開いているときは、API キーと接続先を保存しません（この画面を閉じるか読み込み直すまでだけ使います）。保存して使いたいときは koma serve を使ってください。</span>共用のパソコンでは使わないでください。使い終わったら「キーを消去」で消せます。</p>
+        <div class="row" id="row-t-key"><label>APIキー</label><input class="grow" type="password" id="ai-t-key" placeholder="sk-..."></div>
         <div class="row" id="row-t-base"><label>エンドポイント</label><input class="grow" type="text" id="ai-t-base" placeholder="https://..."></div>
         <div class="bgrid"><button class="b2" id="ai-t-test">接続テスト</button><button class="b3" id="ai-t-clear">キーを消去</button></div>
         <div id="ai-t-msg" class="aimsg"></div>
@@ -2050,6 +2078,32 @@
 <input type="file" id="file-input" accept="image/*,image/gif,image/webp,image/apng" style="display:none">
 
 <!-- 手描き (#33 Stage A)。下書きは作品に未確定で保持し、保存で一度だけ素材追加へ反映する -->
+<!-- ChatGPT のプラン（#262）：初めてプランつきでサインインしたときだけの説明と、利用上限の案内。公式の画面の決まりに沿う -->
+<div id="cgpt-welcome" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="cgpt-welcome-title">
+  <div class="modalbox">
+    <div class="modalhead"><h2 id="cgpt-welcome-title">ChatGPT のプランを使っています</h2></div>
+    <div class="modalbody">
+      <p class="note loose">You're using your ChatGPT plan.</p>
+      <p class="note loose mt8">Komacut の構成AIへの依頼は、あなたの ChatGPT のプランの利用枠を使います。利用状況と上限は、ChatGPT の設定で確かめたり変えたりできます。</p>
+      <div class="cgpt-btns mt12">
+        <button class="b1" id="cgpt-welcome-ok" type="button">わかりました</button>
+        <a class="b2 cgpt-link" href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">Manage usage</a>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="cgpt-limit" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="cgpt-limit-title">
+  <div class="modalbox">
+    <div class="modalhead"><h2 id="cgpt-limit-title">ChatGPT：利用上限に達しました</h2></div>
+    <div class="modalbody">
+      <p class="note loose">ChatGPT のプラン、またはこのアプリに設定した上限に達しました。ChatGPT の設定で、利用状況と上限を確かめてください。</p>
+      <div class="cgpt-btns mt12">
+        <a class="b1 cgpt-link" href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">Manage usage</a>
+        <button class="b2" id="cgpt-limit-close" type="button">閉じる</button>
+      </div>
+    </div>
+  </div>
+</div>
 <div id="paint-modal" class="modal" hidden>
   <div class="modalbox">
     <div class="modalhead">
@@ -2193,7 +2247,7 @@
 
   // アプリの版番号（開発版）。画面ヘッダーの表示と describe の appVersion の正本。
   // 作品・保存データには含めない。実行中のアプリの版を示す。更新手順は docs/versioning.md。
-  const APP_VERSION = '0.1.0-beta.27';
+  const APP_VERSION = '1.0.0';
 
   /* =========================================================================
      数値の範囲と既定値の正本（#139 の 4）。画面のスライダー（min・max・初めの値）、API の検査、
@@ -3802,8 +3856,12 @@
   }
 
   const GIF_PALETTE_MAX = 256; // 通常256色。透過時は色用255枠+透明1枠=256。
-  const PALETTE_CACHE_MAX = 4096; // paletteMapperの上限。16×256。evict+再計算で出力不変、メモリ有界。
+  // paletteMapperが覚える箱の数の上限。色の空間を16×16×16＝4096箱に分ける。
+  // 1箱に覚えるのは候補の色（最大256色×4バイト）なので、覚える量は最大4MBで有界。
+  const PALETTE_CACHE_MAX = 4096;
   const GIF_DIM_MAX = 65535; // GIFで表現できる各辺の上限（16bit）。総画素数等の上限は別途未解決。
+  // 箱の細かさ（各軸を 2^この数 に分ける）。箱の数（8^この数）が PALETTE_CACHE_MAX を超えないように決める。
+  const PALETTE_BOX_BITS = Math.floor(Math.log2(PALETTE_CACHE_MAX)/3);
 
   function throwBadPaletteSize(param, gotDefault){
     throw Object.assign(new RangeError(`${param} は1〜${GIF_PALETTE_MAX}の整数で指定してください`), {
@@ -3869,46 +3927,96 @@
       throw Object.assign(new RangeError(`パレットは1〜${GIF_PALETTE_MAX}色の配列で指定してください`), {
         code:'BAD_PALETTE_SIZE', hint:`buildPalette の戻り値を使うか、1〜${GIF_PALETTE_MAX}件の [r,g,b] 配列を渡してください`
       });
-    const cache=new Map();
-    // cacheは純粋なメモ化（パレットとRGB→最近傍）。上限超過時は最古を捨て再計算するので、
-    // 削除・再計算で最近傍の選択や出力画素は変わらない。無制限に増やさないための上限。
-    const fn=(r,g,b)=>{
-      const key=(r<<16)|(g<<8)|b;
-      let idx=cache.get(key);
-      if (idx!==undefined) return idx;
-      let bd=Infinity; idx=0;
+    // 選ぶ色は「距離の2乗が一番小さい色。同じ距離なら番号の小さい色」。箱で探す道も、必ずこの答えになる。
+    // 総当たり（元の探し方）。パレットや問いの値が 0〜255 の整数でないときは、こちらで答える。
+    const scan=(r,g,b)=>{
+      let bd=Infinity, idx=0;
       for(let i=0;i<pal.length;i++){
         const dr=r-pal[i][0], dg=g-pal[i][1], db=b-pal[i][2];
         const d=dr*dr+dg*dg+db*db;
         if(d<bd){ bd=d; idx=i; if(!d) break; }
       }
-      if (cache.size>=PALETTE_CACHE_MAX) cache.delete(cache.keys().next().value);
-      cache.set(key,idx); return idx;
+      return idx;
     };
-    fn.cache=cache;
+    // 箱で探す道。写真のような絵ではほぼ毎画素が初めての色なので、色ごとに覚えるのではなく、
+    // 色の空間を箱に分け、箱ごとに「箱の中のどの色にとっても一番近くなりうる色」だけを候補に残す
+    // （箱への最短距離が、全色の「箱への最長距離」の最小値以下の色）。箱は初めて使うときに作る。
+    // 同じ色が重なるときは番号の小さいほうしか選ばれないので、候補には先の1つだけ入れる。
+    const BB=PALETTE_BOX_BITS, SH=8-BB, SPAN=(1<<SH)-1, AX=(1<<BB)-1;
+    const uniq=[], seen=new Set();   // 重ならない色を [番号,r,g,b] で並べる
+    let bytePal=true;
+    for(let i=0;i<pal.length;i++){
+      const c=pal[i];
+      const r=c==null ? NaN : c[0], g=c==null ? NaN : c[1], b=c==null ? NaN : c[2];
+      if (r!==(r&255) || g!==(g&255) || b!==(b&255)){ bytePal=false; break; }
+      const key=(r<<16)|(g<<8)|b;
+      if (!seen.has(key)){ seen.add(key); uniq.push(i, r, g, b); }
+    }
+    const far=(v,lo,hi)=>Math.max(v-lo, hi-v);
+    const near=(v,lo,hi)=> v<lo ? lo-v : v>hi ? v-hi : 0;
+    const boxStart=new Int32Array(1<<(3*BB)).fill(-1), boxEnd=new Int32Array(1<<(3*BB));
+    let cand=new Uint8Array(4096), candLen=0, boxes=0;   // 候補を [番号,r,g,b] の4バイトずつ並べる
+    const buildBox=bi=>{
+      const r0=(bi>>(2*BB))<<SH, g0=((bi>>BB)&AX)<<SH, b0=(bi&AX)<<SH, r1=r0+SPAN, g1=g0+SPAN, b1=b0+SPAN;
+      let limit=Infinity;
+      for(let k=0;k<uniq.length;k+=4){
+        const fr=far(uniq[k+1],r0,r1), fg=far(uniq[k+2],g0,g1), fb=far(uniq[k+3],b0,b1);
+        limit=Math.min(limit, fr*fr+fg*fg+fb*fb);
+      }
+      if (cand.length < candLen+uniq.length){   // 1箱の候補は uniq.length バイトまでなので、全箱ぶんを超えては広げない
+        const grown=new Uint8Array(Math.min(boxStart.length*uniq.length, Math.max(cand.length*2, candLen+uniq.length)));
+        grown.set(cand.subarray(0,candLen)); cand=grown;
+      }
+      boxStart[bi]=candLen;
+      for(let k=0;k<uniq.length;k+=4){
+        const nr=near(uniq[k+1],r0,r1), ng=near(uniq[k+2],g0,g1), nb=near(uniq[k+3],b0,b1);
+        if (nr*nr+ng*ng+nb*nb>limit) continue;
+        cand[candLen++]=uniq[k]; cand[candLen++]=uniq[k+1]; cand[candLen++]=uniq[k+2]; cand[candLen++]=uniq[k+3];
+      }
+      boxEnd[bi]=candLen; boxes++;
+      return boxStart[bi];
+    };
+    const boxed=(r,g,b)=>{
+      const bi=((r>>SH)<<(2*BB))|((g>>SH)<<BB)|(b>>SH);
+      let k=boxStart[bi]; if (k<0) k=buildBox(bi);
+      let bd=Infinity, idx=0;
+      for(const end=boxEnd[bi];k<end;k+=4){
+        const dr=r-cand[k+1], dg=g-cand[k+2], db=b-cand[k+3];
+        const d=dr*dr+dg*dg+db*db;
+        if(d<bd){ bd=d; idx=cand[k]; if(!d) break; }
+      }
+      return idx;
+    };
+    const fn=(r,g,b)=> bytePal && r===(r&255) && g===(g&255) && b===(b&255) ? boxed(r,g,b) : scan(r,g,b);
+    // 作った箱の数（PALETTE_CACHE_MAX まで）。箱は捨てないが、数に上限があるので覚える量は有界。
+    fn.cache={ get size(){ return boxes; } };
     return fn;
   }
 
+  // indices は 0〜255 の色番号（encodeGIF は Uint8Array で渡す。GIF の色は最大256なので必ず収まる）。
   function lzwEncode(indices, minCodeSize){
     const clear=1<<minCodeSize, end=clear+1;
-    let dict=new Map(), next=end+1, size=minCodeSize+1;
+    // 辞書は「前の並びの符号×256＋色」を番地にした表で、中身は続きの符号（0は未登録。符号は end+1 以上）。
+    // 符号は4096未満なので番地は 4096×256 未満（2MB）。登録した番地を覚えておき、やり直しではそこだけ消す。
+    const dict=new Uint16Array(4096*256), used=new Int32Array(4096);
+    let nUsed=0, next=end+1, size=minCodeSize+1;
     const out=[]; let cur=0, bits=0;
     const push=code=>{
       cur |= code<<bits; bits += size;
       while(bits>=8){ out.push(cur&255); cur>>=8; bits-=8; }
     };
-    const reset=()=>{ dict=new Map(); next=end+1; size=minCodeSize+1; };
+    const reset=()=>{ for(let k=0;k<nUsed;k++) dict[used[k]]=0; nUsed=0; next=end+1; size=minCodeSize+1; };
     push(clear); reset();
-    let prev=String(indices[0]);
+    let prev=indices[0];   // いまの並びの符号（1色だけの並びは色番号そのもの）
     for(let i=1;i<indices.length;i++){
-      const c=indices[i], key=prev+','+c;
-      if (dict.has(key)) { prev=key; continue; }
-      push(prev.includes(',') ? dict.get(prev) : +prev);
-      if (next < 4096){ dict.set(key, next++); if (next-1 === (1<<size) && size<12) size++; }
+      const c=indices[i], key=prev*256+c, hit=dict[key];
+      if (hit) { prev=hit; continue; }
+      push(prev);
+      if (next < 4096){ used[nUsed++]=key; dict[key]=next++; if (next-1 === (1<<size) && size<12) size++; }
       else { push(clear); reset(); }
-      prev=String(c);
+      prev=c;
     }
-    push(prev.includes(',') ? dict.get(prev) : +prev);
+    push(prev);
     push(end);
     if (bits>0) out.push(cur&255);
     // 255バイトごとのサブブロックに分ける
@@ -3972,10 +4080,15 @@
       // 透過ありは「背景に戻す」(2)。戻さないと前のコマが透明部分から透けて残る
       push(0x21,0xF9,4, clear ? 0x09 : 0x04); short(delayCs); push(0,0);
       push(0x2C); short(0); short(0); short(w); short(h); push(0);
-      const idx=new Uint8Array(w*h);
-      for(let i=0,p=0;i<idx.length;i++,p+=4)
-        idx[i] = clear && f.data[p+3] < 128 ? 0
-               : map(f.data[p],f.data[p+1],f.data[p+2]) + (clear ? 1 : 0);
+      // 隣の画素と同じ色が続くことが多いので、直前の色の答えを使い回す（map は同じ色に同じ答えを返す）
+      const d=f.data, idx=new Uint8Array(w*h), shift=clear ? 1 : 0;
+      let pr=-1, pg=-1, pb=-1, pi=0;
+      for(let i=0,p=0;i<idx.length;i++,p+=4){
+        if (clear && d[p+3] < 128){ idx[i]=0; continue; }
+        const r=d[p], g=d[p+1], b=d[p+2];
+        if (r!==pr || g!==pg || b!==pb){ pr=r; pg=g; pb=b; pi=map(r,g,b)+shift; }
+        idx[i]=pi;
+      }
       const mcs=Math.max(2,bitsPerPixel);
       push(mcs);
       // Compressed frames can exceed the engine's function-argument limit.
@@ -5588,7 +5701,9 @@
 
   // op列を画素へ適用する（入力バッファを直接書き換えて返す）。決定的。
   // pixels: 作業用 RGBA（Uint8ClampedArray）。範囲外の点は切り捨てる。
-  function rasterizePaintOps(pixels, w, h, ops){
+  // first: ops[0] が下書き全体の何番目か（既定 0）。乱数の種は全体の番号で決まるので、
+  //   描き終えた線を描いた画素に続きの線だけを足すときに渡すと、全部を一度に描いたときと同じ画素になる（#237）
+  function rasterizePaintOps(pixels, w, h, ops, first = 0){
     const hex2 = s => parseInt(s, 16);
     // 画素を置く/合成する。erase は透明へ。a>=1 は今までどおりの上書き（後方互換）。
     // a<1（透明度）のときだけ source-over で合成する（半透明の場合のみ上書きから切替）
@@ -5691,7 +5806,7 @@
         const n = Math.max(1, Math.ceil(len * 2));
         for (let k = 0; k <= n; k++){
           const cx = c[0] + dx * k / n, cy = c[1] + dy * k / n;
-          const seed = (Math.imul(oi + 1, 7919) ^ (k & 0xffff)) | 0;
+          const seed = (Math.imul(first + oi + 1, 7919) ^ (k & 0xffff)) | 0;
           if (spray){ stampSpray(cx, cy, m, seed, put); continue; }
           // 速度（線分長）で太さを変えるのは筆とGペンだけ。丸/平/クレヨンは widthPx のまま
           let wd = m;
@@ -8469,11 +8584,11 @@ function render(){
   loadPageFonts();
   canvas.width=PW(); canvas.height=PH();
   try{ syncStartGuide(); }catch(e){ softWarn('render', e); }   // 始め方の帯の出し入れは紙面の大きさを変えるので、合わせる前に
-  fitStage();
+  layoutStage();      // fitStage と違い、チップと連結帯はここでは合わせない（下で1回だけ）
   renderTo(ctx, true, displayPaper());
   drawLayers();
   drawStockDropTarget(ctx);
-  syncLayerChips();   // §3-1 選択中のコマの脇のチップ（GUIのみ。表示位置は fitStage でも合わせる）
+  syncLayerChips();   // §3-1 選択中のコマの脇のチップ（GUIのみ。render の外で紙面を合わせたときは fitStage が合わせる）
   syncAINamelist();   // Phase 7 §4-1 ネーム列（AIモードのみ）
   syncAILinks();      // Phase 7 §4-4 連結帯の曲線
   refreshStrip();
@@ -8849,6 +8964,8 @@ const I18N = {
   }
 };
 
+// ChatGPT のプラン（#262）。公式の決まりの文言（Continue with ChatGPT・Using ChatGPT plan・Manage usage）は英語のまま
+Object.assign(I18N.en, { "ChatGPT のプラン（Plus・Pro／koma serve のみ）": "ChatGPT plan (Plus/Pro, koma serve only)", "構成AIを、あなたの ChatGPT のプラン（Plus・Pro）の利用枠で動かします。API キーは要りません。Komacut の料金ではありません（Komacut は無料です）。画像AIには使えません。": "Runs the text AI on the usage included in your ChatGPT plan (Plus/Pro). No API key needed. This is not a Komacut charge (Komacut is free). It cannot be used for the image AI.", "別のアカウントで": "Use another account", "サインアウト": "Sign out", "ChatGPT のプランを使っています": "You're using your ChatGPT plan", "Komacut の構成AIへの依頼は、あなたの ChatGPT のプランの利用枠を使います。利用状況と上限は、ChatGPT の設定で確かめたり変えたりできます。": "Text AI requests in Komacut use your ChatGPT plan's usage. You can review usage and change limits in ChatGPT settings.", "わかりました": "Got it", "ChatGPT：利用上限に達しました": "ChatGPT: Usage limit reached", "ChatGPT のプラン、またはこのアプリに設定した上限に達しました。ChatGPT の設定で、利用状況と上限を確かめてください。": "You reached the limit of your ChatGPT plan or the limit set for this app. Review your usage and limits in ChatGPT settings.", "ChatGPT のプランは、koma serve で開いたときだけ使えます（HTML を直接開いた版では使えません）": "The ChatGPT plan works only when Komacut is opened with koma serve (not when the HTML file is opened directly).", "koma serve の答えを読めませんでした": "Could not read the response from koma serve", "koma serve に接続できませんでした": "Could not connect to koma serve", "✅ ChatGPT にサインインしました": "✅ Signed in with ChatGPT", "サインインはできましたが、ChatGPT のプランの利用は許可されませんでした。もう一度サインインして許可するか、API キーを使ってください": "Signed in, but ChatGPT plan usage was not allowed. Sign in again and allow it, or use an API key.", "開いたタブで ChatGPT にサインインしてください。終わると、ここに表示が出ます。": "Sign in with ChatGPT in the tab that opened. This will update when you are done.", "新しいタブを開けませんでした。次の URL をブラウザで開いてください：": "Could not open a new tab. Open this URL in your browser:", "ChatGPT からサインアウトしました": "Signed out of ChatGPT", "サインアウトしました。ただし、ChatGPT 側での取り消しを確かめられませんでした。ChatGPT の設定で、このアプリの接続を外してください": "Signed out, but revocation on the ChatGPT side could not be confirmed. Disconnect this app in ChatGPT settings.", "ChatGPT のプランでの生成に失敗しました": "Generation with the ChatGPT plan failed", "空ならアカウントの一覧の先頭": "Empty = first model in your account's list", "状態を確かめています…": "Checking status…", "サインイン中：{email}": "Signed in: {email}", "サインインはできましたが、ChatGPT のプランの利用が許可されていません。「Continue with ChatGPT」でもう一度許可するか、API キーを使ってください": "Signed in, but ChatGPT plan usage is not allowed. Allow it again with \"Continue with ChatGPT\", or use an API key.", "{email} のサインインが切れています。「Continue with ChatGPT」でもう一度サインインしてください": "The sign-in for {email} has expired. Sign in again with \"Continue with ChatGPT\".", "サインインしていません": "Not signed in", "サインアウトしています（前回のアカウント：{email}）": "Signed out (last account: {email})", "先に ChatGPT にサインインしてください": "Sign in with ChatGPT first", "✅ モデル候補 {n}件を取得しました（モデル欄の▼から選択。空なら先頭を使います）": "✅ Got {n} model candidates (choose from ▼ in the Model field; empty uses the first)", "この ChatGPT アカウントで使えるモデルが見つかりませんでした": "No models available for this ChatGPT account", "先に「⚙ AI設定」で ChatGPT にサインインしてください": "Sign in with ChatGPT in \"⚙ AI settings\" first", "サインインの記録（トークン）は、koma serve がこのパソコンの設定フォルダ（~/.config/komacut/chatgpt）にだけ置きます。この画面とブラウザには置きません。サインアウトすると消えます。": "koma serve keeps the sign-in record (tokens) only in the settings folder on this computer (~/.config/komacut/chatgpt). It is never stored in this page or the browser. Signing out removes it.", "ChatGPT のプランの利用上限に達しました。ChatGPT の設定（Manage usage）で、利用状況と上限を確かめてください": "You reached the ChatGPT plan usage limit. Review your usage and limits in ChatGPT settings (Manage usage).", "この ChatGPT アカウントでは、プランをほかのアプリで使えません（使えるのは Plus・Pro です）。API キーで使うこともできます": "This ChatGPT account cannot use its plan in other apps (Plus and Pro can). You can also use an API key.", "ChatGPT のプランが一時的に使えません。少し待ってからやり直してください": "The ChatGPT plan is temporarily unavailable. Wait a moment and try again.", "ChatGPT のプランの利用が許可されていません。もう一度サインインして許可してください": "ChatGPT plan usage is not allowed. Sign in again and allow it.", "ChatGPT のプランの利用が許可されていません。もう一度サインインして許可するか、API キーを使ってください": "ChatGPT plan usage is not allowed. Sign in again and allow it, or use an API key.", "ChatGPT にもう一度サインインしてください": "Sign in with ChatGPT again", "ChatGPT のサインインの期限が切れました。もう一度サインインしてください": "Your ChatGPT sign-in has expired. Sign in again.", "ChatGPT にサインインしていません。⚙ AI設定の「Continue with ChatGPT」からサインインしてください": "Not signed in with ChatGPT. Sign in with \"Continue with ChatGPT\" in ⚙ AI settings.", "ChatGPT からの返事が途中で切れました。もう一度やり直してください": "The response from ChatGPT was cut off. Try again.", "ChatGPT からの返事が時間内に来ませんでした。もう一度やり直してください": "ChatGPT did not respond in time. Try again.", "このモデルは、この ChatGPT アカウントでは使えません。⚙ AI設定の「一覧取得」で選び直してください": "This model is not available for this ChatGPT account. Choose again with \"Fetch list\" in ⚙ AI settings.", "サインインが取り消されました": "Sign-in was cancelled", "ChatGPT のプランを使うには、koma serve が表示した URL（?token= 付き）で開いてください": "To use the ChatGPT plan, open the URL shown by koma serve (with ?token=)." });
 Object.assign(I18N.en,{"構成AIの接続設定をコピー": "Copy text AI connection", "提供元・キー・接続先をコピーします。画像用モデルは別に選べます。": "Copies provider, key and endpoint. Choose an image model separately.", "接続設定をコピーしました。画像用モデルを選んでください。": "Connection copied. Choose an image model."});
 Object.assign(I18N.zhTW,{"構成AIの接続設定をコピー": "複製文字AI連線設定", "提供元・キー・接続先をコピーします。画像用モデルは別に選べます。": "複製供應商、金鑰與端點。圖片模型可另行選擇。", "接続設定をコピーしました。画像用モデルを選んでください。": "已複製連線設定。請選擇圖片模型。"});
 Object.assign(I18N.zhCN,{"構成AIの接続設定をコピー": "复制文字AI连接设置", "提供元・キー・接続先をコピーします。画像用モデルは別に選べます。": "复制提供商、密钥和端点。图片模型可单独选择。", "接続設定をコピーしました。画像用モデルを選んでください。": "连接设置已复制。请选择图片模型。"});
@@ -9456,23 +9573,38 @@ function setLang(l){
 const VIEW = { zoom:1, rot:0, px:0, py:0, k:1 };   // k = 画面px / 原稿px
 const VIEW_MIN = .25, VIEW_MAX = 8;
 
+// 紙面の入れ物（canvas の親）の画面上の矩形。測ると配置の計算が走るので、fitStage で測って覚え、
+// チップ・連結帯（pageToScreen）はそれを使う（#238）。入れ物の大きさ・窓の大きさ・スクロールが変わったら測り直す
+let stageRect = null;
+function measureStage(){ return (stageRect = canvas.parentElement.getBoundingClientRect()); }
+function stageBox(){ return stageRect || measureStage(); }
+{
+  const forget = ()=>{ stageRect = null; };   // 次に使うときに測り直す
+  window.addEventListener('resize', forget);
+  window.addEventListener('scroll', forget, { capture:true, passive:true });
+  if (typeof ResizeObserver!=='undefined') new ResizeObserver(forget).observe(canvas.parentElement);
+}
 // 画面に収まる倍率。回すと外接矩形が大きくなるので、そのぶん小さく合わせる
 function baseScale(){
-  const box = canvas.parentElement.getBoundingClientRect();
+  const box = measureStage();
   const availW = Math.max(40, box.width-40), availH = Math.max(40, box.height-40);
   const t = VIEW.rot*Math.PI/180, c = Math.abs(Math.cos(t)), n = Math.abs(Math.sin(t));
   return Math.min(availW/(PW()*c+PH()*n), availH/(PW()*n+PH()*c));
 }
-function fitStage(){
+// 紙面の大きさと見え方を合わせる。チップと連結帯は呼ぶ側で合わせる（render は最後に1回だけ合わせる。#238）
+function layoutStage(){
   const k = baseScale()*VIEW.zoom;
   VIEW.k = k;
   canvas.style.width  = (PW()*k)+'px';
   canvas.style.height = (PH()*k)+'px';
   canvas.style.transform = `translate(${Math.round(VIEW.px)}px,${Math.round(VIEW.py)}px) rotate(${VIEW.rot}deg)`;
   syncViewBar();
+  try{ syncPaintPanelOverlay(); }catch(e){ softWarn('layoutStage', e); }   // コマ内手描きの重ねキャンバスも追従（Phase 9 PR-B）
+}
+function fitStage(){
+  layoutStage();
   try{ syncLayerChips(); }catch(e){ softWarn('fitStage', e); }   // 拡大・回転・移動に追従（§3-1）
   try{ syncAILinks(); }catch(e){ softWarn('fitStage', e); }      // 紙面の移動に連結帯を追従（§4-4）
-  try{ syncPaintPanelOverlay(); }catch(e){ softWarn('fitStage', e); }   // コマ内手描きの重ねキャンバスも追従（Phase 9 PR-B）
 }
 function saveView(){ UIPREF.view = { zoom:VIEW.zoom, rot:VIEW.rot }; saveUI(); }
 
@@ -10797,7 +10929,7 @@ canvas.addEventListener('pointermove', e=>{
       const scale=drag.o.size/drag.size0;drag.o.w=Math.max(40, drag.w0*scale);drag.o.h=Math.max(40, drag.h0*scale);
     }
     fitObject(drag.o);
-    syncInspector();
+    syncObjSizeFields(drag.o); syncNumControls();   // 変わる欄だけ。全体は離したときに合わせる（#238）
   }
   else if (drag.mode==='pan-maybe'){
     // タッチの1本指。6px動いて初めて確定する（動かさなければundoを積まない）
@@ -10816,10 +10948,12 @@ canvas.addEventListener('pointermove', e=>{
   const d=drag;
   const wasRig = d && d.mode && d.mode.startsWith('rig');
   const wasObj = d && (d.mode==='move' || d.mode==='resize');
+  const wasResize = d && d.mode==='resize' && !d.pending;
   const wasFramePan = d && (d.mode==='frame-pan'||d.mode==='maybe-frame-pan');
   const wasFig = d && (d.mode==='fig-move'||d.mode==='fig-joint') && !d.pending;
   drag=null;
   if (wasFig) syncInspector({ keepLayerSelection:true });
+  if (wasResize) syncInspector();   // 大きさを変えている間は大きさの欄だけ合わせていたので、ここで全体を合わせる
   if (wasObj) syncOverflow();
   if (wasRig && FRAME.mode==='free'){ buildRig(); render(); }   // 切り離した頂点を作り直す
   if (wasRig){ try{ syncFrameUI(); }catch(e){ softWarn('canvas pointerup', e); } updatePanelAddState(); }
@@ -11434,6 +11568,9 @@ const LAYER_SEEN = { doc:0, panelId:null, ids:null };
 // 強調中の新しい層。層を足すと一覧は続けて何度か描き直されるので、しばらく印を保つ
 const LAYER_FRESH = { ids:new Set(), until:0 };
 const LAYER_FRESH_MS = 1600;   // CSS の layNew と同じ長さ
+// 前に作った一覧の HTML（言語つき）。同じなら作り直さない（#238）。
+// 一覧の中の欄を利用者や setOpacityCtl が変えたら空にして、次は必ず作り直す（欄に古い値を残さない）
+let layersSig = '';
 // 新しい層を見せる：レイヤーのパレットを畳んでいたら開き、その行まで一覧を送る。
 // アイコンモードのレールに収めているときは、勝手に開かない（行の強調だけ）
 function showFreshLayer(){
@@ -11473,7 +11610,7 @@ function drawLayers(){
   let focus=null;
   if (sel && sel.kind==='panel') focus=sel.i;
   else if (sel && sel.kind==='obj'){ const o=state.objects[sel.i]; if(o && o.panel!=null && o.panel>=0) focus=o.panel; }
-  $('layers-for').textContent = focus!=null ? panelLabel(focus) : '';
+  const forLabel = focus!=null ? panelLabel(focus) : '';
 
   const empty = '<div class="hint">まだレイヤーがありません</div>';
   let html='', fresh=[];
@@ -11523,6 +11660,12 @@ function drawLayers(){
   } else {
     html = '<div class="hint">コマを選ぶとそのコマのレイヤーが出ます</div>';
   }
+  // 中身が前と同じなら作り直さない。ドラッグ中は描き直すたびにここへ来るので、
+  // 作り直すと直後に配置を読む所が毎回重くなる（#238）
+  const sig = I18N.lang+'|'+forLabel+'|'+html;
+  if (sig===layersSig) return;
+  layersSig = sig;
+  $('layers-for').textContent = forLabel;
   $('layers').innerHTML = html;
   if (fresh.length) showFreshLayer();
   $('layers').querySelectorAll('.lay').forEach(el=>{
@@ -11562,6 +11705,7 @@ function layerOpacity(pi, lid, v){
 // 不透明度の「−／数値／＋」とスライダーを双方向に合わせる（一覧は描き直さない）
 function setOpacityCtl(row, v){
   v=clampRange('opacity', v|0);
+  layersSig='';   // 一覧を作ったときの HTML と欄の値が食い違うので、次の描き直しでは作り直す
   const r=row.querySelector('.layop'); if(r) r.value=v;
   const n=row.querySelector('.layninp'); if(n && document.activeElement!==n) n.value=v;
   const mi=row.querySelector('.laystep[data-d="-1"]'); if(mi) mi.disabled=v<=0;
@@ -11579,6 +11723,7 @@ let opacityGesture = null;
 $('layers').addEventListener('input', e=>{
   const el=e.target;
   if(!(el && el.classList)) return;
+  layersSig='';   // 利用者が欄を変えた（入力の途中を含む）。次の描き直しでは作り直す
   const row=el.closest && el.closest('.lay'); if(!row || row.dataset.panel==null) return;
   if(el.classList.contains('layop')){
     const key=row.dataset.panel+':'+el.dataset.op;
@@ -11658,7 +11803,7 @@ function layerAction(act, lid, pi){
    操作は既存の操作層（setPanel の layerAction:'update' / 'move'）を呼ぶだけで、
    新しい動詞・契約は作らない。undo も setPanel の既存契約（1段）に乗る */
 function pageToScreen(x, y){
-  const sw = canvas.parentElement.getBoundingClientRect();
+  const sw = stageBox();
   const k = VIEW.k || 1, t = VIEW.rot*Math.PI/180, co = Math.cos(t), si = Math.sin(t);
   const dx = (x - PW()/2)*k, dy = (y - PH()/2)*k;
   const cx = sw.left + sw.width/2 + VIEW.px, cy = sw.top + sw.height/2 + VIEW.py;
@@ -11672,6 +11817,8 @@ function chipTextOf(L){
   const nm = o ? ((OBJLABEL[o.type]||'図形') + (String(o.text||'').trim() ? ' ' + String(o.text).trim().slice(0,6) : '')) : '（消えた吹き出し）';
   return { ic:(o&&o.type==='fx')?'💥':'💬', nm };
 }
+// 前に作ったチップの HTML（言語つき）と、そのとき測った大きさ。中身が変わったときだけ作り直して測る（#238）
+const CHIPS = { sig:'', w:0, h:0 };
 function syncLayerChips(){
   try{
     const box=document.getElementById('layer-chips'); if(!box) return;
@@ -11682,7 +11829,7 @@ function syncLayerChips(){
     if (!p.layers.length){ box.hidden=true; return; }
     const b=bbox(toPage(p.poly, p.bleed, pageBox()));
     // 手前が上（右のレイヤーパレットと同じ並び）
-    box.innerHTML = p.layers.map((L, idx)=>{
+    const html = p.layers.map((L, idx)=>{
       const { ic, nm } = chipTextOf(L);
       const on = (state.selLayer===L.id) ? ' on' : '';
       const dim = (L.visible===false) ? ' hidden-layer' : '';
@@ -11693,16 +11840,22 @@ function syncLayerChips(){
         `<button type="button" class="lc-btn lc-vis" title="${L.visible===false?'表示する':'非表示にする'}" aria-pressed="${L.visible===false?'false':'true'}">${L.visible===false?'☐':'👁'}</button>`+
       `</div>`;
     }).reverse().join('');
-    box.hidden=false;
+    // 中身が同じで出ているなら、作り直さず位置だけ合わせる。ドラッグ中は描き直すたびにここへ来る
+    const sig = I18N.lang+'|'+html;
+    if (sig!==CHIPS.sig || box.hidden){
+      if (sig!==CHIPS.sig){ box.innerHTML = html; CHIPS.sig = sig; }
+      box.hidden=false;
+      CHIPS.w=box.offsetWidth||0; CHIPS.h=box.offsetHeight||0;
+    }
     // 位置：コマの外接矩形の右上。紙面の右端に近ければ左脇へ回す
-    const sw=canvas.parentElement.getBoundingClientRect();
+    const sw=stageBox(), w=CHIPS.w, h=CHIPS.h;
     const right=pageToScreen(b.x+b.w, b.y), left=pageToScreen(b.x, b.y);
-    const w=box.offsetWidth||0, h=box.offsetHeight||0;
     let lx=Math.round(right[0]-sw.left+8), ly=Math.round(right[1]-sw.top);
     if (lx + w > sw.width - 4) lx = Math.round(left[0]-sw.left - w - 8);
     if (lx < 4) lx = 4;
     ly = Math.max(4, Math.min(ly, Math.round(sw.height - h - 4)));
-    box.style.left=lx+'px'; box.style.top=ly+'px';
+    if (box.style.left!==lx+'px') box.style.left=lx+'px';
+    if (box.style.top!==ly+'px') box.style.top=ly+'px';
   }catch(e){ softWarn('syncLayerChips', e); }
 }
 function chipMoveLayer(pi, lid, d){
@@ -11725,6 +11878,15 @@ function chipToggleLayer(pi, lid){
 {
   const chips=document.getElementById('layer-chips');
   if (chips){
+    // 作ったあとで大きさが変わったら（画面の翻訳で文字が変わったなど）、覚えた大きさを直して置き直す。
+    // 置き直しで大きさが変わっても同じ描画の中で繰り返さないよう、次の描画に回す
+    if (typeof ResizeObserver!=='undefined') new ResizeObserver(()=>{
+      if (chips.hidden) return;
+      const w=chips.offsetWidth||0, h=chips.offsetHeight||0;
+      if (w===CHIPS.w && h===CHIPS.h) return;
+      CHIPS.w=w; CHIPS.h=h;
+      requestAnimationFrame(syncLayerChips);
+    }).observe(chips);
     chips.addEventListener('pointerdown', e=>e.stopPropagation());
     chips.addEventListener('click', e=>{
       const el=e.target.closest ? e.target.closest('.lchip') : null; if(!el) return;
@@ -11897,23 +12059,38 @@ function arrangeLeftDock(){
   });
 }
 
-function positionEditTarget(){
-  const bar=$('edit-target'), header=bar?.parentElement;
-  if(!bar || !header) return;
-  if(getComputedStyle(bar).position!=='absolute'){ bar.style.left=''; bar.style.maxWidth=''; fitWhere(); return; }
+// 現在地の置き場所を決めるのに使う寸法を、読むだけで集める（書く前に読む）
+function editTargetBox(bar, header){
+  const abs=getComputedStyle(bar).position==='absolute';
   const headerBox=header.getBoundingClientRect();
   const siblings=[...header.children], index=siblings.indexOf(bar);
   const next=siblings.slice(index+1).find(el=>!el.classList.contains('spacer') &&
     el.getClientRects().length && el.getBoundingClientRect().width>0);
   const rightEdge=(next?.getBoundingClientRect().left ?? headerBox.right)-8;
   const leftEdge=($('doc-info')?.getBoundingClientRect().right ?? headerBox.left)+8;
-  // 現在地が長いときは、左右の操作にかからない幅までに縮める（上の段から「…」になる）
-  bar.style.maxWidth=Math.max(0, rightEdge-leftEdge)+'px';
-  fitWhere();
-  const width=bar.getBoundingClientRect().width;
-  const desired=headerBox.left+headerBox.width/2;
-  const center=Math.max(leftEdge+width/2,Math.min(desired,rightEdge-width/2));
-  bar.style.left=(center-headerBox.left)+'px';
+  const width=bar.getBoundingClientRect().width, seg=$('edit-seg')?.getBoundingClientRect().width||0;
+  return { abs, headerBox, rightEdge, leftEdge, width,
+    key:[abs, whereKey, headerBox.left, headerBox.width, leftEdge, rightEdge, width, seg].join('|') };
+}
+// 前に合わせたときの寸法。同じなら何も書かない。選び直すたびに呼ばれ、書いた直後に読むと
+// その場で配置の計算が走るため（#238）。現在地の中身（whereKey）が変わったら必ず合わせ直す
+let editTargetKey='';
+function positionEditTarget(){
+  const bar=$('edit-target'), header=bar?.parentElement;
+  if(!bar || !header) return;
+  const m=editTargetBox(bar, header);
+  if(m.key===editTargetKey) return;
+  if(!m.abs){ bar.style.left=''; bar.style.maxWidth=''; fitWhere(); }
+  else {
+    // 現在地が長いときは、左右の操作にかからない幅までに縮める（上の段から「…」になる）
+    bar.style.maxWidth=Math.max(0, m.rightEdge-m.leftEdge)+'px';
+    fitWhere();
+    const width=bar.getBoundingClientRect().width;
+    const desired=m.headerBox.left+m.headerBox.width/2;
+    const center=Math.max(m.leftEdge+width/2,Math.min(desired,m.rightEdge-width/2));
+    bar.style.left=(center-m.headerBox.left)+'px';
+  }
+  editTargetKey=editTargetBox(bar, header).key;   // 合わせたあとの寸法（次に同じなら書かない）
 }
 /* 現在地（#158）：「ページ 1 › コマ 2（オチ） › 画像」。段ごとに対象の色（data-tg）を付け、紙面の選択枠・パレットの
    見出しと同じ色にする。色だけに頼らないよう、どの段も文字で出す。上の段を押すと、その段を選び直す
@@ -12130,6 +12307,14 @@ function initUsability(){
   });
 }
 
+// 吹き出し・文字・描き文字の大きさの欄（文字の大きさ・幅・高さ）。角をつまんで大きさを変えている間は
+// これだけを合わせ、syncInspector 全体（一覧の作り直しを含む）は動かすたびには呼ばない（#238）
+function syncObjSizeFields(o){
+  if (o.type==='fx'){ $('fx-size').value=o.size; $('fx-size-v').textContent=o.size; return; }
+  setSliderValue($('o-size'), o.size); $('o-size-v').textContent=o.size;   // 目盛りは対数（#164 の 3）
+  $('o-w').value=Math.round(o.w); $('o-w-v').textContent=Math.round(o.w);
+  $('o-h').value=Math.round(o.h); $('o-h-v').textContent=Math.round(o.h);
+}
 function syncInspector({ keepLayerSelection=false }={}){
   syncEditTarget();
   const s=state.sel;
@@ -12205,7 +12390,7 @@ function syncInspector({ keepLayerSelection=false }={}){
     const o=state.objects[s.i], st=FXSTYLES[o.fx]||FXSTYLES.impact;
     $('sel-info').innerHTML = `<b>描き文字</b> を選択中<br>ドラッグで移動`;
     $('fx-text').value=o.text||'';
-    $('fx-size').value=o.size; $('fx-size-v').textContent=o.size;
+    syncObjSizeFields(o);
     const rot = (o.rot==null?st.rot:o.rot);
     $('fx-rot').value=rot; $('fx-rot-v').textContent=rot+'°';
     $('fx-styles').querySelectorAll('.fxs').forEach(e=>e.classList.toggle('on', e.dataset.fx===o.fx));
@@ -12216,13 +12401,11 @@ function syncInspector({ keepLayerSelection=false }={}){
     const label = OBJLABEL[o.type]||'図形';
     $('sel-info').innerHTML = `<b>${label}</b> を選択中<br>ドラッグで移動／右下でサイズ変更`;
     $('o-text').value=o.text; 
-    setSliderValue($('o-size'), o.size); $('o-size-v').textContent=o.size;   // 目盛りは対数（#164 の 3）
+    syncObjSizeFields(o);
     for (const [id,key,def] of [['o-alignh','alignH','center'],['o-alignv','alignV','middle']])
       $(id).querySelectorAll('button[data-v]').forEach(b=>{ const on = b.dataset.v===(o[key]||def); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
     $('o-lh').value=o.lh; $('o-lh-v').textContent=(o.lh/100).toFixed(2);
     $('o-cols').value=o.cols; $('o-cols-v').textContent=o.cols;
-    $('o-w').value=Math.round(o.w); $('o-w-v').textContent=Math.round(o.w);
-    $('o-h').value=Math.round(o.h); $('o-h-v').textContent=Math.round(o.h);
     $('o-tail').value=o.tail; $('o-tail-v').textContent=o.tail+'°';
     $('row-tail').style.display = o.type==='text'?'none':'';
     buildClipSelect();
@@ -14164,13 +14347,39 @@ function paintErrText(e){
 function paintCanvas(){ return $('paint-canvas'); }
 function paintCtx(){ return paintCanvas().getContext('2d', { willReadFrequently: true }); }
 function paintBlank(){ return new Uint8ClampedArray(PAINT_UI.size * PAINT_UI.size * 4); }
-// 下書き全体を描き直す（プレビューと確定で同じ rasterizePaintOps を使う）
+/* 手描きのプレビューの下絵（#237）。全画面・コマに描く・紙面に描く・消しゴムで共通。
+   描き終えた線（ops）を描いた画素を覚えておき、ペンが動いている間は、その写しに今の線（cur）だけを重ねる。
+   以前は動くたびに全部の線を描き直していて、線の数に比例して重くなっていた。
+   ops の並びが覚えたものと違う（戻す・白紙・下書きの再開など）か、key・大きさが変わったときだけ作り直す。
+   続きの線は rasterizePaintOps に通し番号（first）を渡すので、全部を一度に描いたときと同じ画素になる。
+   確定・保存する絵はここを使わず、今までどおり全部の op から作る */
+const PAINT_PREVIEW = { full:paintPreviewCache(), panel:paintPreviewCache(), page:paintPreviewCache(), erase:paintPreviewCache() };
+function paintPreviewCache(){ return { key:[], w:0, h:0, ops:[], px:null, work:null, cv:null }; }
+// 描くモードを閉じたら、覚えた画素を手放す
+function paintPreviewDrop(cache){ cache.key=[]; cache.ops=[]; cache.px=null; cache.work=null; cache.cv=null; }
+// key … 下地や座標が変わると変わる値の配列（=== で比べる）。init() … 線を描く前の画素（新しい配列）。
+// map(list) … op を描く座標へ写す（op ごとに独立した写し方であること）。返す画素は次に呼ぶまで使ってよい
+function paintPreviewPixels(cache, key, w, h, init, ops, cur, map){
+  let same = !!cache.px && cache.w===w && cache.h===h && cache.key.length===key.length &&
+             key.every((k,i)=>k===cache.key[i]) && ops.length>=cache.ops.length;
+  for (let i=0; same && i<cache.ops.length; i++) same = cache.ops[i]===ops[i];
+  if (!same){ cache.key=key.slice(); cache.w=w; cache.h=h; cache.ops=[]; cache.px=init(); }
+  if (ops.length>cache.ops.length){
+    const n=cache.ops.length;
+    rasterizePaintOps(cache.px, w, h, map(ops.slice(n)), n);
+    cache.ops=ops.slice();
+  }
+  if (!cur) return cache.px;
+  if (!cache.work || cache.work.length!==cache.px.length) cache.work=new Uint8ClampedArray(cache.px.length);
+  cache.work.set(cache.px);
+  return rasterizePaintOps(cache.work, w, h, map([cur]), ops.length);
+}
+// 下書きを表示する（描き終えた線は覚えた下絵を使う。確定は保存の時に全部の op から作る）
 // extra は描画中の1ストローク（下書きにはまだ入れない）
 function paintRender(extra){
   const c = paintCanvas(), s = PAINT_UI.size;
   if (c.width !== s){ c.width = s; c.height = s; }
-  const ops = extra ? PAINT_UI.ops.concat([extra]) : PAINT_UI.ops;
-  const px = rasterizePaintOps(paintBlank(), s, s, ops);
+  const px = paintPreviewPixels(PAINT_PREVIEW.full, [], s, s, paintBlank, PAINT_UI.ops, extra || null, list=>list);
   paintCtx().putImageData(new ImageData(px, s, s), 0, 0);
 }
 function paintPos(e){
@@ -14220,6 +14429,7 @@ function setPaintFull(on){
 }
 function closePaint(){
   PAINT_UI.ops = []; PAINT_UI.redo = []; PAINT_UI.drawing = false; PAINT_UI.cur = null;
+  paintPreviewDrop(PAINT_PREVIEW.full);
   setPaintFull(false);
   $('paint-modal').hidden = true;
 }
@@ -14250,7 +14460,7 @@ function paintPanelShift(op, dx, dy){
 function syncPaintPanelOverlay(){
   const c=paintPanelEl(); if(!c) return;
   if(!PAINT_PANEL.on && !PAINT_PAGE.on && !ERASE_UI.on){ c.style.display='none'; return; }
-  const sw=canvas.parentElement.getBoundingClientRect();
+  const sw=stageBox();   // fitStage で測った値（canvas の大きさを書いた直後に測り直さない）
   const k=VIEW.k||1, w=PW()*k, h=PH()*k;
   c.style.display='block';
   c.style.width=Math.round(w)+'px'; c.style.height=Math.round(h)+'px';
@@ -14263,10 +14473,10 @@ function paintPanelRender(){
   const ctx=c.getContext('2d', { willReadFrequently:true });
   ctx.clearRect(0,0,c.width,c.height);
   const box=paintPanelBox(); if(!box) return;
-  const ops=PAINT_PANEL.cur ? PAINT_PANEL.ops.concat([PAINT_PANEL.cur]) : PAINT_PANEL.ops;
-  if(!ops.length) return;
-  const shifted=ops.map(o=>paintPanelShift(o, -box.x, -box.y));
-  const px=rasterizePaintOps(new Uint8ClampedArray(box.w*box.h*4), box.w, box.h, shifted);
+  if(!PAINT_PANEL.ops.length && !PAINT_PANEL.cur) return;
+  // 描き終えた線は覚えた下絵を使い、今の線だけを重ねる（#237）。コマが動いたら作り直す
+  const px=paintPreviewPixels(PAINT_PREVIEW.panel, [box.x, box.y], box.w, box.h, ()=>new Uint8ClampedArray(box.w*box.h*4),
+    PAINT_PANEL.ops, PAINT_PANEL.cur, list=>list.map(o=>paintPanelShift(o, -box.x, -box.y)));
   ctx.putImageData(new ImageData(px, box.w, box.h), Math.round(box.x), Math.round(box.y));
 }
 function renderPaintInColors(){
@@ -14287,6 +14497,7 @@ function startPanelPaint(pi){
 }
 function endPanelPaint(){
   PAINT_PANEL.on=false; PAINT_PANEL.pi=-1; PAINT_PANEL.ops=[]; PAINT_PANEL.redo=[]; PAINT_PANEL.cur=null; PAINT_PANEL.drawing=false;
+  paintPreviewDrop(PAINT_PREVIEW.panel);
   document.body.classList.remove('paint-in');
   const c=paintPanelEl(); if(c){ c.getContext('2d').clearRect(0,0,c.width,c.height); c.style.display='none'; }
 }
@@ -14365,19 +14576,21 @@ function bindCanvasStrokes(el, st, render, stroke, fill){
    確定は assets erase 1回で、作品の undo は1段（M-18）。やめるは作品・Undo不変。
    ========================================================================= */
 function eraseOverlayEl(){ return paintPanelEl(); }
-function eraseMappedOps(){
-  const all = ERASE_UI.cur ? ERASE_UI.ops.concat([ERASE_UI.cur]) : ERASE_UI.ops;
-  return mapEraseOps(all, ERASE_UI.spec, ERASE_UI.w, ERASE_UI.h);
-}
-// プレビュー：消去後の層画像を drawLayerImage と同じ式で重ね描きする
+// プレビュー：消去後の層画像を drawLayerImage と同じ式で重ね描きする。
+// 描き終えた線は覚えた下絵を使い、今の線だけを重ねる（#237）。層の画像や写し方が変わったら作り直す
 function eraseRender(){
   const oc = eraseOverlayEl(); if (!oc || !ERASE_UI.on) return;
   const ctx = oc.getContext('2d', { willReadFrequently:true });
   ctx.clearRect(0,0,oc.width,oc.height);
-  const ops = eraseMappedOps();
-  if (!ops.length) return;
-  const px = rasterizePaintOps(Uint8ClampedArray.from(ERASE_UI.base.data), ERASE_UI.w, ERASE_UI.h, ops);
-  const cv = document.createElement('canvas'); cv.width = ERASE_UI.w; cv.height = ERASE_UI.h;
+  if (!ERASE_UI.ops.length && !ERASE_UI.cur) return;
+  const cache = PAINT_PREVIEW.erase;
+  const px = paintPreviewPixels(cache, [ERASE_UI.base, ERASE_UI.spec], ERASE_UI.w, ERASE_UI.h, ()=>Uint8ClampedArray.from(ERASE_UI.base.data),
+    ERASE_UI.ops, ERASE_UI.cur, list=>mapEraseOps(list, ERASE_UI.spec, ERASE_UI.w, ERASE_UI.h));
+  // 重ねる前の置き場の canvas も使い回す（動くたびに作らない）
+  if (!cache.cv || cache.cv.width !== ERASE_UI.w || cache.cv.height !== ERASE_UI.h){
+    cache.cv = document.createElement('canvas'); cache.cv.width = ERASE_UI.w; cache.cv.height = ERASE_UI.h;
+  }
+  const cv = cache.cv;
   cv.getContext('2d').putImageData(new ImageData(px, ERASE_UI.w, ERASE_UI.h), 0, 0);
   const t = ERASE_UI.spec, poly = t.poly, b = bbox(poly);
   const r = layerDrawRect(b.x, b.y, b.w, b.h, t, ERASE_UI.w, ERASE_UI.h);
@@ -14440,6 +14653,7 @@ function endLayerErase(){
   const pi0 = ERASE_UI.pi0, lid = ERASE_UI.lid, vis0 = ERASE_UI.visible0;
   ERASE_UI.on=false; ERASE_UI.pi=-1; ERASE_UI.pi0=-1; ERASE_UI.page=false; ERASE_UI.lid='';
   ERASE_UI.ops=[]; ERASE_UI.redo=[]; ERASE_UI.cur=null; ERASE_UI.drawing=false; ERASE_UI.base=null;
+  paintPreviewDrop(PAINT_PREVIEW.erase);
   document.body.classList.remove('erase-in');
   const L0 = (pi0 == null) ? pageLayers().find(x=>x.id===lid)
     : (state.panels[pi0] && (state.panels[pi0].layers||[]).find(x=>x.id===lid));
@@ -14484,10 +14698,11 @@ function paintPageRender(){
   const c=paintPanelEl(); if(!c) return;
   const ctx=c.getContext('2d', { willReadFrequently:true });
   ctx.clearRect(0,0,c.width,c.height);
-  const ops=PAINT_PAGE.cur ? PAINT_PAGE.ops.concat([PAINT_PAGE.cur]) : PAINT_PAGE.ops;
-  if(!ops.length) return;
-  const px=rasterizePaintOps(new Uint8ClampedArray(c.width*c.height*4), c.width, c.height, ops);
-  ctx.putImageData(new ImageData(px, c.width, c.height), 0, 0);
+  if(!PAINT_PAGE.ops.length && !PAINT_PAGE.cur) return;
+  // 描き終えた線は覚えた下絵を使い、今の線だけを重ねる（#237）
+  const w=c.width, h=c.height;
+  const px=paintPreviewPixels(PAINT_PREVIEW.page, [], w, h, ()=>new Uint8ClampedArray(w*h*4), PAINT_PAGE.ops, PAINT_PAGE.cur, list=>list);
+  ctx.putImageData(new ImageData(px, w, h), 0, 0);
 }
 function startPagePaint(){
   if(FRAME.active) return;                 // 形の編集中は出さない
@@ -14499,6 +14714,7 @@ function startPagePaint(){
 }
 function endPagePaint(){
   PAINT_PAGE.on=false; PAINT_PAGE.ops=[]; PAINT_PAGE.redo=[]; PAINT_PAGE.cur=null; PAINT_PAGE.drawing=false;
+  paintPreviewDrop(PAINT_PREVIEW.page);
   document.body.classList.remove('paint-page');
   const c=paintPanelEl(); if(c){ c.getContext('2d').clearRect(0,0,c.width,c.height); c.style.display='none'; }
 }
@@ -14935,6 +15151,9 @@ const TEXT_PROVIDERS = {
   // 主な4社の接続先・既定モデルは core の AI_DEFAULTS が正本（#139 の決定②）
   anthropic : { label:'Anthropic（Claude）', ...AI_DEFAULTS.text.anthropic, cors:'ok' },
   openai    : { label:'OpenAI（ChatGPT）',   ...AI_DEFAULTS.text.openai,    cors:'ok' },
+  // ChatGPT のプラン（Sign in with ChatGPT・#262）。キーではなくサインインで使う。koma serve で開いたときだけ。
+  // 送り先は koma serve（/api/chatgpt/responses）で、koma serve が OpenAI の Responses API へ送る
+  chatgpt   : { label:'ChatGPT のプラン（Plus・Pro／koma serve のみ）', kind:'chatgpt', base:'', model:'', cors:'ok' },
   google    : { label:'Google（Gemini）',    ...AI_DEFAULTS.text.google,    cors:'ok' },
   xai       : { label:'xAI（Grok）',         ...AI_DEFAULTS.text.xai,       cors:'ok' },
   // 接続先・既定モデルは core の AI_OTHER_PROVIDERS（中継の許可ホストもそこから作る）
@@ -14947,6 +15166,8 @@ const TEXT_PROVIDERS = {
                     + ' なお /v1/responses 専用のモデル（Muse Spark 系）は、本アプリが /chat/completions 方式のため使えません。' },
   compatible: { label:'OpenAI互換（自分で指定）', kind:'oai',  base:'',                          model:'',                   cors:'?'    }
 };
+// ChatGPT のプランの状態（koma serve に聞いた答えの写し。トークンは含まない）。st が null のあいだは「使えない」とみなす
+const CGPT = { st:null, err:null, poll:null, loading:false };
 const IMAGE_PROVIDERS = {
   ''        : { label:'使わない（プロンプトをコピーして手元のAIで）', kind:'', base:'', model:'' },
   openai    : { label:'OpenAI（gpt-image）', ...AI_DEFAULTS.image.openai },
@@ -15009,7 +15230,7 @@ const AI = {
     return { ...AI.cfg, text:{ ...AI.cfg.text, key:'', base:'' }, image:{ ...AI.cfg.image, key:'', base:'' } };
   },
   save(){ if (AI_STORAGE_OFF) return; try{ localStorage.setItem('koma-ai', JSON.stringify(AI.stored())); }catch(_){ /* 保存領域が使えない環境（プライベートモード・容量超過など）では保存しない */ } },
-  hasText(){ return !!AI.cfg.text.key || TEXT_PROVIDERS[AI.cfg.text.prov]?.kind==='local'; },
+  hasText(){ const k=TEXT_PROVIDERS[AI.cfg.text.prov]?.kind; return k==='chatgpt' ? cgptUsable() : (!!AI.cfg.text.key || k==='local'); },
   hasImage(){ return !!AI.cfg.image.prov && !!AI.cfg.image.key; }
 };
 AI.load();
@@ -15096,6 +15317,114 @@ async function aifetch(url, init){
   return r;
 }
 
+/* ---- ChatGPT のプラン（Sign in with ChatGPT・#262） ----
+   サインインもトークンも koma serve（tools/src/chatgpt.mjs）が持つ。この画面は koma serve に頼むだけで、トークンを見ない。
+   呼べるのは koma serve で開いたときだけ（同期のトークン SYNC_TOKEN を付ける。ほかのページから利用者のプランを使わせないため） */
+const CGPT_USAGE_URL = 'https://chatgpt.com/settings/usage';
+function cgptAvailable(){ return relayMode()==='server'; }
+function cgptUsable(){ return !!(CGPT.st && CGPT.st.signedIn && CGPT.st.plan) && cgptAvailable(); }
+async function cgptCall(method, op, body){
+  if (!cgptAvailable()) return { ok:false, error:{ code:'NOT_SERVE', message:t('ChatGPT のプランは、koma serve で開いたときだけ使えます（HTML を直接開いた版では使えません）') } };
+  try{
+    const r = await fetch('/api/chatgpt/'+op, { method, headers:{ 'content-type':'application/json', 'x-sync-token': SYNC_TOKEN },
+                                              body: body ? JSON.stringify(body) : undefined });
+    let j=null; try{ j=await r.json(); }catch(_){ /* JSON でない答えは、読めない答えとして扱う */ }
+    return j && typeof j==='object' ? j : { ok:false, error:{ code:'BAD_RESPONSE', message:t('koma serve の答えを読めませんでした') } };
+  }catch(_){ return { ok:false, error:{ code:'NO_SERVER', message:t('koma serve に接続できませんでした') } }; }
+}
+// koma serve に状態を聞き直し、画面に映す。プランつきで初めてサインインしたときは、説明を一度だけ出す（公式の決まり）
+async function cgptRefresh(){
+  CGPT.loading = true;
+  const r = await cgptCall('GET', 'status');
+  CGPT.loading = false;
+  CGPT.st = r.ok ? r : null;
+  CGPT.err = r.ok ? null : (r.error || null);   // 聞けなかった理由（トークンの無い URL で開いた、など）。画面に出す
+  try{ syncCgptUI(); }catch(e){ softWarn('cgptRefresh', e); }
+  if (CGPT.st && CGPT.st.plan && !CGPT.st.welcomed && AI.cfg.text.prov==='chatgpt') cgptWelcome();
+  return r;
+}
+// サインインが終わるまで、状態を見に行く（認証は別のタブで進むので、終わったことは状態で知る）
+function cgptWatch(){
+  clearInterval(CGPT.poll);
+  const until = Date.now() + 10*60*1000;
+  CGPT.poll = setInterval(async ()=>{
+    const r = await cgptRefresh();
+    if (r.ok && r.pending && Date.now() < until) return;
+    clearInterval(CGPT.poll); CGPT.poll = null;
+    if (!r.ok) return;
+    if (r.lastLogin && !r.lastLogin.ok) aimsg('ai-t-msg', '⚠ '+t(r.lastLogin.message), 'err');
+    else if (r.signedIn) aimsg('ai-t-msg', r.plan ? t('✅ ChatGPT にサインインしました')
+      : t('サインインはできましたが、ChatGPT のプランの利用は許可されませんでした。もう一度サインインして許可するか、API キーを使ってください'), r.plan ? 'ok' : 'err');
+  }, 1500);
+}
+// 認証のタブから戻ってきたら、状態を聞き直す（見に行く間隔の合間に終わっていても、すぐに表示を合わせる）
+window.addEventListener('focus', ()=>{ if (AI.cfg.text.prov==='chatgpt' && cgptAvailable() && SYNC_TOKEN && !CGPT.loading) cgptRefresh(); });
+async function cgptSignIn(addAccount){
+  // 認証の画面は別のタブで開く。押したその場でタブを用意しないと、ポップアップとして止められる
+  let w = null; try{ w = window.open('', '_blank'); }catch(_){ /* 開けないときは URL を見せる */ }
+  const r = await KomaAPI.call('aiStatus', { action:'signin', addAccount: !!addAccount });
+  if (!r.ok){ if (w) w.close(); aimsg('ai-t-msg', '⚠ '+t(r.error.message), 'err'); return r; }
+  if (w){ try{ w.opener = null; }catch(_){ /* 古いブラウザでは消せない */ } w.location.href = r.url; aimsg('ai-t-msg', t('開いたタブで ChatGPT にサインインしてください。終わると、ここに表示が出ます。')); }
+  else aimsg('ai-t-msg', t('新しいタブを開けませんでした。次の URL をブラウザで開いてください：')+' '+r.url, 'err');
+  cgptWatch();
+  return r;
+}
+async function cgptSignOut(){
+  const r = await KomaAPI.call('aiStatus', { action:'signout' });
+  if (!r.ok){ aimsg('ai-t-msg', '⚠ '+t(r.error.message), 'err'); return r; }
+  aimsg('ai-t-msg', r.revoked ? t('ChatGPT からサインアウトしました')
+    : t('サインアウトしました。ただし、ChatGPT 側での取り消しを確かめられませんでした。ChatGPT の設定で、このアプリの接続を外してください'), r.revoked ? 'ok' : 'err');
+  return r;
+}
+// 表示の言語は、ほかの画面と同じく i18nObserve が訳す（日本語のときは触らない）
+function cgptWelcome(){ const m=$('cgpt-welcome'); if(m) m.hidden=false; }
+function cgptLimit(){ const m=$('cgpt-limit'); if(m) m.hidden=false; }
+// 構成AIの1回の生成を koma serve に頼む。答えは確定した文章だけ（completed まで受け取ったもの）
+async function callChatGPT(sys, user, model){
+  if (!cgptAvailable()) throw new Error(t('ChatGPT のプランは、koma serve で開いたときだけ使えます（HTML を直接開いた版では使えません）'));
+  const r = await cgptCall('POST', 'responses', { model: model||'', instructions: sys, input: user });
+  if (r.ok) return needText(r.text, r.status);
+  const e = r.error || {};
+  if (e.code==='USAGE_LIMIT') cgptLimit();
+  if (['NOT_SIGNED_IN','REAUTH','PLAN_NOT_ALLOWED'].includes(e.code)) cgptRefresh();
+  const x = new Error(e.message ? t(e.message) : t('ChatGPT のプランでの生成に失敗しました')); x.code = e.code; throw x;
+}
+// ChatGPT のプランで使えるモデル（このアカウントの一覧）。返すのは slug（model に渡す名前）
+async function cgptModels(){
+  const r = await cgptCall('GET', 'models');
+  if (!r.ok) return r;
+  const models = (r.models||[]).map(m=>m.slug);
+  return { ok:true, models, count:models.length, truncated:false, filtered:true };
+}
+// AI設定の ChatGPT の欄を、いまの状態に合わせる。キーの欄・注意・キーを消去は、ChatGPT のプランでは使わない
+function syncCgptUI(){
+  const box=$('ai-cgpt'); if(!box) return;
+  const on = AI.cfg.text.prov==='chatgpt', serve = cgptAvailable(), st = CGPT.st;
+  box.hidden = !on;
+  for (const id of ['row-t-key','ai-t-keynote','ai-t-clear']){ const e=$(id); if(e) e.style.display = on ? 'none' : ''; }
+  if (on) $('ai-t-model').placeholder = t('空ならアカウントの一覧の先頭');
+  if (on && serve && !st && !CGPT.err && !CGPT.loading) cgptRefresh();
+  const email = st && st.account && st.account.email || '';
+  let msg='', cls='';
+  if (!serve){ msg=t('ChatGPT のプランは、koma serve で開いたときだけ使えます（HTML を直接開いた版では使えません）'); cls='err'; }
+  else if (!st && CGPT.err){ msg='⚠ '+t(CGPT.err.message); cls='err'; }
+  else if (!st) msg=t('状態を確かめています…');
+  else if (st.pending) msg=t('開いたタブで ChatGPT にサインインしてください。終わると、ここに表示が出ます。');
+  else if (st.signedIn && st.plan){ msg=t('サインイン中：{email}').replace('{email}', email); cls='ok'; }
+  else if (st.signedIn){ msg=t('サインインはできましたが、ChatGPT のプランの利用が許可されていません。「Continue with ChatGPT」でもう一度許可するか、API キーを使ってください'); cls='err'; }
+  else if (st.signedOut && email) msg=t('サインアウトしています（前回のアカウント：{email}）').replace('{email}', email);
+  else if (st.needsReauth && email){ msg=t('{email} のサインインが切れています。「Continue with ChatGPT」でもう一度サインインしてください').replace('{email}', email); cls='err'; }
+  else msg=t('サインインしていません');
+  const se=$('cgpt-state'); se.className='aimsg'+(cls?' '+cls:''); se.textContent=msg;
+  $('cgpt-signin').hidden = !serve || !!(st && st.signedIn && st.plan);
+  $('cgpt-signin').disabled = !!(st && st.pending);
+  $('cgpt-add').hidden = !(serve && st && st.account);
+  $('cgpt-signout').hidden = !(serve && st && st.signedIn);
+  const using = on && cgptUsable();
+  $('cgpt-using').hidden = !using;
+  $('cgpt-using-run').hidden = !using;
+}
+
 // 応答は 200 だが本文が空だった場合。成功として扱うと、設定ミスが「つながった」に化ける。
 // 思考するモデルは出力上限を思考だけで使い切り、本文なしで終わることがある（finishReason で分かる）。
 function needText(txt, reason){
@@ -15141,6 +15470,7 @@ async function aiHttpError(r, which, cfg, c){
 /* ---- テキスト生成（提供元ごとのアダプタ） ---- */
 async function callText(sys, user, maxTokens){
   const c = resolve(TEXT_PROVIDERS, AI.cfg.text);
+  if (c.kind==='chatgpt') return callChatGPT(sys, user, c.model);   // 出力の上限（maxTokens）は ChatGPT のプランでは指定できない
   if (!c.key) throw new Error('構成AIのAPIキーが設定されていません');
   if (!c.base) throw new Error('エンドポイントが設定されていません');
   if (!c.model) throw new Error('モデル名が設定されていません');
@@ -15714,7 +16044,11 @@ async function runPlan(){
   const theme = $('ai-theme').value.trim();
   if(!theme){ aimsg('ai-run-msg', t('テーマを入力してください'),'err'); return; }
   { const g=ensureRelay(); if(!g.ok){ aimsg('ai-run-msg', '⚠ '+g.error.message+'。'+g.error.hint, 'err'); return; } }
-  if(!AI.cfg.text.key){ aimsg('ai-run-msg', t('先に「⚙ AI設定」で構成AIのキーを入れてください'),'err'); openAI('text'); return; }
+  if (AI.cfg.text.prov==='chatgpt' && !cgptUsable()) await cgptRefresh();   // 起動直後で、まだ状態を聞いていないことがある
+  if(!AI.hasText()){
+    aimsg('ai-run-msg', AI.cfg.text.prov==='chatgpt' ? t('先に「⚙ AI設定」で ChatGPT にサインインしてください') : t('先に「⚙ AI設定」で構成AIのキーを入れてください'),'err');
+    openAI('text'); return;
+  }
   const btn=$('ai-run'); btn.disabled=true;
   aimsg('ai-run-msg', t('考えています…'));
   try{
@@ -16206,6 +16540,8 @@ const AI_NEED = {
 };
 function openAI(need){
   $('ai-modal').hidden=false; syncAIForm();
+  // ChatGPT のプランの状態は、ほかのタブや操作層でも変わる。開くたびに聞き直す（#262）
+  if (AI.cfg.text.prov==='chatgpt' && cgptAvailable() && !CGPT.loading) cgptRefresh();
   const box=$('ai-need'); if(!box) return;
   const text=AI_NEED[need]||'';
   box.textContent = text ? t(text) : ''; box.hidden = !text;
@@ -16246,6 +16582,7 @@ function syncAIForm(){
       td.cors==='?' ? 'この提供元は、ブラウザからつながらない場合があります。接続テストで確かめてください。' : '',
       td.note || ''
     ].filter(Boolean).join(' / '));
+  syncCgptUI();
 }
 /* ---- モデル名の候補（APIキーで一覧を取得。手入力も可） ---- */
 function fillModelList(which){
@@ -16267,6 +16604,17 @@ async function refreshModels(which, opts){
   { const g=ensureRelay(); if(!g.ok){ if(!auto) aimsg(msgId, '⚠ '+g.error.message+'。'+g.error.hint, 'err'); return; } }
   const c = resolve(defs, cfg);
   if (!c.kind) return; // 「使わない」
+  if (c.kind==='chatgpt'){
+    if (!cgptUsable()){ if (!auto) aimsg(msgId, t('先に ChatGPT にサインインしてください'), 'err'); return; }
+    if (auto){ const h=ModelCache.mem.text; if (h.ckey===modelCkey(cfg.prov,'') && h.list.length){ fillModelList(which); return; } }
+    aimsg(msgId, 'モデル一覧を取得しています…');
+    const r = await cgptModels();
+    if (!r.ok){ aimsg(msgId, '⚠ '+t(r.error.message), 'err'); return; }
+    ModelCache.mem.text = { ckey: modelCkey(cfg.prov, ''), list: r.models }; ModelCache.save(); fillModelList(which);
+    aimsg(msgId, r.count ? t('✅ モデル候補 {n}件を取得しました（モデル欄の▼から選択。空なら先頭を使います）').replace('{n}', r.count)
+                         : t('この ChatGPT アカウントで使えるモデルが見つかりませんでした'), r.count ? 'ok' : 'err');
+    return;
+  }
   if (!c.key){ if (!auto) aimsg(msgId, '先にAPIキーを入力してください', 'err'); return; }
   if (!c.base){ if (!auto) aimsg(msgId, 'エンドポイントが設定されていません（OpenAI互換はベースURLを入力）', 'err'); return; }
   if (auto){ // 直前に取得した同じ条件なら取り直さない
@@ -16333,6 +16681,11 @@ $('ai-i-model').addEventListener('change', ()=>{
 $('ai-t-models-btn').onclick = ()=>refreshModels('text');
 $('ai-i-models-btn').onclick = ()=>refreshModels('image');
 $('ai-t-clear').onclick = ()=>{ $('ai-t-key').value=''; readAIForm(); aimsg('ai-t-msg','キーを消去しました','ok'); };
+$('cgpt-signin').onclick  = ()=>{ if(readAIForm()) cgptSignIn(false); };
+$('cgpt-add').onclick     = ()=>{ if(readAIForm()) cgptSignIn(true); };
+$('cgpt-signout').onclick = ()=>cgptSignOut();
+$('cgpt-welcome-ok').onclick = async ()=>{ $('cgpt-welcome').hidden=true; await cgptCall('POST', 'welcomed', {}); cgptRefresh(); };
+$('cgpt-limit-close').onclick = ()=>{ $('cgpt-limit').hidden=true; };
 $('ai-i-clear').onclick = ()=>{ $('ai-i-key').value=''; readAIForm(); aimsg('ai-i-msg','キーを消去しました','ok'); };
 $('g-notext').onclick = ()=>{ AI.cfg.noText=!AI.cfg.noText; AI.save(); syncAIForm(); };
 $('g-ip').onclick     = ()=>{ AI.cfg.avoidIP=!AI.cfg.avoidIP; AI.save(); syncAIForm(); };
@@ -17082,12 +17435,38 @@ const KomaAPI = (()=>{
   const panelById = id => state.panels.findIndex(p=>p.id===id);
   const objById   = id => state.objects.findIndex(o=>o.id===id);
 
+  /* ---- aiStatus action:"signin"・"signout" の中身（ChatGPT のプラン・#262）。画面のボタンも同じ口を通る ---- */
+  const cgptAccount = async (act, a)=>{
+    if (!cgptAvailable()) return err('NOT_SERVE','ChatGPT のプランは koma serve で開いたときだけ使えます','HTML を直接開いた版・配布サイト版では使えません。koma serve が表示した URL（?token= 付き）で開いてください');
+    if (act==='signin'){
+      if (a.addAccount!==undefined && typeof a.addAccount!=='boolean') return err('BAD_ARG','addAccount は true か false です','別の ChatGPT アカウントを足すときだけ true');
+      const r = await cgptCall('POST', 'login', { addAccount: a.addAccount===true });
+      if (!r.ok) return err(r.error.code||'SIGNIN_FAILED', r.error.message, r.error.hint);
+      await cgptRefresh();
+      return ok({ url: r.url, hint:'この URL を人がブラウザで開いて、ChatGPT にサインインします。終わったら aiStatus（get）の chatgpt.signedIn・plan で確かめてください' });
+    }
+    const r = await cgptCall('POST', 'logout', {});
+    await cgptRefresh();
+    if (!r.ok) return err(r.error.code||'SIGNOUT_FAILED', r.error.message, r.error.hint);
+    return ok({ revoked: !!r.revoked, hint: r.revoked ? undefined : 'ChatGPT 側での取り消しを確かめられませんでした。ChatGPT の設定で、このアプリの接続を外してください' });
+  };
+  const cgptSummary = ()=>{
+    const st = CGPT.st;
+    return { available: cgptAvailable(), signedIn: !!(st && st.signedIn), plan: !!(st && st.plan), signedOut: !!(st && st.signedOut), needsReauth: !!(st && st.needsReauth),
+             pending: !!(st && st.pending), email: (st && st.account && st.account.email) || null, manageUsageUrl: CGPT_USAGE_URL };
+  };
+
   /* ---- aiStatus action:"models" の中身（旧 aiModels）。キーで提供元に問い合わせるので非同期 ---- */
   const listAIModels = async a=>{
     // 中継が無い配布形態では、キーを読む前に断る（Issue #71）
     const g = ensureRelay(); if (!g.ok) return g;
     const w = (a && a.which) === 'image' ? 'image' : 'text';
     const c = resolve(w === 'image' ? IMAGE_PROVIDERS : TEXT_PROVIDERS, w === 'image' ? AI.cfg.image : AI.cfg.text);
+    if (c.kind === 'chatgpt'){
+      if (!cgptAvailable()) return err('NOT_SERVE','ChatGPT のプランは koma serve で開いたときだけ使えます','koma serve が表示した URL（?token= 付き）で開いてください');
+      const r = await cgptModels();
+      return r.ok ? r : err(r.error.code||'MODELS_FAILED', r.error.message, r.error.code==='NOT_SIGNED_IN'||r.error.code==='REAUTH' ? 'aiStatus {action:"signin"} でサインインしてください' : undefined);
+    }
     if (!c.kind) return err('NOT_CONFIGURED', '画像AIは設定されていません', '「⚙ AI設定」で提供元を選ぶか、aiStatus {action:"set", which:"image", provider:"..."} で設定してください');
     if (!c.key) return err('NO_API_KEY', 'APIキーが設定されていません', '「⚙ AI設定」でキーを入力するか、aiStatus {action:"set", which, apiKey:"..."} で設定してください');
     return listModels({ kind:c.kind, base:c.base, key:c.key }, aifetch);
@@ -18045,7 +18424,10 @@ const KomaAPI = (()=>{
             return err('MISSING_ARG','theme が必要です','例: {action:"plan", theme:"締切前日の夜"}');
           if (a.keepTemplate!==undefined && typeof a.keepTemplate!=='boolean')
             return err('BAD_ARG','keepTemplate は true か false です','今のコマ割りに合わせるかどうかです');
-          if (!AI.cfg.text.key)
+          if (AI.cfg.text.prov==='chatgpt'){
+            if (!cgptUsable()) await cgptRefresh();
+            if (!cgptUsable()) return err('NOT_SIGNED_IN','ChatGPT のプランを使えません（サインインしていない・プランの利用が許可されていない・koma serve で開いていない）','aiStatus {action:"signin"} の URL をブラウザで開いてサインインしてください（koma serve で開いたときだけ）');
+          } else if (!AI.cfg.text.key)
             return err('NO_API_KEY','構成AIのAPIキーが設定されていません','「⚙ AI設定」でキーを入力するか、aiStatus {action:"set", which:"text", apiKey:"..."} で設定してください');
           const keepBak = AI.cfg.keepTpl;
           if (a.keepTemplate!==undefined) AI.cfg.keepTpl = a.keepTemplate;
@@ -18384,9 +18766,10 @@ const KomaAPI = (()=>{
         return badChoice('project','action',a.action);
       } },
 
-    aiStatus: { doc:'AI設定の状態を見る・変える（action:"set"＋which:"text"|"image" で提供元・モデル・キー・ベースURL・規則を変える。GUIの⚙ダイアログと同じ保存先。キーの中身は返さない）／action:"models" で使えるモデル名の一覧をAPIキーで取得する（手入力も可）', safe:true,
-      args:{ action:oneOf(['get','set','models'],'（既定 get）'), which:"'text'|'image'（set で provider/model/apiKey/base を変えるとき必須。models では既定 text。text=構成AI、image=画像AI）",
-             provider:'string（提供元id。text: anthropic/openai/google/xai/openrouter/deepseek/qwen/glm/zen/compatible。image: openai/xai/google/compatible または空=使わない）',
+    aiStatus: { doc:'AI設定の状態を見る・変える（action:"set"＋which:"text"|"image" で提供元・モデル・キー・ベースURL・規則を変える。GUIの⚙ダイアログと同じ保存先。キーの中身は返さない）／action:"models" で使えるモデル名の一覧をAPIキーで取得する（手入力も可）／action:"signin"・"signout" で構成AIに使う ChatGPT のプランにサインイン・サインアウトする（koma serve で開いたときだけ。signin は人がブラウザで開く URL を返す）', safe:true,
+      args:{ action:oneOf(['get','set','models','signin','signout'],'（既定 get）'), which:"'text'|'image'（set で provider/model/apiKey/base を変えるとき必須。models では既定 text。text=構成AI、image=画像AI）",
+             provider:'string（提供元id。text: anthropic/openai/chatgpt/google/xai/openrouter/deepseek/qwen/glm/zen/compatible（chatgpt＝ChatGPT のプラン。キーではなく signin で使う。koma serve のみ）。image: openai/xai/google/compatible または空=使わない）',
+             addAccount:'boolean（signin 用。true で、いまのアカウントとは別の ChatGPT アカウントを足す）',
              model:'string（モデル名。空で既定へ）', apiKey:'string（APIキー。空で消去。返り値には含めない）',
              base:'string（OpenAI互換のベースURL。空で既定へ）', copyFrom:'text（which:image と併用。構成AIの接続を画像AIにコピー。モデルは別）',
              noText:'boolean（画像に文字を入れない）', avoidIP:'boolean（既存IPを避ける）', keepTpl:'boolean（コマ割りを維持）',
@@ -18398,6 +18781,7 @@ const KomaAPI = (()=>{
         a=a||{};
         const act = a.action||'get';
         if (act==='models') return listAIModels(a);
+        if (act==='signin' || act==='signout') return cgptAccount(act, a);
         if (act!=='get' && act!=='set') return badChoice('aiStatus','action',a.action);
         if (act==='set'){
           if(a.copyFrom!==undefined){
@@ -18492,7 +18876,9 @@ const KomaAPI = (()=>{
           try{ syncAIForm(); }catch(e){ softWarn('KomaAPI', e); }
           try{ syncKeepTpl(); }catch(e){ softWarn('KomaAPI', e); }
         }
-        return ok({ text:{ provider:AI.cfg.text.prov, model:resolve(TEXT_PROVIDERS,AI.cfg.text).model, configured:!!AI.cfg.text.key, keyMask:maskApiKey(AI.cfg.text.key) },
+        return ok({ text:{ provider:AI.cfg.text.prov, model:resolve(TEXT_PROVIDERS,AI.cfg.text).model, configured:AI.hasText(), keyMask:maskApiKey(AI.cfg.text.key) },
+                         // ChatGPT のプラン（#262）。トークンは返さない。状態は最後に koma serve に聞いた答え
+                         chatgpt: cgptSummary(),
                          image:{ provider:AI.cfg.image.prov||null, model:resolve(IMAGE_PROVIDERS,AI.cfg.image).model, configured:AI.hasImage(), keyMask:maskApiKey(AI.cfg.image.key) },
                          rules:{ noTextInImages:AI.cfg.noText, avoidExistingIP:AI.cfg.avoidIP, keepLayout:!!AI.cfg.keepTpl },
                          // キーの置き場所（#234）。memory＝この画面を閉じるまで（file://。#255）／browser＝ブラウザに保存／none＝持たない（配布サイト版）
@@ -19219,6 +19605,7 @@ async function syncStart(){
     es.onerror = () => syncPill('接続が切れました', 'bad');
   } catch (_) { /* サーバーがなければ何もしない */ }
   try{ applyRelayUI(); }catch(e){ softWarn('syncStart', e); }
+  if (SYNC.on && SYNC_TOKEN) cgptRefresh();   // ChatGPT のプラン（#262）。トークンの無い URL では聞けない
 }
 
 // M-34: SSE の通知を守って読む。壊れた本文・変な形では何もしない（例外を落とさない）

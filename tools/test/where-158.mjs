@@ -6,6 +6,7 @@
  * D. パレットの見出しの左端の線・レイヤー一覧とコマ脇のチップの選択中の枠も、対象の色
  * E. 枠の形：押す前から黄の丸。モードの間は、ボタン・紙面の縁・状態バーが黄色。抜けると戻る
  * F. メニューバー：1280〜1920px・手動／AI・選択の有無で1行のまま。現在地が左右の操作に重ならない。1440px 以上は現在地を縮めない。
+ *    選んだあと画面が落ち着いてから測る（#260：選んだ直後に測ると、まれに詰めた状態を拾った。直後と違えば NOTE で出す）
  *    1280px では上の段を丸だけにし、いま触っている段は見える。文書情報は作品の題だけ
  * G. 英語の画面
  * 使い方: KOMA_CHROMIUM=<chromeのパス> node tools/test/where-158.mjs
@@ -246,11 +247,18 @@ try {
     for (const mode of ['closed', 'names']) {
       if (mode === 'names') await p2.click('#btn-names');
       for (const st of ['none', 'panel', 'obj']) {
-        const r = await p2.evaluate(([st]) => {
+        // 選んだ直後（同じ処理の中）の現在地の詰め方と、ヘッダの部品の幅を控える。測るのは画面が落ち着いたあと（#260）
+        const just = await p2.evaluate(([st]) => {
           state.panels[1].name = 'オチ';
           if (st === 'none') __sel(null);
           if (st === 'panel') __sel({ kind: 'panel', i: 1 });
           if (st === 'obj') { __sel({ kind: 'panel', i: 1 }); addObject('bubble'); }
+          return { tight: document.getElementById('where-list').classList.contains('tight'),
+            kids: [...document.querySelector('header').children].filter(x => x.getClientRects().length).map(x => (x.id || x.className.split(' ')[0]) + ':' + Math.round(x.getBoundingClientRect().width)).join(' '),
+            fonts: document.fonts.status };
+        }, [st]);
+        await nextFrames(p2, 2);
+        const r = await p2.evaluate(() => {
           const h = document.querySelector('header'), et = document.getElementById('edit-target').getBoundingClientRect();
           const kids = [...h.children].filter(x => x.getClientRects().length && x.getBoundingClientRect().width > 0 && !x.classList.contains('spacer'));
           const i = kids.findIndex(x => x.id === 'edit-target');
@@ -259,9 +267,12 @@ try {
           const last = spans[spans.length - 1];
           return { h: Math.round(h.getBoundingClientRect().height), overlap: et.left < prev.right - 0.5 || et.right > next.left + 0.5,
             cut: spans.filter(x => x.getClientRects().length && x.scrollWidth > x.clientWidth + 1).length, tight: document.getElementById('where-list').classList.contains('tight'),
-            lastW: Math.round(last.getBoundingClientRect().width), hiddenUpper: spans.slice(0, -1).every(x => !x.getClientRects().length), doc: document.getElementById('doc-info').textContent };
-        }, [st]);
-        rows.push({ width, mode, st, ...r });
+            lastW: Math.round(last.getBoundingClientRect().width), hiddenUpper: spans.slice(0, -1).every(x => !x.getClientRects().length), doc: document.getElementById('doc-info').textContent,
+            kids: [...h.children].filter(x => x.getClientRects().length).map(x => (x.id || x.className.split(' ')[0]) + ':' + Math.round(x.getBoundingClientRect().width)).join(' ') };
+        });
+        // 選んだ直後と落ち着いたあとで詰め方が違ったら、そのときのヘッダを出す（原因の手がかり。#260 は単独では再現しない）
+        if (just.tight !== r.tight) console.log(`NOTE ${width}px ${mode} ${st}：選んだ直後 tight=${just.tight}（${just.kids}・fonts=${just.fonts}）→ 落ち着いたあと tight=${r.tight}（${r.kids}）`);
+        rows.push({ width, mode, st, ...r, justTight: just.tight });
       }
     }
     check(e2.length === 0, `${width}px：ページの例外・警告なし`, e2.join(' / ').slice(0, 300));
@@ -270,6 +281,7 @@ try {
   const bad = rows.filter(r => r.h > 44 || r.overlap);
   check(bad.length === 0, 'メニューバーは1行のまま（選んでも紙面が下にずれない）。現在地が左右の操作に重ならない', JSON.stringify(bad.slice(0, 3)));
   const wide = rows.filter(r => r.width >= 1440);
+  // 画面が落ち着いたあとの表示で判定する（利用者が見る状態）。落ちたときはヘッダの部品の幅も出す
   check(wide.every(r => r.cut === 0 && !r.tight), '1440px 以上は現在地を縮めない', JSON.stringify(wide.filter(r => r.cut || r.tight).slice(0, 3)));
   const narrow = rows.filter(r => r.width === 1280 && r.st !== 'none');
   check(narrow.every(r => r.tight && r.hiddenUpper && r.lastW >= 32), '1280px では上の段を丸だけにし、いま触っている段は見える', JSON.stringify(narrow.map(r => [r.mode, r.st, r.tight, r.lastW])));
