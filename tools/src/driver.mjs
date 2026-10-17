@@ -203,7 +203,9 @@ export class StudioDriver {
     if (!res.ok) return res;
     if (!res.dataUrl) return err('NO_DATA', `${what} のデータが得られませんでした`, 'what を確認してください');
     const comma = res.dataUrl.indexOf(',');
-    writeOut(outPath, Buffer.from(res.dataUrl.slice(comma + 1), 'base64'), { overwrite });
+    // 生成を待つ間に保存先が変わっていたら、書かずに断る（#231）
+    const changed = writeOut(outPath, Buffer.from(res.dataUrl.slice(comma + 1), 'base64'), { overwrite });
+    if (changed) return changed;
     return { ok: true, what, bytes: res.bytes, mime: res.mime, file: path.resolve(outPath),
              ...(res.count !== undefined ? { count: res.count } : {}) };
   }
@@ -216,7 +218,8 @@ export class StudioDriver {
     if (!res.ok) return res;
     if (!res.dataUrl) return err('NO_DATA', '素材ZIPのデータが得られませんでした', 'assets action:list で素材を確認してください');
     const comma = res.dataUrl.indexOf(',');
-    writeOut(outPath, Buffer.from(res.dataUrl.slice(comma + 1), 'base64'), { overwrite });
+    const changed = writeOut(outPath, Buffer.from(res.dataUrl.slice(comma + 1), 'base64'), { overwrite });   // #231
+    if (changed) return changed;
     return { ok: true, count: res.count, bytes: res.bytes, mime: res.mime, file: path.resolve(outPath) };
   }
 
@@ -226,7 +229,8 @@ export class StudioDriver {
     if (bad) return bad;
     const res = await this.call('project', { action: 'save' });
     if (!res.ok) return res;
-    writeOut(outPath, res.data, { overwrite });
+    const changed = writeOut(outPath, res.data, { overwrite });   // #231
+    if (changed) return changed;
     return { ok: true, file: path.resolve(outPath), bytes: res.data.length };
   }
 

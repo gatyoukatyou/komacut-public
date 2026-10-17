@@ -33,7 +33,7 @@ const PLAN_SCOPE = 'chatgpt.tokens.use.direct';   // これが許可されてい
 const NEW_CLIENT = 'dynamic_agent_client';        // 初回登録の入口。保存も交換にも使わない
 const LOGIN_TTL_MS = 10 * 60 * 1000;              // サインインの試みの有効期限
 const REFRESH_MARGIN_MS = 2 * 60 * 1000;          // 期限の2分前から更新する
-const LOCK_STALE_MS = 30 * 1000;                  // 更新の鍵ファイルが残ったとき、古いとみなすまで
+const LOCK_STALE_MS = 60 * 1000;                  // 認証通信（最大30秒）中の鍵を古いと誤認しない
 const INFER_TIMEOUT_MS = 180 * 1000;              // 中継（/api/ai）と同じ
 const RETRY_503_MS = [1000, 3000];                // 一時的に使えないとき（503）の待ち。回数は有限
 // 更新トークンがもう使えないことを示す答え。トークンを消して、もう一度サインインしてもらう
@@ -87,7 +87,7 @@ function makeStore(configDir){
   const safe = id => /^[A-Za-z0-9_-]{1,128}$/.test(id) ? id : 'id-' + crypto.createHash('sha256').update(String(id)).digest('hex').slice(0, 32);
   const accFile = clientId => path.join(accDir, safe(clientId) + '.json');
   return {
-    root, accFile,
+    root, hostFile, accFile,
     host(){
       const h = read(hostFile) || {};
       if (typeof h.ext_agent_host_id !== 'string' || !/^(urn:uuid:|urn:ietf:params:oauth:jwk-thumbprint:|did:key:)/.test(h.ext_agent_host_id)){
@@ -98,6 +98,7 @@ function makeStore(configDir){
       return h;
     },
     setActive(clientId){ const h = this.host(); h.active = clientId; write(hostFile, h); },
+    saveHost(host){ write(hostFile, host); },
     account(clientId){
       if (typeof clientId !== 'string' || !clientId) return null;
       const r = read(accFile(clientId));
@@ -278,6 +279,7 @@ export function createChatGPT(o = {}){
       // 戻り先は 127.0.0.1 の決まった道（localhost にしない・道を変えない。公式の決まり）
       redirectUri: `http://127.0.0.1:${port}${CALLBACK_PATH}`,
       clientId: prev ? prev.client_id : null, subject: prev ? prev.subject : null,
+      logoutEpoch: Number.isSafeInteger(host.logout_epoch) ? host.logout_epoch : 0,
       createdAt: Date.now(),
     };
     const q = new URLSearchParams({
@@ -288,10 +290,7 @@ export function createChatGPT(o = {}){
       code_challenge: b64url(crypto.createHash('sha256').update(p.verifier).digest()),
     });
     if (!p.clientId) q.set('agent_name_hint', APP_NAME);   // 初回の登録だけ
-    else {
-      if (prev.id_token) q.set('id_token_hint', prev.id_token);
-      if (prev.email) q.set('login_hint', prev.email);
-    }
+    // 再認証ではアカウント選択画面を出す。ID トークンとメールアドレスを URL に載せず、画面・履歴に渡さない。
     pending = p; lastLogin = null;
     return { ok:true, url: `${EP.authorize}?${q.toString()}` };
   }
@@ -346,27 +345,47 @@ export function createChatGPT(o = {}){
     try {
       ({ payload: claims } = await jwtVerify(tok.id_token, jwks, { issuer, audience: clientId, algorithms:['RS256'], clockTolerance: 60 }));
     } catch (e) { return fail('BAD_ID_TOKEN', `ID トークンを確かめられませんでした: ${clip(e.code || e.message)}`); }
+    if (typeof claims.exp !== 'number' || !Number.isFinite(claims.exp)) return fail('BAD_ID_TOKEN', 'ID トークンに有効期限がありません');
     if (!claims.nonce || !sameText(claims.nonce, p.nonce)) return fail('BAD_ID_TOKEN', 'ID トークンを確かめられませんでした（nonce が合いません）');
     if (typeof claims.sub !== 'string' || !claims.sub) return fail('BAD_ID_TOKEN', 'ID トークンに本人の識別子がありません');
-    const prev = store.account(clientId);
-    // 同じ登録で別の人が戻ってきたら、記録を置き換えない
-    if ((p.subject && claims.sub !== p.subject) || (prev && prev.subject && prev.subject !== claims.sub))
-      return fail('ACCOUNT_MISMATCH', '前回と違う ChatGPT アカウントでサインインされました。記録は変えていません。「別のアカウントで」からサインインしてください');
-
     const scopes = String(tok.scope || '').split(/\s+/).filter(Boolean);
-    const now = Date.now();
-    store.saveAccount({
-      issuer, subject: claims.sub, email: typeof claims.email === 'string' ? claims.email : (prev && prev.email) || '',
-      name: typeof claims.name === 'string' ? claims.name : (prev && prev.name) || '',
-      client_id: clientId, ext_agent_host_id: store.host().ext_agent_host_id,
-      id_token: tok.id_token, access_token: tok.access_token, refresh_token: typeof tok.refresh_token === 'string' ? tok.refresh_token : '',
-      token_type: tok.token_type || 'Bearer',
-      expires_at: new Date(now + (Number(tok.expires_in) > 0 ? Number(tok.expires_in) : 3600) * 1000).toISOString(),
-      scopes, saved_at: new Date(now).toISOString(),
-      welcomed: !!(prev && prev.welcomed), signed_out: false,
-    });
-    store.setActive(clientId);
-    return { ok:true, plan: scopes.includes(PLAN_SCOPE), email: typeof claims.email === 'string' ? claims.email : '' };
+    const discardToken = async () => {
+      if (typeof tok.refresh_token !== 'string' || !tok.refresh_token) return;
+      try { await postForm(EP.revoke, { token:tok.refresh_token, token_type_hint:'refresh_token', client_id:clientId }); }
+      catch (_) { /* 保存していないトークンの取り消しは最善を尽くす */ }
+    };
+    try {
+      // サインアウトと保存を同じ順序で直列化する。通信中にサインアウトした試みは保存しない。
+      const result = await withFileLock(store.hostFile, async () => {
+        const host = store.host();
+        if ((Number.isSafeInteger(host.logout_epoch) ? host.logout_epoch : 0) !== p.logoutEpoch)
+          return fail('CANCELLED', 'サインアウトしたため、サインインを取り消しました。もう一度やり直してください');
+        return withFileLock(store.accFile(clientId), async () => {
+          const prev = store.account(clientId);
+          // 同じ登録で別の人が戻ってきたら、記録を置き換えない
+          if ((p.subject && claims.sub !== p.subject) || (prev && prev.subject && prev.subject !== claims.sub))
+            return fail('ACCOUNT_MISMATCH', '前回と違う ChatGPT アカウントでサインインされました。記録は変えていません。「別のアカウントで」からサインインしてください');
+          const now = Date.now();
+          store.saveAccount({
+            issuer, subject: claims.sub, email: typeof claims.email === 'string' ? claims.email : (prev && prev.email) || '',
+            name: typeof claims.name === 'string' ? claims.name : (prev && prev.name) || '',
+            client_id: clientId, ext_agent_host_id: host.ext_agent_host_id,
+            id_token: tok.id_token, access_token: tok.access_token, refresh_token: typeof tok.refresh_token === 'string' ? tok.refresh_token : '',
+            token_type: tok.token_type || 'Bearer',
+            expires_at: new Date(now + (Number(tok.expires_in) > 0 ? Number(tok.expires_in) : 3600) * 1000).toISOString(),
+            scopes, saved_at: new Date(now).toISOString(),
+            welcomed: !!(prev && prev.welcomed), signed_out: false,
+          });
+          store.setActive(clientId);
+          return { ok:true, plan: scopes.includes(PLAN_SCOPE), email: typeof claims.email === 'string' ? claims.email : '' };
+        });
+      });
+      if (!result.ok) await discardToken();
+      return result;
+    } catch (e) {
+      await discardToken();
+      return fail('UNAVAILABLE', `サインインの記録を保存できませんでした: ${clip(e.message)}`);
+    }
   }
 
   /** 使えるアクセストークンを返す。期限が近ければ更新する（force で必ず更新） */
@@ -494,7 +513,26 @@ export function createChatGPT(o = {}){
 
   /** サインアウト：更新トークンを取り消し、手元のトークンを消す。登録（client_id）と本人は次のサインインのために残す */
   async function logout(){
-    const rec = store.active();
+    let rec = null;
+    try {
+      // 初回サインイン前にも host の保存先を用意する（進行中の初回サインインを取り消すため）。
+      store.host();
+      await withFileLock(store.hostFile, async () => {
+        const host = store.host();
+        host.logout_epoch = (Number.isSafeInteger(host.logout_epoch) ? host.logout_epoch : 0) + 1;
+        store.saveHost(host);
+        if (typeof host.active !== 'string') return;
+        await withFileLock(store.accFile(host.active), async () => {
+          rec = store.account(host.active);
+          if (!rec) return;
+          // 取り消し通信より先に手元のトークンを消す。更新・認証の保存と競合させない。
+          store.saveAccount({ ...rec, access_token:'', refresh_token:'', id_token:'', expires_at:'', scopes:[], signed_out:true, saved_at: new Date().toISOString() });
+        });
+      });
+    } catch (e) {
+      return fail('UNAVAILABLE', `サインアウトの記録を保存できませんでした: ${clip(e.message)}`);
+    }
+    pending = null;
     if (!rec) return { ok:true, revoked:true };
     let revoked = !rec.refresh_token;   // 取り消すものが無ければ、取り消し済みと同じ
     if (rec.refresh_token){
@@ -507,17 +545,23 @@ export function createChatGPT(o = {}){
         if (i < 2) await sleep(500 * (i + 1) * 2);
       }
     }
-    // サインアウトしたあとは id_token_hint を送らない（公式の決まり）ので、ID トークンも消す。許可の範囲も、次のサインインで決まるので消す
-    store.saveAccount({ ...rec, access_token:'', refresh_token:'', id_token:'', expires_at:'', scopes:[], signed_out:true, saved_at: new Date().toISOString() });
     return { ok:true, revoked };
   }
 
   /** 初回の説明（You're using your ChatGPT plan）を出し終えた。次のサインインでは出さない */
-  function markWelcomed(){
+  async function markWelcomed(){
     const rec = store.active();
     if (!rec) return fail('NOT_SIGNED_IN', 'ChatGPT にサインインしていません');
-    store.saveAccount({ ...rec, welcomed:true });
-    return { ok:true };
+    try {
+      return await withFileLock(store.accFile(rec.client_id), async () => {
+        const current = store.account(rec.client_id);
+        if (!current) return fail('NOT_SIGNED_IN', 'ChatGPT にサインインしていません');
+        store.saveAccount({ ...current, welcomed:true });
+        return { ok:true };
+      });
+    } catch (e) {
+      return fail('UNAVAILABLE', `サインインの記録を保存できませんでした: ${clip(e.message)}`);
+    }
   }
 
   return { status, startLogin, handleCallback, models, respond, logout, markWelcomed, get configRoot(){ return store.root; } };

@@ -163,9 +163,21 @@ try {
     check(first.tag === 'A' && first.text === 'Manage usage' && first.href === 'https://chatgpt.com/settings/usage' && /\bb1\b/.test(first.cls),
           '主な操作（先頭・強調）は Manage usage', JSON.stringify(first));
     check(/利用上限/.test(await page.textContent('#ai-run-msg')), '「テーマから全部組み立てる」の欄にも理由を出す');
+    const sentAtLimit = fake.log.responses.length;
+    const blocked = await page.evaluate(() => KomaAPI.call('applyPlan', { action:'plan', theme:'上限後の再要求' }));
+    check(!blocked.ok && blocked.error.code === 'USAGE_LIMIT' && fake.log.responses.length === sentAtLimit,
+          '上限後の操作層も USAGE_LIMIT を返し、再試行を選ぶまで再送しない', JSON.stringify(blocked));
     await page.click('#cgpt-limit-close');
     check(await page.evaluate(() => document.getElementById('cgpt-limit').hidden), '「閉じる」で閉じる');
+    const stillBlocked = await page.evaluate(() => KomaAPI.call('applyPlan', { action:'plan', theme:'案内を閉じた後' }));
+    check(!stillBlocked.ok && stillBlocked.error.code === 'USAGE_LIMIT' && fake.log.responses.length === sentAtLimit,
+          '案内を閉じても再送は止めたまま', JSON.stringify(stillBlocked));
+    await page.click('#cgpt-limit-retry');
     await page.evaluate(() => KomaAPI.call('aiStatus', { action:'set', which:'text', model:'' }));
+    fake.opts.reply = JSON.stringify({ panels:[] });
+    const retried = await page.evaluate(() => KomaAPI.call('applyPlan', { action:'plan', theme:'上限確認後の再試行' }));
+    check(retried.ok && fake.log.responses.length === sentAtLimit + 1, '利用者が「再試行」を選んだ後は送れる', JSON.stringify(retried).slice(0, 160));
+    fake.opts.reply = null;
   }
 
   section('F. サインアウト');
