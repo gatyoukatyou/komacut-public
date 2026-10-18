@@ -1,4 +1,4 @@
-/** #262 SIWC-01: サインアウト後に更新・認証の結果がトークンを復活させない。 */
+/** #262 SIWC-01: サインアウト後にトークンを復活させず、待機中の依頼も送信しない。 */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -58,11 +58,15 @@ try {
   fs.writeFileSync(initial.file, JSON.stringify({ ...initial.record, expires_at:new Date(0).toISOString() }));
 
   await blockToken('refresh_token', async (entered, release, issued) => {
+    const requestsBefore = fake.log.models;
     const models = first.models();
     await entered;
     const logout = second.logout();
     release();
-    await Promise.all([models, logout]);
+    const [modelResult, logoutResult] = await Promise.all([models, logout]);
+    assert.equal(logoutResult.ok, true);
+    assert.equal(modelResult.error?.code, 'REAUTH');
+    assert.equal(fake.log.models, requestsBefore, '更新待ちの間にサインアウトした依頼は提供元へ送らない');
     assertSignedOut(configDir);
     assert.equal(second.status().signedIn, false);
     assert.ok(issued());
@@ -97,6 +101,25 @@ try {
     assert.equal(fs.readdirSync(path.join(freshDir, 'chatgpt', 'accounts')).length, 0);
   });
   console.log('PASS 初回認証中のサインアウトも取り消す');
+
+  for (const signInAgain of [false, true]){
+    assert.equal((await first.handleCallback(await authorize(first))).ok, true);
+    fake.opts.unavailCount = 1;
+    const responsesBefore = fake.log.responses.length;
+    const response = first.respond({ model:'unavail', instructions:'test', input:'sign-out retry test' });
+    const until = Date.now() + 3000;
+    while (fake.log.responses.length === responsesBefore && Date.now() < until)
+      await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(fake.log.responses.length, responsesBefore + 1, '最初の要求が一時エラーになる');
+    assert.equal((await second.logout()).ok, true);
+    if (signInAgain) assert.equal((await second.handleCallback(await authorize(second))).ok, true);
+    assert.equal((await response).error?.code, 'REAUTH');
+    assert.equal(fake.log.responses.length, responsesBefore + 1, 'サインアウト後は503の自動再送をしない');
+    if (signInAgain){
+      assert.equal((await first.models()).ok, true, '再サインイン後の新しい依頼は送れる');
+    } else assertSignedOut(configDir);
+    console.log(`PASS 一時エラーの再送待ちにサインアウトすると、再送を取り消す（再サインイン${signInAgain ? 'あり' : 'なし'}）`);
+  }
 } finally {
   globalThis.fetch = realFetch;
   await fake.close();

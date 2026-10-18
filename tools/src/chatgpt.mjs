@@ -447,9 +447,14 @@ export function createChatGPT(o = {}){
   // API を呼ぶ。401 は1回だけトークンを更新して送り直す。503 は決まった回数だけ待って送り直す
   async function callApi(make){
     const a = activePlan(); if (!a.ok) return a;
+    const requestEpoch = store.host().logout_epoch;
     let t = await accessToken(a.rec.client_id); if (!t.ok) return t;
     let retried401 = false, i503 = 0;
     for (;;){
+      // 更新待ち・503 の再送待ちの間にサインアウトしたら、その依頼はもう送らない。
+      // 別の koma serve からのサインアウトも、保存した世代の変化で検出する。
+      if (store.host().logout_epoch !== requestEpoch)
+        return fail('REAUTH', 'ChatGPT にもう一度サインインしてください');
       let res;
       try { res = await make(t.token); }
       catch (e) {
