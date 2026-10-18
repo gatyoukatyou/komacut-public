@@ -212,10 +212,11 @@ export function createServer({ studio, sessionFile, extraHosts, chatgpt } = {}) 
           body: spec.body == null ? undefined : spec.body,
           signal: AbortSignal.timeout(180000)
         });
-        const text = await up.text();
+        // 本文はバイト列のまま返す（#228）。文字列として読み直すと、画像のバイトが置き換え文字に化ける
+        const body = Buffer.from(await up.arrayBuffer());
         res.writeHead(up.status, { 'content-type': relayContentType(up.headers.get('content-type')),
-                                   'content-length': Buffer.byteLength(text) });
-        return res.end(text);
+                                   'content-length': body.length });
+        return res.end(body);
       } catch (e) {
         return json(res, 502, { ok:false, error:{ code:'UPSTREAM_FAILED',
           message:`${target.hostname} に接続できませんでした: ${e.message}`,
@@ -280,7 +281,7 @@ export function createServer({ studio, sessionFile, extraHosts, chatgpt } = {}) 
       }
       if (op === 'responses') return reply(await gpt().respond(body));
       if (op === 'logout') return reply(await gpt().logout());
-      return reply(gpt().markWelcomed());
+      return reply(await gpt().markWelcomed());
     }
 
     // ---- 画面 ----

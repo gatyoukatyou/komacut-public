@@ -18,7 +18,7 @@ export async function startFakeSiwc(){
   const jwk = { ...(await exportJWK(publicKey)), kid:'k1', alg:'RS256', use:'sig' };
   const opts = {
     scope: FULL_SCOPE, sub: 'user-sub-1', email: 'user@example.com', name: 'Test User',
-    nonceOverride: null, audOverride: null, badSignature: false,
+    nonceOverride: null, audOverride: null, badSignature: false, omitIdTokenExpiry: false,
     omitClientId: false, clientIdOverride: null, deny: false,
     refreshError: null,           // 'invalid_grant' など。更新を断る
     revokeStatus: 200,
@@ -34,9 +34,12 @@ export async function startFakeSiwc(){
   const refresh = new Map();      // 更新トークン → client_id（使ったら消す）
   let n = 0;
 
-  const idToken = async (aud, nonce, sub) => new SignJWT({ nonce: opts.nonceOverride ?? nonce, email: opts.email, name: opts.name })
-    .setProtectedHeader({ alg:'RS256', kid:'k1' }).setIssuer(FAKE_ISSUER).setSubject(sub).setAudience(opts.audOverride ?? aud)
-    .setIssuedAt().setExpirationTime('1h').sign(opts.badSignature ? other.privateKey : privateKey);
+  const idToken = async (aud, nonce, sub) => {
+    const jwt = new SignJWT({ nonce: opts.nonceOverride ?? nonce, email: opts.email, name: opts.name })
+      .setProtectedHeader({ alg:'RS256', kid:'k1' }).setIssuer(FAKE_ISSUER).setSubject(sub).setAudience(opts.audOverride ?? aud).setIssuedAt();
+    if (!opts.omitIdTokenExpiry) jwt.setExpirationTime('1h');
+    return jwt.sign(opts.badSignature ? other.privateKey : privateKey);
+  };
   const issue = async (clientId, nonce, sub) => {
     n++;
     const at = `at-${n}-${crypto.randomBytes(6).toString('hex')}`, rt = `rt-${n}-${crypto.randomBytes(6).toString('hex')}`;

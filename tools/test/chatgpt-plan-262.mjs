@@ -164,6 +164,11 @@ try {
       fake.opts.nonceOverride = null; fake.opts.audOverride = null; fake.opts.badSignature = false;
     }
     check(JSON.stringify(readAcc()) === before && accFiles().length === 1, '断ったとき、記録は変わらない');
+    fake.opts.omitIdTokenExpiry = true;
+    const missingExpiry = await login({ addAccount:true });
+    check(missingExpiry.cb.status === 400 && /有効期限/.test(missingExpiry.cb.html), '有効期限の無い ID トークンを断る', String(missingExpiry.cb.status));
+    fake.opts.omitIdTokenExpiry = false;
+    check(JSON.stringify(readAcc()) === before && accFiles().length === 1, '有効期限の無い ID トークンでも記録は変わらない');
     fake.opts.omitClientId = true;
     let L = await login({ addAccount:true });
     check(L.cb.status === 400 && /登録が終わりませんでした/.test(L.cb.html), '初回の戻りに client_id が無いときは、登録が終わっていないとみなす', L.cb.html.replace(/<[^>]+>/g, ' ').slice(0, 160));
@@ -268,8 +273,8 @@ try {
   section('F. もう一度のサインイン・初回の説明・サインアウト');
   {
     let L = await login();
-    check(L.q.get('client_id') === firstClient && !L.q.has('agent_name_hint') && L.q.get('login_hint') === 'user@example.com' && L.q.has('id_token_hint'),
-          '2回目は保存した client_id・login_hint・id_token_hint で、agent_name_hint なし', L.q.toString().slice(0, 200));
+    check(L.q.get('client_id') === firstClient && !L.q.has('agent_name_hint') && !L.q.has('login_hint') && !L.q.has('id_token_hint'),
+          '2回目は保存した client_id を使い、URL にメール・ID トークンを載せない', L.q.toString().slice(0, 200));
     check(L.cb.status === 200 && !new URL(L.cb.loc).searchParams.has('client_id'), '戻りに client_id が無くても、保存した登録で続ける');
     let st = await api('GET', 'status');
     check(st.j.signedIn && st.j.plan && accFiles().length === 1, 'サインインし直せる（記録は1つのまま）', JSON.stringify(st.j));

@@ -2100,6 +2100,7 @@
       <div class="cgpt-btns mt12">
         <a class="b1 cgpt-link" href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">Manage usage</a>
         <button class="b2" id="cgpt-limit-close" type="button">閉じる</button>
+        <button class="b2" id="cgpt-limit-retry" type="button">再試行</button>
       </div>
     </div>
   </div>
@@ -5044,6 +5045,39 @@
         return { ok:false, code:'TOO_MANY_LAYERS', panelIndex:i, total, limit:MAX_LAYERS_PER_PANEL,
                  message:`${i+1}コマ目が ${total} 層になります（1コマ ${MAX_LAYERS_PER_PANEL} 層まで）`,
                  hint:'そのコマの行を減らすか、いらない層を消してから流し込んでください' };
+    }
+    return { ok:true };
+  }
+
+  /** AI構成と操作層の入力を、作品とUndoを変える前に検証する。 */
+  function checkPlanInput(plan){
+    if (!plan || !Array.isArray(plan.panels))
+      return { ok:false, code:'MISSING_ARG', message:'panels が必要です',
+               hint:'templates でコマ数を確認してから渡してください' };
+    if (plan.panels.length === 0)
+      return { ok:false, code:'BAD_PLAN', message:'構成にコマがありません',
+               hint:'1コマ以上の構成を渡してください' };
+    if (plan.panels.length > PANELS_MAX_PER_PAGE)
+      return { ok:false, code:'TOO_MANY_PANELS', message:`構成は ${PANELS_MAX_PER_PAGE} コマまでです`,
+               hint:'構成を短くしてからやり直してください' };
+    const maxLines = 100; // 吹き出しはページ直置きもあるため、層の30件上限とは別に制限する
+    for (let i=0;i<plan.panels.length;i++){
+      const pl=plan.panels[i];
+      if (!pl || typeof pl!=='object' || Array.isArray(pl) ||
+          (pl.prompt!=null && typeof pl.prompt!=='string') ||
+          (pl.lines!=null && !Array.isArray(pl.lines)))
+        return { ok:false, code:'BAD_PLAN', message:`${i+1}コマ目の構成が不正です`,
+                 hint:'構成を作り直してください' };
+      if ((pl.lines||[]).length > maxLines)
+        return { ok:false, code:'TOO_MANY_LINES', message:`${i+1}コマ目の台詞が多すぎます（上限 ${maxLines} 行）`,
+                 hint:'台詞を減らしてからやり直してください' };
+      for (const ln of pl.lines||[]){
+        if (!ln || typeof ln!=='object' || Array.isArray(ln) ||
+            (ln.kind!=null && typeof ln.kind!=='string') ||
+            (ln.text!=null && typeof ln.text!=='string'))
+          return { ok:false, code:'BAD_PLAN', message:`${i+1}コマ目の台詞が不正です`,
+                   hint:'構成を作り直してください' };
+      }
     }
     return { ok:true };
   }
@@ -8966,6 +9000,7 @@ const I18N = {
 
 // ChatGPT のプラン（#262）。公式の決まりの文言（Continue with ChatGPT・Using ChatGPT plan・Manage usage）は英語のまま
 Object.assign(I18N.en, { "ChatGPT のプラン（Plus・Pro／koma serve のみ）": "ChatGPT plan (Plus/Pro, koma serve only)", "構成AIを、あなたの ChatGPT のプラン（Plus・Pro）の利用枠で動かします。API キーは要りません。Komacut の料金ではありません（Komacut は無料です）。画像AIには使えません。": "Runs the text AI on the usage included in your ChatGPT plan (Plus/Pro). No API key needed. This is not a Komacut charge (Komacut is free). It cannot be used for the image AI.", "別のアカウントで": "Use another account", "サインアウト": "Sign out", "ChatGPT のプランを使っています": "You're using your ChatGPT plan", "Komacut の構成AIへの依頼は、あなたの ChatGPT のプランの利用枠を使います。利用状況と上限は、ChatGPT の設定で確かめたり変えたりできます。": "Text AI requests in Komacut use your ChatGPT plan's usage. You can review usage and change limits in ChatGPT settings.", "わかりました": "Got it", "ChatGPT：利用上限に達しました": "ChatGPT: Usage limit reached", "ChatGPT のプラン、またはこのアプリに設定した上限に達しました。ChatGPT の設定で、利用状況と上限を確かめてください。": "You reached the limit of your ChatGPT plan or the limit set for this app. Review your usage and limits in ChatGPT settings.", "ChatGPT のプランは、koma serve で開いたときだけ使えます（HTML を直接開いた版では使えません）": "The ChatGPT plan works only when Komacut is opened with koma serve (not when the HTML file is opened directly).", "koma serve の答えを読めませんでした": "Could not read the response from koma serve", "koma serve に接続できませんでした": "Could not connect to koma serve", "✅ ChatGPT にサインインしました": "✅ Signed in with ChatGPT", "サインインはできましたが、ChatGPT のプランの利用は許可されませんでした。もう一度サインインして許可するか、API キーを使ってください": "Signed in, but ChatGPT plan usage was not allowed. Sign in again and allow it, or use an API key.", "開いたタブで ChatGPT にサインインしてください。終わると、ここに表示が出ます。": "Sign in with ChatGPT in the tab that opened. This will update when you are done.", "新しいタブを開けませんでした。次の URL をブラウザで開いてください：": "Could not open a new tab. Open this URL in your browser:", "ChatGPT からサインアウトしました": "Signed out of ChatGPT", "サインアウトしました。ただし、ChatGPT 側での取り消しを確かめられませんでした。ChatGPT の設定で、このアプリの接続を外してください": "Signed out, but revocation on the ChatGPT side could not be confirmed. Disconnect this app in ChatGPT settings.", "ChatGPT のプランでの生成に失敗しました": "Generation with the ChatGPT plan failed", "空ならアカウントの一覧の先頭": "Empty = first model in your account's list", "状態を確かめています…": "Checking status…", "サインイン中：{email}": "Signed in: {email}", "サインインはできましたが、ChatGPT のプランの利用が許可されていません。「Continue with ChatGPT」でもう一度許可するか、API キーを使ってください": "Signed in, but ChatGPT plan usage is not allowed. Allow it again with \"Continue with ChatGPT\", or use an API key.", "{email} のサインインが切れています。「Continue with ChatGPT」でもう一度サインインしてください": "The sign-in for {email} has expired. Sign in again with \"Continue with ChatGPT\".", "サインインしていません": "Not signed in", "サインアウトしています（前回のアカウント：{email}）": "Signed out (last account: {email})", "先に ChatGPT にサインインしてください": "Sign in with ChatGPT first", "✅ モデル候補 {n}件を取得しました（モデル欄の▼から選択。空なら先頭を使います）": "✅ Got {n} model candidates (choose from ▼ in the Model field; empty uses the first)", "この ChatGPT アカウントで使えるモデルが見つかりませんでした": "No models available for this ChatGPT account", "先に「⚙ AI設定」で ChatGPT にサインインしてください": "Sign in with ChatGPT in \"⚙ AI settings\" first", "サインインの記録（トークン）は、koma serve がこのパソコンの設定フォルダ（~/.config/komacut/chatgpt）にだけ置きます。この画面とブラウザには置きません。サインアウトすると消えます。": "koma serve keeps the sign-in record (tokens) only in the settings folder on this computer (~/.config/komacut/chatgpt). It is never stored in this page or the browser. Signing out removes it.", "ChatGPT のプランの利用上限に達しました。ChatGPT の設定（Manage usage）で、利用状況と上限を確かめてください": "You reached the ChatGPT plan usage limit. Review your usage and limits in ChatGPT settings (Manage usage).", "この ChatGPT アカウントでは、プランをほかのアプリで使えません（使えるのは Plus・Pro です）。API キーで使うこともできます": "This ChatGPT account cannot use its plan in other apps (Plus and Pro can). You can also use an API key.", "ChatGPT のプランが一時的に使えません。少し待ってからやり直してください": "The ChatGPT plan is temporarily unavailable. Wait a moment and try again.", "ChatGPT のプランの利用が許可されていません。もう一度サインインして許可してください": "ChatGPT plan usage is not allowed. Sign in again and allow it.", "ChatGPT のプランの利用が許可されていません。もう一度サインインして許可するか、API キーを使ってください": "ChatGPT plan usage is not allowed. Sign in again and allow it, or use an API key.", "ChatGPT にもう一度サインインしてください": "Sign in with ChatGPT again", "ChatGPT のサインインの期限が切れました。もう一度サインインしてください": "Your ChatGPT sign-in has expired. Sign in again.", "ChatGPT にサインインしていません。⚙ AI設定の「Continue with ChatGPT」からサインインしてください": "Not signed in with ChatGPT. Sign in with \"Continue with ChatGPT\" in ⚙ AI settings.", "ChatGPT からの返事が途中で切れました。もう一度やり直してください": "The response from ChatGPT was cut off. Try again.", "ChatGPT からの返事が時間内に来ませんでした。もう一度やり直してください": "ChatGPT did not respond in time. Try again.", "このモデルは、この ChatGPT アカウントでは使えません。⚙ AI設定の「一覧取得」で選び直してください": "This model is not available for this ChatGPT account. Choose again with \"Fetch list\" in ⚙ AI settings.", "サインインが取り消されました": "Sign-in was cancelled", "ChatGPT のプランを使うには、koma serve が表示した URL（?token= 付き）で開いてください": "To use the ChatGPT plan, open the URL shown by koma serve (with ?token=)." });
+Object.assign(I18N.en, { "再試行": "Retry" });
 Object.assign(I18N.en,{"構成AIの接続設定をコピー": "Copy text AI connection", "提供元・キー・接続先をコピーします。画像用モデルは別に選べます。": "Copies provider, key and endpoint. Choose an image model separately.", "接続設定をコピーしました。画像用モデルを選んでください。": "Connection copied. Choose an image model."});
 Object.assign(I18N.zhTW,{"構成AIの接続設定をコピー": "複製文字AI連線設定", "提供元・キー・接続先をコピーします。画像用モデルは別に選べます。": "複製供應商、金鑰與端點。圖片模型可另行選擇。", "接続設定をコピーしました。画像用モデルを選んでください。": "已複製連線設定。請選擇圖片模型。"});
 Object.assign(I18N.zhCN,{"構成AIの接続設定をコピー": "复制文字AI连接设置", "提供元・キー・接続先をコピーします。画像用モデルは別に選べます。": "复制提供商、密钥和端点。图片模型可单独选择。", "接続設定をコピーしました。画像用モデルを選んでください。": "连接设置已复制。请选择图片模型。"});
@@ -15167,7 +15202,7 @@ const TEXT_PROVIDERS = {
   compatible: { label:'OpenAI互換（自分で指定）', kind:'oai',  base:'',                          model:'',                   cors:'?'    }
 };
 // ChatGPT のプランの状態（koma serve に聞いた答えの写し。トークンは含まない）。st が null のあいだは「使えない」とみなす
-const CGPT = { st:null, err:null, poll:null, loading:false };
+const CGPT = { st:null, err:null, poll:null, loading:false, limitReached:false };
 const IMAGE_PROVIDERS = {
   ''        : { label:'使わない（プロンプトをコピーして手元のAIで）', kind:'', base:'', model:'' },
   openai    : { label:'OpenAI（gpt-image）', ...AI_DEFAULTS.image.openai },
@@ -15378,10 +15413,15 @@ async function cgptSignOut(){
 }
 // 表示の言語は、ほかの画面と同じく i18nObserve が訳す（日本語のときは触らない）
 function cgptWelcome(){ const m=$('cgpt-welcome'); if(m) m.hidden=false; }
-function cgptLimit(){ const m=$('cgpt-limit'); if(m) m.hidden=false; }
+function cgptLimit(){ CGPT.limitReached=true; const m=$('cgpt-limit'); if(m) m.hidden=false; }
 // 構成AIの1回の生成を koma serve に頼む。答えは確定した文章だけ（completed まで受け取ったもの）
 async function callChatGPT(sys, user, model){
   if (!cgptAvailable()) throw new Error(t('ChatGPT のプランは、koma serve で開いたときだけ使えます（HTML を直接開いた版では使えません）'));
+  if (CGPT.limitReached){
+    cgptLimit();
+    const x = new Error(t('ChatGPT のプランの利用上限に達しました。ChatGPT の設定（Manage usage）で、利用状況と上限を確かめてください'));
+    x.code='USAGE_LIMIT'; throw x;
+  }
   const r = await cgptCall('POST', 'responses', { model: model||'', instructions: sys, input: user });
   if (r.ok) return needText(r.text, r.status);
   const e = r.error || {};
@@ -16073,9 +16113,9 @@ async function runPlan(){
 // keep（コマ割りを保つか）は呼ぶ側が決めて渡す。plan は構成AIの応答（信用しないデータ）のことが
 // あるので、その中の keepTemplate では決めない（#235）。省略時は画面の設定に従う
 function applyPlan(plan, keepArg){
-  if (!plan || !Array.isArray(plan.panels))
-    return { ok:false, error:{ code:'MISSING_ARG', message:'panels が必要です',
-             hint:'templates でコマ数を確認してから渡してください' } };
+  // AI の返答や操作層の引数は信用しない。全コマを検査してから作品に触れる。
+  const input=checkPlanInput(plan);
+  if (!input.ok) return { ok:false, error:{ code:input.code, message:input.message, hint:input.hint } };
   // 利用者が選んだコマ割りを、AIの都合で勝手に差し替えない。
   // 保つ場合はテンプレートに触らず、いまの形のまま中身だけ入れる
   const keep = keepArg != null ? !!keepArg : !!AI.cfg.keepTpl;
@@ -16686,6 +16726,7 @@ $('cgpt-add').onclick     = ()=>{ if(readAIForm()) cgptSignIn(true); };
 $('cgpt-signout').onclick = ()=>cgptSignOut();
 $('cgpt-welcome-ok').onclick = async ()=>{ $('cgpt-welcome').hidden=true; await cgptCall('POST', 'welcomed', {}); cgptRefresh(); };
 $('cgpt-limit-close').onclick = ()=>{ $('cgpt-limit').hidden=true; };
+$('cgpt-limit-retry').onclick = ()=>{ $('cgpt-limit').hidden=true; CGPT.limitReached=false; };
 $('ai-i-clear').onclick = ()=>{ $('ai-i-key').value=''; readAIForm(); aimsg('ai-i-msg','キーを消去しました','ok'); };
 $('g-notext').onclick = ()=>{ AI.cfg.noText=!AI.cfg.noText; AI.save(); syncAIForm(); };
 $('g-ip').onclick     = ()=>{ AI.cfg.avoidIP=!AI.cfg.avoidIP; AI.save(); syncAIForm(); };
@@ -17442,12 +17483,14 @@ const KomaAPI = (()=>{
       if (a.addAccount!==undefined && typeof a.addAccount!=='boolean') return err('BAD_ARG','addAccount は true か false です','別の ChatGPT アカウントを足すときだけ true');
       const r = await cgptCall('POST', 'login', { addAccount: a.addAccount===true });
       if (!r.ok) return err(r.error.code||'SIGNIN_FAILED', r.error.message, r.error.hint);
+      CGPT.limitReached = false;
       await cgptRefresh();
       return ok({ url: r.url, hint:'この URL を人がブラウザで開いて、ChatGPT にサインインします。終わったら aiStatus（get）の chatgpt.signedIn・plan で確かめてください' });
     }
     const r = await cgptCall('POST', 'logout', {});
     await cgptRefresh();
     if (!r.ok) return err(r.error.code||'SIGNOUT_FAILED', r.error.message, r.error.hint);
+    CGPT.limitReached = false;
     return ok({ revoked: !!r.revoked, hint: r.revoked ? undefined : 'ChatGPT 側での取り消しを確かめられませんでした。ChatGPT の設定で、このアプリの接続を外してください' });
   };
   const cgptSummary = ()=>{
@@ -18433,7 +18476,11 @@ const KomaAPI = (()=>{
           if (a.keepTemplate!==undefined) AI.cfg.keepTpl = a.keepTemplate;
           let raw;
           try{ raw = await callText(planSystemPrompt(), planUserMessage(a.theme.trim())); }
-          catch(e){ AI.cfg.keepTpl = keepBak; return err('PLAN_FAILED','構成を作れませんでした: '+e.message,'AI設定・モデル名・接続を確認してください'); }
+          catch(e){
+            AI.cfg.keepTpl = keepBak;
+            if (e.code==='USAGE_LIMIT') return err('USAGE_LIMIT', e.message, 'ChatGPT の設定（Manage usage）で利用状況を確かめてください');
+            return err('PLAN_FAILED','構成を作れませんでした: '+e.message,'AI設定・モデル名・接続を確認してください');
+          }
           AI.cfg.keepTpl = keepBak;
           let plan;
           try{ plan = extractJSON(raw); }

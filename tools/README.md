@@ -192,6 +192,7 @@ node src/cli.mjs reset                    # セッションを消す
 - 拡張子は、書き出す形式に合うものだけです。`png`・`plan`・`mask` は `.png`、`zip`・`frames`・素材の ZIP は `.zip`、`planjson`・`motion`・作品ファイル（`project save`）は `.json`、ほかは形式の名前（`.pdf`・`.gif`・`.webm`・`.mp4`・`.html`・`.svg`）。合わなければ `BAD_OUT_EXT` で断り、何も書きません。
 - 既にあるファイルは、`overwrite:true`（CLI は `--overwrite`）を付けたときだけ上書きします。付けないと `OUT_EXISTS` で、中身は変わりません。
 - リンク（シンボリックリンク）には書きません（`BAD_OUT_PATH`）。`overwrite:true` でも同じです。
+- 確かめたあと（生成を待つ間など）に保存先をリンクへ入れ替えられても、リンクの先には書きません（#231）。上書きは、同じフォルダの一時ファイルに書いてから名前を付け替えて置き換えます（元のファイルの権限は引き継ぎます）。入れ替えに気づいたときは `BAD_OUT_PATH`（上書きしないときは `OUT_EXISTS`）で断ります。守るのは保存先のファイル名そのものの入れ替えで、親フォルダそのものの入れ替えは守りません。
 - `dryRun:true` でも、この3つと保存先の有無を確かめます。
 
 ### AI設定（GUIなしで変える）
@@ -344,8 +345,10 @@ node test/hosted-ai-storage-88.mjs # 配布サイト版では AI の設定（kom
 node test/serifd-label.mjs # 書体 serifD の表示名「ペン字風」。旧版（表示名「飾り明朝」）の作品を開いても書体は Zen Kurenaido のまま。8言語
 node test/image-deadline-r3.mjs # 画像の取り込みの処理期限（監査R3）。返ってこない復号・分解を期限で止め、後片付けをして IMAGE_TIMEOUT。作品は変わらず、あとで入れ直せる
 node test/serve-relay-headers.mjs # koma serve の AI 中継（/api/ai）の返事をページとして開かせない。HTML・SVG は octet-stream、全返事に CSP sandbox と nosniff。AI 機能は中継で動く
+node test/relay-bytes-228.mjs     # 中継は画像の返事をバイト列のまま返す（PNG・JPEG・WebP・GIF・512KB）。Content-Type・CSP sandbox・nosniff は保つ（#228）
 node test/sec236-frame-deny.mjs   # koma serve の画面をほかのサイトの iframe に埋め込ませない（#236）。frame-ancestors 'none' と X-Frame-Options: DENY。普通に開く使い方・同期・中継は変わらない
 node test/m17-outpath.mjs # 書き出し先の決まり（M-17）。拡張子は形式に合うものだけ・既にあるファイルは overwrite のときだけ上書き・リンクには書かない。CLI・MCP の書き出し口すべて
+node test/outpath-race-231.mjs # 確かめたあとの保存先の入れ替え（#231）。生成を待つ間・置き換える直前にリンク・ハードリンクへ入れ替えても、相手のファイルは変わらない。3つの入口と spec --svg・本物の生成（監査での再現）
 node test/sec235-keep-template.mjs # 構成AIの応答の keepTemplate で「コマ割りを保持する」を上書きさせない（#235）。保持 true ならコマ割りと画像を保つ・Undo で戻る。操作層の引数で明示した keepTemplate は効く・action:plan は応答の keepTemplate を返さない
 node test/export-fonts-216.mjs # 書き出す前に Web 書体を待つ（#216）。表示していないページの書体も PNG・ZIP・動くコマの HTML に使われる。届かなければ上限で止め、fontsMissing とお知らせ
 node test/ai-key-note-r2.mjs # API キーの欄の上の案内（監査R2・案D）。file:// では4点すべて、koma serve では「ほかの HTML から読まれる」を除いて出す。公開サイト版には出ない
@@ -374,8 +377,9 @@ node test/sec03-image-limits.mjs # SEC-03/04。画像の取り込みの上限（
 node test/paint-incremental-237.mjs # #237 手描きのプレビュー。線を60本描いても1回のペンの移動で描くのは今の線だけ（全画面・コマ・紙面・消しゴム）、表示は全部を描き直した絵と同じ。KOMA_STUDIO_BASE に直す前の studio.html を渡すと、プレビューと確定した絵を画素まで比べる
 node test/sec05-external-send.mjs # SEC-05。AI が URL で返した画像の宛先（https だけ・手元や内部は断る・転送は追わない）、送るものの案内、開いただけでは送らない
 node test/file-work-save-258.mjs # #258。file:// では作品を localStorage・IndexedDB に置かない（ほかのローカル HTML から読めない）。未保存の表示・閉じるときの確認・5分おきの案内。選んだファイルへの自動の上書き（模擬の showSaveFilePicker）・書けないときは知らせて未保存に戻す・名前を付けて保存・開いたファイルへの自動保存。API が無いブラウザはダウンロード。前の版の作品の3つの選択と、壊れたデータを消さないこと。手描きの下書き。英語・スマホ幅。配布サイト版と koma serve は今までどおり（写真は KOMA_WORKSAVE_OUT）
-node test/chatgpt-plan-262.mjs # #262。koma serve の ChatGPT のプラン（ブラウザなし）。偽の認証サーバーと偽の Responses で、入口の門番（同期のトークン・同じ配信元）、初回登録の問い（dynamic_agent_client・127.0.0.1 の戻り先・PKCE）、state・ID トークン（nonce・宛先・署名）の確認、保存の権限（0700・0600）、stream:true・store:false、各エラー（利用上限・対象外・途中で切れた・503 の送り直し）、更新トークンの入れ替わり（同時の要求・別の koma serve でも1回）、サインアウトの取り消し、答えにトークンが無いこと
-node test/chatgpt-plan-ui-262.mjs # #262。画面から ChatGPT のプランを使う（koma serve・本物のブラウザ）。提供元とカード、別のタブでのサインイン、初回の説明は1回だけ、Using ChatGPT plan と Manage usage、構成AI・applyPlan plan・接続テスト、利用上限の案内、サインアウト、画面にトークンが出ない・外へ送らない、HTML を直接開いた版とトークンの無い URL では使えない
+node test/chatgpt-plan-262.mjs # #262。koma serve の ChatGPT のプラン（ブラウザなし）。偽の認証サーバーと偽の Responses で、入口の門番（同期のトークン・同じ配信元）、初回登録の問い（dynamic_agent_client・127.0.0.1 の戻り先・PKCE）、state・ID トークン（nonce・宛先・署名・期限。期限の無いものは拒否）の確認、再認証の URL にメール・ID トークンを載せない、保存の権限（0700・0600）、stream:true・store:false、各エラー（利用上限・対象外・途中で切れた・503 の送り直し）、更新トークンの入れ替わり（同時の要求・別の koma serve でも1回）、サインアウトの取り消し、答えにトークンが無いこと
+node test/chatgpt-plan-ui-262.mjs # #262。画面から ChatGPT のプランを使う（koma serve・本物のブラウザ）。提供元とカード、別のタブでのサインイン、初回の説明は1回だけ、Using ChatGPT plan と Manage usage、構成AI・applyPlan plan・接続テスト、利用上限の案内（閉じても「再試行」まで送らず、操作層は USAGE_LIMIT）、サインアウト、画面にトークンが出ない・外へ送らない、HTML を直接開いた版とトークンの無い URL では使えない
+node test/siwc-signout-race.mjs # #262。サインアウトとトークン更新・認証の戻りが重なっても、保存済みトークンが復活しない（サインアウトの印を順番待ちの下で確かめ、取り消した試みで発行済みのトークンは取り消す。初回認証の途中のサインアウトも含む）
 node test/sec234-file-key.mjs # #234・#255。file:// では API キーと接続先を保存せず、保存領域にあっても使わない（この回の記憶だけ）。ほかのローカル HTML が saveKey・偽のキー・提供元と接続先を書き換えても、キーは保存されず攻撃元へ送らない。旧版の保存キーは使わずに消して1回知らせる。aiStatus set saveKey:true は BAD_STATE。koma serve は今までどおり
 node test/make-evidence.mjs  # 切り抜きの比較画像を作り直す（docs/evidence/）
 node test/sync.mjs       # 同期サーバー。2画面での同時編集と競合

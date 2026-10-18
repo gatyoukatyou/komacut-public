@@ -2815,6 +2815,39 @@ export function checkPlanLayers(plans, keptCounts, count){
   return { ok:true };
 }
 
+/** AI構成と操作層の入力を、作品とUndoを変える前に検証する。 */
+export function checkPlanInput(plan){
+  if (!plan || !Array.isArray(plan.panels))
+    return { ok:false, code:'MISSING_ARG', message:'panels が必要です',
+             hint:'templates でコマ数を確認してから渡してください' };
+  if (plan.panels.length === 0)
+    return { ok:false, code:'BAD_PLAN', message:'構成にコマがありません',
+             hint:'1コマ以上の構成を渡してください' };
+  if (plan.panels.length > PANELS_MAX_PER_PAGE)
+    return { ok:false, code:'TOO_MANY_PANELS', message:`構成は ${PANELS_MAX_PER_PAGE} コマまでです`,
+             hint:'構成を短くしてからやり直してください' };
+  const maxLines = 100; // 吹き出しはページ直置きもあるため、層の30件上限とは別に制限する
+  for (let i=0;i<plan.panels.length;i++){
+    const pl=plan.panels[i];
+    if (!pl || typeof pl!=='object' || Array.isArray(pl) ||
+        (pl.prompt!=null && typeof pl.prompt!=='string') ||
+        (pl.lines!=null && !Array.isArray(pl.lines)))
+      return { ok:false, code:'BAD_PLAN', message:`${i+1}コマ目の構成が不正です`,
+               hint:'構成を作り直してください' };
+    if ((pl.lines||[]).length > maxLines)
+      return { ok:false, code:'TOO_MANY_LINES', message:`${i+1}コマ目の台詞が多すぎます（上限 ${maxLines} 行）`,
+               hint:'台詞を減らしてからやり直してください' };
+    for (const ln of pl.lines||[]){
+      if (!ln || typeof ln!=='object' || Array.isArray(ln) ||
+          (ln.kind!=null && typeof ln.kind!=='string') ||
+          (ln.text!=null && typeof ln.text!=='string'))
+        return { ok:false, code:'BAD_PLAN', message:`${i+1}コマ目の台詞が不正です`,
+                 hint:'構成を作り直してください' };
+    }
+  }
+  return { ok:true };
+}
+
 /* applySpec が組み立てた「最終構成」（ページ配列）を、作品へ反映する前に検証する。
    副作用のない純粋関数なので、これを通ってから一括で採用できる。見るもの：
      - 各コマの層数が上限に収まっているか（layersWithinLimit）

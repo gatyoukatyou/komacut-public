@@ -180,7 +180,12 @@ if (cmd === 'spec') {
       if (bad) { out(bad); process.exit(1); }
       dests.push(dest);
     }
-    const files = dests.map((dest, i) => writeOut(dest, specToSvg(spec, i), { overwrite: OVERWRITE }));
+    const files = [];
+    for (const [i, dest] of dests.entries()) {
+      const changed = writeOut(dest, specToSvg(spec, i), { overwrite: OVERWRITE });   // 確かめたあとに保存先が変わっていたら断る（#231）
+      if (changed) { out({ ...changed, written: files }); process.exit(1); }
+      files.push(path.resolve(dest));
+    }
     out({ ok: true, browser: false, files });
     process.exit(0);
   }
