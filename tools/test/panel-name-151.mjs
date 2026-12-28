@@ -4,7 +4,7 @@
  * C. 仕様：state format:"spec" に出る（名前があるコマだけ）・applySpec で入る／無ければ消える
  * D. 保存：作業ファイルに残る。名前が壊れた旧ファイルも断らずに整えて開く
  * E. 表示：紙面の目印・コマ割りのみの PNG・選択中の案内（HTML を実行しない）・「〜の中に収める」・レイヤー一覧・
- *    ページの層の一覧・形の編集の札・AI のネーム一覧。話を入れ替えると名前も一緒に動く
+ *    ページの層の一覧・形の編集の札・AI のネーム一覧。話を入れ替えると名前も一緒に動く。テンプレートを当て直しても名前は残る
  * F. 入力欄：選んだコマの名前と「コマ N」の案内を出す。確定で1段だけ undo を積み、変わらなければ積まない。英語の画面
  * 使い方: KOMA_CHROMIUM=<chromeのパス> node tools/test/panel-name-151.mjs
  */
@@ -122,7 +122,7 @@ try {
   const e = await page.evaluate(async () => {
     const out = {};
     await KomaAPI.call('project', { action: 'clear' });
-    await KomaAPI.call('applyTemplate', { templateId: 'v4' });
+    await KomaAPI.call('applyTemplate', { templateId: 'v4', keepContent: false });   // 名前は中身と一緒に残るので、残さずに当て直す
     const ids = state.panels.map(p => p.id);
     await KomaAPI.call('setPanel', { panelId: ids[0], name: '<img src=x onerror="window.__xss=1">' });
     await KomaAPI.call('setPanel', { panelId: ids[1], name: 'オチ' });
@@ -162,6 +162,13 @@ try {
     out.moved = state.panels.map(p => p.name || '');
     out.cardsAfter = [...document.querySelectorAll('#ai-cards .aicard')].map(c => (c.querySelector('.ai-pname') || {}).textContent || '');
     await KomaAPI.call('project', { action: 'ui', mode: 'hand' });
+    // テンプレートを当て直しても（中身を残す既定）名前は中身と一緒に残る。中身を残さなければ消える
+    await KomaAPI.call('applyTemplate', { templateId: 'v4' });
+    out.tplKeep = state.panels.map(p => p.name || '');
+    await KomaAPI.call('applyTemplate', { templateId: 'v3' });
+    out.tplFewer = state.panels.map(p => p.name || '');
+    await KomaAPI.call('applyTemplate', { templateId: 'v4', keepContent: false });
+    out.tplFresh = state.panels.every(p => !('name' in p));
     return out;
   });
   const xname = '<img src=x onerror="window.__xss=1">';
@@ -174,12 +181,14 @@ try {
   check(e.frame.aux === 'オチ' && /^オチ \d+×\d+px$/.test(e.frame.hud), '形の編集：パレットの見出しと寸法の札も名前', JSON.stringify(e.frame));
   check(e.pageLayers.some(s => s.startsWith('オチ（コマ）')) && e.pageLayers.some(s => s.startsWith('コマ 3（コマ）')), 'ページの層の一覧：名前があれば名前', JSON.stringify(e.pageLayers));
   check(e.cards[0] === xname && e.cards[1] === 'オチ' && e.cards[2] === '', 'AI のネーム一覧：番号の横に名前（無ければ出さない）', JSON.stringify(e.cards));
+  check(JSON.stringify(e.tplKeep) === JSON.stringify(e.moved) && JSON.stringify(e.tplFewer) === JSON.stringify(e.moved.slice(0, 3)) && e.tplFresh,
+    'テンプレートを当て直しても名前は中身と一緒に残る（中身を残さなければ消える）', JSON.stringify([e.moved, e.tplKeep, e.tplFewer, e.tplFresh]));
   check(JSON.stringify(e.moved) === JSON.stringify([xname, '', '', 'オチ']) && e.cardsAfter[3] === 'オチ', '話を入れ替えると、名前も話と一緒に動く', JSON.stringify(e.moved));
 
   console.log('--- F. 入力欄 ---');
   const f1 = await page.evaluate(async () => {
     await KomaAPI.call('project', { action: 'clear' });
-    await KomaAPI.call('applyTemplate', { templateId: 'v4' });
+    await KomaAPI.call('applyTemplate', { templateId: 'v4', keepContent: false });   // 名前は中身と一緒に残るので、残さずに当て直す
     await KomaAPI.call('setPanel', { panelId: state.panels[1].id, name: 'オチ' });
     state.sel = { kind: 'panel', i: 1 }; syncInspector(); render();
     openPalette('pal-adjust');

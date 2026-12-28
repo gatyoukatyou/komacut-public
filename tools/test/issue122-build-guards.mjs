@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildStudio, renderStudio, writeStudioAtomically } from '../build.mjs';
+import { buildStudio, renderStudio, studioModels, writeStudioAtomically } from '../build.mjs';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'komacut-build-'));
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -22,6 +22,10 @@ const template = `<!doctype html><script>\n  ${marker}\n  // note: core goes her
 function fixture({ source = template, sourceCore = core } = {}){
   fs.mkdirSync(path.dirname(corePath), { recursive:true });
   fs.mkdirSync(path.dirname(lightPath), { recursive:true });
+  const modelDir = path.join(root, 'docs/figure3d/models');
+  fs.mkdirSync(modelDir, { recursive:true });
+  for (const k of ['sword', 'flower', 'book', 'bag', 'shield'])
+    fs.copyFileSync(path.join(repoRoot, 'docs/figure3d/models', `prop-${k}.glb`), path.join(modelDir, `prop-${k}.glb`));
   fs.writeFileSync(corePath, sourceCore);
   fs.writeFileSync(templatePath, source);
   fs.writeFileSync(lightPath, '<svg>light</svg>');
@@ -90,6 +94,7 @@ try{
   const currentBuild = renderStudio({
     core:fs.readFileSync(path.join(repoRoot, 'src/core.mjs'), 'utf8'),
     template:fs.readFileSync(path.join(repoRoot, 'src/studio.template.html'), 'utf8'),
+    models:studioModels(repoRoot),
     logos:{
       light:fs.readFileSync(path.join(repoRoot, 'assets/brand/logo/komacut-logo-light.svg')),
       dark:fs.readFileSync(path.join(repoRoot, 'assets/brand/logo/komacut-logo-dark.svg'))
@@ -122,6 +127,19 @@ try{
   fixture({ source: template.replace('</script>', 'function local(){\n  const CORE_SENTINEL=2; return CORE_SENTINEL;\n}\n</script>') });
   buildStudio(root);
   console.log('PASS a same-named local variable inside a function does not block the build');
+
+  // 持ち物の5種 GLB が1つでも欠けていたり空だったりしたら、ビルドを失敗させて前の studio.html を壊さない
+  for (const [label, breakFn] of [
+    ['missing prop GLB', f => fs.unlinkSync(f)],
+    ['empty prop GLB', f => fs.writeFileSync(f, '')],
+  ]){
+    fixture();
+    fs.writeFileSync(outputPath, 'previous studio artifact');
+    breakFn(path.join(root, 'docs/figure3d/models/prop-shield.glb'));
+    assert.throws(() => buildStudio(root), /持ち物の GLB/, label);
+    assert.equal(fs.readFileSync(outputPath, 'utf8'), 'previous studio artifact', `${label}: old artifact remains`);
+    console.log(`PASS ${label}; prior studio.html remains intact`);
+  }
 
   console.log('PASS invalid fixtures never replace the existing artifact');
 } finally {

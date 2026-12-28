@@ -1,116 +1,124 @@
 # AGENTS.md
 
-このリポジトリで作業する AI エージェント向けの指示です。
+Komacut の開発に参加する人と、その人が使う AI エージェント向けの約束です。組み立て方・試験の回し方・守る決まりを書きます。
 
-## 最優先：共通設計原則
+[English summary](#english-summary)
 
-**[`docs/ai-native-principles.md`](docs/ai-native-principles.md) を必ず読んでから設計・実装してください。**
-この文書が正本です。要旨は次のとおり。
+## まず読むもの：設計の考え方
 
-> すべての開発物は AI と人が同一機能を操作できる構造にする（AI-Native）。
-> GUI にしか存在しない機能を作らない。ロジックは UI から分離し、CLI / API 等の
-> 非GUI操作経路と JSON での状態取得を必ず用意する。エラーは機械可読にし、
-> 操作は冪等にする。検証は書き込み前に済ませ、undo は検証後に1段だけ積む。
-> 失敗時は履歴を積まず、部分適用後の `ok:false` は禁止する。
-> MCP 化は手段の一つであり必須ではない。
-> 設計提案時はこの原則の充足状況と、満たせない場合の制約を明示すること。
+**[`docs/ai-native-principles.md`](docs/ai-native-principles.md) を読んでから設計・実装してください。** 要旨は次のとおりです。
 
-新しい機能を足すときは、**GUI と同時に操作層（`KomaAPI`）にも口を用意**してください。
-GUI からしか呼べない機能を作らないこと。
+- AI と人が、同じ機能を同じように操作できる作りにする。画面にしか無い機能を作らない。
+- ロジックは画面から分け、画面を使わない操作の口（操作層 `KomaAPI`・CLI・MCP）と、JSON での状態の取得を用意する。
+- エラーは機械で読める形（コードと文）で返す。操作は何度行っても同じ結果になるようにする。
+- 確かめてから書き込む。元に戻す（undo）の履歴は、確かめたあとに1段だけ積む。失敗したときは履歴を積まず、途中まで変えたうえで `ok:false` を返すことはしない。
 
-**操作口の総数は20を上限の目安とします。新設は、統合によって枠を空けた場合に限ります。**
-ふだんは動詞を増やさず、既存の動詞に `action` を足す形で拡張してください（例：`assets` の `generate` / `cutout`）。
-いまの動詞は18個です（18個目は人形（マネキン）の `figure`。#76）。
-一覧と数の期待値は `tools/test/lib/verbs.mjs` が正本です。試験に動詞の数を数字で書かないこと。
+新しい機能を足すときは、**画面と同時に、操作層（`KomaAPI`）にも口を用意**してください。
 
-動詞の分け方の基準：**1つの命令は1種類の対象を扱う。操作はその対象の取得・追加・変更・削除に限る。**
-性質の違う操作を1つの命令に詰め込まない（例：吹き出しの足す・変える・消すは `balloon` の `action`）。
+### 操作層の命令（動詞）
 
-動詞を足す・消す・改名するときは、次の3箇所を揃えます（MCP の登録は `describe` から自動では作られません）。
-一致は `tools/test/verbs-sync.mjs` が確かめます。
+- 命令の数は 20 を上限の目安にしています。ふだんは命令を増やさず、今ある命令に `action` を足して広げてください（例：`assets` の `generate`・`cutout`）。一覧と数の正本は `tools/test/lib/verbs.mjs` です。試験に命令の数を数字で書かないでください。
+- 1つの命令は1種類の対象を扱い、その対象の取得・追加・変更・削除に限ります（例：吹き出しの足す・変える・消すは `balloon` の `action`）。
+- 命令を足す・消す・名前を変えるときは、次の3か所をそろえます。一致は `tools/test/verbs-sync.mjs` が確かめます。
+  1. `src/studio.template.html` の `KomaAPI`（`const V`）：定義の正本
+  2. `tools/src/mcp.mjs` の引数の形 `S` と説明 `DOCS`：MCP への登録
+  3. `tools/src/driver.mjs` の `MUTATING`：CLI・MCP が作業ファイルに保存するかの判定（漏れると変更が保存されません）
+- 中身を消す・置き換えることがある命令には `destructive:true` を付けます。条件で変わるなら `destructiveIf` に条件をデータで書きます。`describe` と dryRun の判定は、どちらもこの定義から作られます。
+- `action` のように決まった値から選ぶ引数は、`args` に `oneOf([...], '（注記）')` で一覧を1か所だけ書きます。値を足したら `tools/src/mcp.mjs` の `S` の `z.enum` もそろえます。一致は `tools/test/action-choices.mjs` が確かめます。
 
-1. `src/studio.template.html` の `KomaAPI`（`const V`）… 定義の正本
-2. `tools/src/mcp.mjs` の引数スキーマ `S` と説明 `DOCS` … MCP への登録
-3. `tools/src/driver.mjs` の `MUTATING` … CLI/MCP が作業ファイルに保存するかの判定（漏れると変更が保存されない）
-
-破壊的になりうる動詞は `destructive:true` を付け、条件で変わるなら `destructiveIf` に条件をデータで書きます
-（配列の要素どうしは「または」、要素の中は「かつ」。値は候補の配列、`'*'` は「渡したら」。判定は `defaults` を補ってから）。
-`describe` と dryRun の判定は、どちらもこの定義から導かれます。
-
-`action` のように決まった値から選ぶ引数は、`args` に `oneOf([...], '（注記）')` で一覧を1か所だけ書きます。
-`describe` の引数説明と、一覧にない値を渡したときの `BAD_ACTION` の案内は、ここから作られます。
-値を足したら `tools/src/mcp.mjs` の `S` の `z.enum` も揃えます。一致は `tools/test/action-choices.mjs` が確かめます。
-
-## このリポジトリの構成
+## リポジトリの構成
 
 | ファイル | 役割 |
 | :--- | :--- |
-| `src/core.mjs` | **中核（正本）。** DOM非依存。ブラウザと Node の両方から使う |
+| `src/core.mjs` | **中核（正本）。** DOM に依存しない。ブラウザと Node の両方から使う |
 | `src/studio.template.html` | 画面と操作層 |
-| `studio.html` | **生成物。** `node tools/build.mjs` で作る。直接編集しないこと |
-| `docs/ai-native-principles.md` | 共通設計原則（正本） |
-| `docs/versioning.md` | アプリ版の運用（版上げ手順・変更記録） |
-| `tools/` | **ローカル版。** CLI（`koma`）、MCP サーバー、同期サーバー。`tools/README.md` 参照 |
+| `studio.html` | **生成物。** `node tools/build.mjs` で作る。直接編集しない |
+| `tools/` | CLI（`koma`）・MCP サーバー・同期サーバー（`koma serve`）・組み立て・試験。使い方は [`tools/README.md`](tools/README.md) |
+| `tools/test/` | 試験。見本の画像は `tools/test/fixtures/` |
+| `docs/ai-native-principles.md` | 設計の考え方（正本） |
+| `docs/image-limits.md` | 画像の取り込みの上限と、その根拠 |
+| `docs/workflow/recipes/` | AI エージェントで1話を組み立てるときの手順書と、見本のポーズパック |
+| `CHANGELOG.md` | 利用者向けの変更の記録 |
 
-
-## `studio.html` を触るときの注意
-
-- **`studio.html` を直接編集しないこと。** 生成物です。`src/core.mjs` か
-  `src/studio.template.html` を直し、`node tools/build.mjs` で作り直します
-- **ロジックは `src/core.mjs` に置くこと。** DOM や Canvas に触れないものは全部そちらです。
-  ブラウザ無しで動く範囲が広いほど、AI から使うときのコストが下がります
-- **外部ライブラリを増やさないこと。** ZIP も GIF も自前実装しています。単一ファイルで完結することが価値です
-- **テンプレート定義のポリゴンは複製してから使うこと。** 参照のまま渡すと変形操作で定義自体が壊れます
-- **コマ番号は読み順から計算されます**（`sortPanelsForReading`）。配列の索引を外部識別子に使わず、`id` を使ってください
-- 実体の識別子（`p1` `o3` `pg2`）は並べ替えでも変わりません。索引は変わります
-- **操作の節は、左右のドックに並ぶパレット（`section.palette`）に入っています。** 畳んだパレットの中身は
-  高さ0になるので、試験で高さを測るときは先に `openPalette(id)` か `openSection(名前)` で開いてください
-  （旧タブ名を受け取る `showTab()` も互換で残っています）。節は `h3.dataset.sec` で名前引きできます
-- **原稿の拡大・回転・移動は表示だけの変形**（`VIEW`）で、書き出す絵は変わりません。
-  画面座標から原稿座標への変換は `ptFromEvent` が担います。回すと `getBoundingClientRect` は
-  外接矩形を返すので、幅で割ってはいけません
-- **画面の好みを保存する関数を、部品を組み立てる前に呼ばないこと。** 空の欄の値を
-  好みとして保存してしまいます（関数宣言は巻き上げられるので `typeof f === 'function'` では防げません）
-- **アプリ版は `src/core.mjs` の `APP_VERSION` が正本。** ヘッダー表示と `describe` の
-  `appVersion` はそこから取る。更新時は `docs/versioning.md` に従い、版上げと変更記録を同じPRに入れる
-
-## 検証のしかた
-
-ヘッドレス Chromium で実際に動かして確認してください。Chromium の場所は `KOMA_CHROMIUM` で指定します。
+## 組み立て方
 
 ```bash
-cd tools && npm ci          # 新しい作業コピー・コンテナでは先に依存を入れる
-export KOMA_CHROMIUM=…      # クラウドのコンテナ：/opt/pw-browsers/chromium-1194/chrome-linux/chrome
-                            # 手元の Mac など：Playwright が入れた Chromium（npx playwright install chromium）の実行ファイル
+cd tools && npm ci       # 依存を入れる（新しい作業コピーでは先に）
+cd .. && node tools/build.mjs   # src/ から studio.html を作る
 ```
 
-`KOMA_CHROMIUM` が無いと、試験はクラウドのコンテナの既定のパスを探します。手元ではそのパスが無いので、多くの試験が落ちます。
+- **`studio.html` を直接編集しないでください。** `src/core.mjs` か `src/studio.template.html` を直し、`node tools/build.mjs` で作り直して、両方をコミットします。CI は組み立て直した `studio.html` がコミットと同じかを確かめます。
+- 組み立ては、同じソースからは同じ中身になります。日時やコミットの番号を埋め込まないでください。
+- **外部のライブラリを増やさないでください。** ZIP も GIF も自前で実装しています。1つの HTML ファイルで完結することが、このアプリの価値です。
 
-試験は `tools/test/` にあります（`tools/README.md` の「動作確認」を参照）。
+## 試験の回し方
 
-**例外を黙って捨てないこと。** 空の `catch` は書きません。起きるはずのない例外は、画面では `softWarn(場所, e)` に流します（`console.warn` に出し、`KOMA_WARNINGS` に残す）。ツールでは `warnStderr` で標準エラーに出します。環境によっては起きて当然の例外（保存領域が使えない・指が既に離れた など）だけ、`catch` に理由を書いて捨てます。
-試験で画面を開くときは、`tools/test/lib/page-errors.mjs` の `collectPageErrors(page, errs)` で例外と警告を同じ入れ物に集め、0件を確かめてください。待つときは固定の `waitForTimeout` ではなく、状態を待ちます（`waitForFunction`、描画の区切りなら `lib/wait.mjs` の `nextFrames`）。
+試験は `tools/test/` にあり、ヘッドレスの Chromium で実際に画面を動かして確かめます。
 
-**CI（`.github/workflows/test.yml`）の設定はありますが、非公開の間は手動実行だけです。**
-予算の都合で push / pull_request では走りません。GitHub の Actions 画面から「Run workflow」で
-実行すると、全試験が走ります（`LANG=ja_JP.UTF-8`・Chromium・Pillow を用意して `tools/test/*.mjs` を集計。
-`make-evidence.mjs` は画像生成なので除外）。公開リポジトリにしたら自動実行に戻します。
+**リポジトリの一番上のフォルダ（`studio.html` がある所）で始めます。** 準備は次のとおりです（Chromium を入れるのと `pip install` は、初めてのときだけ）。
 
-**ただし、push する前に、必ず手元でも全試験を回してください**（回しかたは `tools/README.md` の
-「全部まとめて回す」）。いまは手元の結果がすべてです。自動実行に戻したあとも、CI は保険であり、手元で気づくべき退行を後追いにする理由にはなりません。
-「小さい修正だから」は理由になりません。
-新しい作業コピーやコンテナでは、**先に `cd tools && npm ci`** が要ります。
+```bash
+cd tools                         # ここから先は tools/ の中で動かす
+npm ci                           # 依存を入れる
+npx playwright install chromium  # 試験に使う Chromium を入れる
+export KOMA_CHROMIUM="$(node -e "console.log(require('playwright').chromium.executablePath())")"   # 入れた Chromium の場所
+export LANG=ja_JP.UTF-8
+pip install Pillow pypdf         # 画像と PDF を別の実装で確かめる試験に使う
+node test/smoke.mjs              # 1本だけ回す
+```
 
-**自前実装したものは、別の実装で検証すること。** 例：自作の GIF エンコーダは
-Python の Pillow で開いて、フレーム数・ループ・遅延・内容の変化を確認しています。
-自分のコードで自分のコードを確認しても意味がありません。
+- `KOMA_CHROMIUM` は、試験に使う Chromium の実行ファイルの場所です。渡さないと、特定のコンテナ向けの既定のパスを探して、多くの試験が落ちます。手元では必ず渡してください。ほかの Chromium を使うときは、その実行ファイルのパスを渡します。
+- **全部まとめて回すとき**は、[`tools/README.md`](tools/README.md) の「全部まとめて回す」の手順を使います。この手順も `cd tools` から始まるので、**リポジトリの一番上のフォルダに戻ってから**（上の準備に続けるなら、先に `cd ..`）貼ってください。手順の中で、`KOMA_CHROMIUM` を渡していればその場所を使い、渡していなければ Playwright が入れた Chromium を探します。1本でも落ちると、終了コードが失敗になります（CI と同じ）。
+- Pillow が無いと、画像を確かめる試験は `SKIP` になります。`SKIP` の数は最後に出るので、黙って減っていないかを見てください。
+- 機械の速さや OS・書体の版で結果が変わる厳しい確かめ（`tools/test/lib/env.mjs`：描画時間の目安と、特定の Mac 環境の見本・縦書きとの比べ合わせ）は、既定では `NOTE` や `SKIP` になり失敗しません。これらも含めて合否を確かめるときは `KOMACUT_STRICT=1` を渡します。
+- 日本語の書体が無い環境では、描画を確かめる試験が落ちることがあります。CI（`.github/workflows/test.yml`）は Noto CJK を入れて、書体の名前を対応づけています。
+- 回し終えたら `git status --porcelain` が空であることを確かめてください。試験は作業コピーのファイルを書き換えません。画面写真などの証跡は一時フォルダに書きます。
+- CI は、main への push と pull request のたびに全試験を回します。CI は保険です。**pull request を出す前に、手元でも全試験を回してください。**「小さい直しだから」は理由になりません。
 
-**自分に都合のいい入力だけで確かめないこと。** 背景の切り抜きで、通ることを
-確認できる色（純マゼンタから距離129のピンク）だけを試験に選び、距離55の色で
-被写体が消える不具合を見落としました。境界に近い値を必ず入れてください。
+## 守る決まり
 
-## やらないこと
+### コード
 
-- 事実確認をしていない機能の主張をドキュメントに書かない（過去に「CanvaのSVGフレーム対応」という
-  存在しない機能を書いて手戻りが発生しています）
-- ユーザーの意向に迎合した提案をしない。反対意見があるときは根拠とともに述べる
+- **ロジックは `src/core.mjs` に置いてください。** DOM や Canvas に触れないものは全部そちらです。ブラウザ無しで動く範囲が広いほど、AI から使うときの手間が減ります。
+- **例外を黙って捨てないでください。** 空の `catch` は書きません。起きるはずのない例外は、画面では `softWarn(場所, e)` に流します（`console.warn` に出し、`KOMA_WARNINGS` に残す）。ツールでは `warnStderr` で標準エラーに出します。環境によって起きて当然の例外だけ、`catch` に理由を書いて捨てます。
+- テンプレートで決めた多角形は、写してから使ってください。そのまま渡すと、変形の操作で定義が壊れます。
+- コマの番号は読む順から計算します（`sortPanelsForReading`）。配列の位置を外への識別子に使わず、`id`（`p1`・`o3`・`pg2` など。並べ替えても変わらない）を使ってください。
+- 原稿の拡大・回転・移動は表示だけの変形（`VIEW`）で、書き出す絵は変わりません。画面の座標から原稿の座標への変換は `ptFromEvent` が行います。
+- 画面の好みを保存する関数を、部品を組み立てる前に呼ばないでください。空の欄の値を好みとして保存してしまいます。
+
+### 試験
+
+- 画面を開く試験では、`tools/test/lib/page-errors.mjs` の `collectPageErrors` で例外と警告を集め、0件であることを確かめてください。
+- 待つときは、決まった時間の `waitForTimeout` ではなく、状態を待ってください（`waitForFunction`、描画の区切りなら `tools/test/lib/wait.mjs` の `nextFrames`）。
+- **自前で実装したものは、別の実装で確かめてください。** 例：自作の GIF の書き出しは、Python の Pillow で開いて、コマ数・繰り返し・間隔・中身を確かめています。自分のコードで自分のコードを確かめても意味がありません。
+- **都合のいい入力だけで確かめないでください。** 境目に近い値を必ず入れてください。たとえば背景の切り抜きで、通ることが分かっている色だけを試すと、境目の近くの色で被写体が消える不具合を見落とします。
+- 直す前の版で落ちることも確かめてください（試験が空振りしていないこと）。
+
+### 版と変更の記録
+
+- アプリの版は `src/core.mjs` の `APP_VERSION` が正本です。画面のヘッダーと `describe` の `appVersion` はそこから取ります。
+- 利用者に届ける版を上げるときは、同じ pull request で [`CHANGELOG.md`](CHANGELOG.md) に、その版の項を日本語と英語で書きます。
+
+### 文書
+
+- 確かめていない機能の主張を、文書に書かないでください。
+- 利用者の意向に合わせるためだけの提案をしないでください。反対の意見があるときは、根拠と一緒に述べてください。
+
+### 報告
+
+- 不具合と要望は Issue で受け付けます。
+- 脆弱性は Issue に書かず、[`SECURITY.md`](SECURITY.md) の方法で知らせてください。
+
+---
+
+## English summary
+
+Guidelines for contributors to Komacut and the AI agents they use. The Japanese text above is the full version.
+
+- **Read [`docs/ai-native-principles.md`](docs/ai-native-principles.md) first.** Humans and AI must be able to use the same features. Do not build features that exist only in the UI: add an entry point to the operation layer (`KomaAPI`) together with the UI. Return machine-readable errors, validate before writing, push one undo step only after validation, and never return `ok:false` after a partial change.
+- **Operation layer verbs:** Aim for at most 20 verbs; extend existing verbs with an `action` instead of adding new ones. When you add, remove, or rename a verb, keep `KomaAPI` in `src/studio.template.html`, `S`/`DOCS` in `tools/src/mcp.mjs`, and `MUTATING` in `tools/src/driver.mjs` in sync (`tools/test/verbs-sync.mjs` checks this).
+- **Build:** Do not edit `studio.html` directly. Edit `src/core.mjs` or `src/studio.template.html`, run `node tools/build.mjs`, and commit both. Builds are deterministic. Do not add external libraries.
+- **Tests:** Start from the repository root (where `studio.html` is). Run `cd tools && npm ci`, install Chromium with Playwright, set `KOMA_CHROMIUM` to its executable, set `LANG=ja_JP.UTF-8`, and install Pillow and pypdf. To run everything, use "全部まとめて回す" in [`tools/README.md`](tools/README.md); it also starts with `cd tools`, so run it from the repository root (`cd ..` first if you are already in `tools/`). It uses `KOMA_CHROMIUM` if set, otherwise the Chromium installed by Playwright, and exits with a failure if any test fails, like CI. Strict checks sensitive to machine speed or OS/font rendering (`tools/test/lib/env.mjs`) emit `NOTE` or `SKIP` by default and are enforced only when `KOMACUT_STRICT=1` is set. Tests must not change files in the working copy. CI runs all tests on every push to `main` and every pull request, but run them locally before opening a pull request.
+- **Rules:** Keep logic in `src/core.mjs`. Do not swallow exceptions silently (use `softWarn` in the app and `warnStderr` in tools). In browser tests, collect errors with `collectPageErrors` and wait for states instead of fixed timeouts. Verify your own implementations with an independent implementation, test values near boundaries, and confirm that a new test fails without the fix.
+- **Versions:** `APP_VERSION` in `src/core.mjs` is the source of truth. When you bump a version delivered to users, add an entry to [`CHANGELOG.md`](CHANGELOG.md) in Japanese and English in the same pull request.
+- **Reports:** Use Issues for bugs and requests. Report security vulnerabilities as described in [`SECURITY.md`](SECURITY.md), not in public issues.

@@ -16,7 +16,7 @@ try{
   const pid=state.panels[0].id;
   await KomaAPI.call('balloon',{action:'add',panelId:pid,type:'bubble',text:'Round trip'});
   const balloon=state.objects[0];Object.assign(balloon,{x:123.25,y:156.75,w:210,h:140,tail:63,bold:true,size:29,autoFit:false,lineStyle:'hand'});
-  state.frameStyle='hand';state.panels[0].lock=false;P().readingOrder=state.panels.map(p=>p.id).reverse();
+  state.frameStyle='jagged';if(state.panels[1])state.panels[1].frameStyle='cloud';P().background='black';state.panels[0].lock=false;P().readingOrder=state.panels.map(p=>p.id).reverse();
   // Visible artwork with page layer behind panels; preserve actual ordering.
   P().elements.unshift(P().elements.pop());
   const png=(await KomaAPI.call('export',{what:'png',inline:true})).dataUrl;

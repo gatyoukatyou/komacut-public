@@ -12,9 +12,16 @@
  *   page = { W, H, margin } を渡すとページのピクセル座標に変換される。
  */
 
-// アプリの版番号（開発版）。画面ヘッダーの表示と describe の appVersion の正本。
-// 作品・保存データには含めない。実行中のアプリの版を示す。更新手順は docs/versioning.md。
-export const APP_VERSION = '1.0.0';
+// アプリの版番号。画面ヘッダー・describe・作品の appVersion（1.2.0 から。保存した版）の正本。更新手順は docs/versioning.md
+export const APP_VERSION = '1.2.0';
+/** 版の番号を比べる（a が新しい 1・同じ 0・古い -1・読めない null）。-beta などの付いた版は、付かない同じ番号より古い */
+export function compareAppVersion(a, b){
+  const p = s => { const m = /^(\d+)\.(\d+)\.(\d+)(-.+)?$/.exec(typeof s === 'string' ? s.trim() : ''); return m && [+m[1], +m[2], +m[3], m[4] ? 0 : 1]; };
+  const x = p(a), y = p(b);
+  if (!x || !y) return null;
+  for (let i = 0; i < 4; i++) if (x[i] !== y[i]) return x[i] > y[i] ? 1 : -1;
+  return 0;
+}
 
 /* =========================================================================
    数値の範囲と既定値の正本（#139 の 4）。画面のスライダー（min・max・初めの値）、API の検査、
@@ -39,6 +46,7 @@ export const RANGES = {
   fxRot:       { min:-45,  max:45,   def:-6 },           // 描き文字の回転（既定は画風の角度。-6 は「衝撃」）
   // ページ・作品
   gutter:      { min:0,    max:60,   def:18 },           // コマの間のミゾ
+  tierGap:     { min:0,    max:120,  def:36 },           // 段間（横向きの辺のミゾ）。無ければコマ間と同じ
   margin:      { min:0,    max:120,  def:40 },
   stroke:      { min:0,    max:20,   def:7 },            // 枠線の太さ
   radius:      { min:0,    max:40,   def:0 },            // 角の丸み
@@ -51,9 +59,12 @@ export const RANGES = {
   creditSize:  { min:30,   max:100,  def:62 },           // クレジットの大きさ（クレジット帯の高さに対する %。以前は 62 で固定）
   // 人形
   figScale:    { min:10,   max:400,  def:100 },
-  figTurn:     { min:-1,   max:1,    def:0, ui:100 },    // 体の向き・顔の左右・顔の上下（スライダーでは -100〜100）
-  figRoll:     { min:-180, max:180,  def:0 },            // 体全体の回転（へそが中心）・剣の向き
-  figYaw:      { min:0,    max:360,  def:0 },            // 体の縦軸の回転（#167。0＝ポーズのまま・180＝背中）
+  figBuild:    { min:0,    max:1,    def:0 },     // 3D人形の体型（0＝標準〜1＝肉感的）
+  figTwist:    { min:-90,  max:90,   def:0 },     // かんたんモード：体のひねり（度）
+  figBend:     { min:-30,  max:90,   def:0 },     // かんたんモード：前かがみ／反る（度）
+  figLean:     { min:-45,  max:45,   def:0 },     // かんたんモード：横に傾く（度）
+  figRoll:     { min:-180, max:180,  def:0 },            // 持ち物の向き（度）
+  figYaw:      { min:0,    max:360,  def:0 },            // 縦軸の回転のスライダー（カメラの向き。0＝正面・180＝背中）
   figMotionStep:{ min:100, max:2000, def:500 },          // コマ撮りの1枚の長さ（ミリ秒。#76 第3段階）
   // 手描き
   paintWidth:  { min:1,    max:128,  def:8 },            // API の太さの上限。画面のペンは paintWidthUi
@@ -83,7 +94,34 @@ export const rangeText = key => `${RANGES[key].min}〜${RANGES[key].max}`;
 /* 吹き出しの種類。枠のある種類だけが線種（lineStyle）を持つ */
 export const BALLOON_TYPES = ['bubble','rect','think','flash','narration','text','fx'];
 /* 書き出しの種類（export の what）。画面の API と MCP の引数が読む */
-export const EXPORT_KINDS = ['png','plan','planjson','zip','gif','svg','mask','frames','webm','pdf','html','mp4','motion'];
+export const EXPORT_KINDS = ['png','plan','planjson','zip','gif','svg','mask','frames','webm','pdf','html','mp4','motion','notes','notesmd','notespdf','colorkit'];
+/* 彩色の往復（docs/workflow/design.md §3 ①）。札（guide.json）の形と、塗った絵を戻す位置の計算 */
+export const COLORKIT_FORMAT = 'komacut-colorkit';
+export const COLORKIT_ASPECTS = ['1:1','3:2','2:3','4:3','3:4','16:9','9:16'];
+/** 絵（w×h）のまわりを白で埋めて縦横比 aspect にそろえた大きさと、絵の入る範囲 content */
+export function colorKitFrame(w, h, aspect){
+  const [a, b] = aspect ? aspect.split(':').map(Number) : [w, h], wide = w*b >= h*a;
+  const W = wide ? w : Math.round(h*a/b), H = wide ? Math.round(w*b/a) : h;
+  return { w:W, h:H, content:{ x:Math.floor((W-w)/2), y:Math.floor((H-h)/2), w, h } };
+}
+const ckBox = r => !!r && typeof r === 'object' && ['x','y','w','h'].every(k => Number.isFinite(r[k])) && r.w > 0 && r.h > 0;
+/** 札の形の問題。良ければ null */
+export function colorKitGuideProblem(g){
+  const bad = message => ({ code:'BAD_COLOR_KIT', message, hint:'彩色用に書き出した ZIP の guide.json をそのまま渡してください' });
+  if (!g || typeof g !== 'object' || g.format !== COLORKIT_FORMAT) return bad('guide.json ではありません');
+  if (g.version !== 1) return bad('この版の guide.json は読めません');
+  if (typeof g.pageId !== 'string' || !ckBox(g.box) || !ckBox(g.content) || !ckBox({ x:0, y:0, ...g.image }) || !ckBox({ x:0, y:0, ...g.size })
+    || !Array.isArray(g.panels) || !g.panels.length || g.panels.some(p => !p || typeof p.id !== 'string' || !ckBox(p.box)))
+    return bad('guide.json の項目が足りません');
+  return null;
+}
+/** 塗った絵（iw×ih）の中で、札のコマの外接矩形 box（ページの座標）に当たる範囲。fit：contain＝全体を収める・cover＝枠いっぱいに切り抜く */
+export function colorKitSource(g, box, iw, ih, fit){
+  const W = g.image.w, H = g.image.h, c = (fit === 'cover' ? Math.max : Math.min)(W/iw, H/ih), s = g.content.w/g.box.w;
+  return { x:(g.content.x + (box.x - g.box.x)*s - (W - iw*c)/2)/c, y:(g.content.y + (box.y - g.box.y)*s - (H - ih*c)/2)/c, w:box.w*s/c, h:box.h*s/c };
+}
+/** 縦横比が書き出したものと 1% より違うか */
+export const colorKitAspectOff = (g, iw, ih) => Math.abs(iw/ih/(g.image.w/g.image.h) - 1) > 0.01;
 export const FRAMED_BALLOON_TYPES = ['bubble','rect','think','flash','narration'];
 /* 新しい吹き出しの既定値（手で足す・API・applySpec で共通）。大きさと位置は置く場所で決まる */
 export const BALLOON_DEFAULTS = { lh:RANGES.balloonLh.def, cols:RANGES.balloonCols.def, tail:RANGES.balloonTail.def,
@@ -100,6 +138,9 @@ export const PLAN_BALLOON_COLS = 12;
    枠が文字より大きいとき、行（列）の長さが違うときに効く。描き文字（fx）は対象外 */
 export const BALLOON_ALIGN_H = ['left','center','right'];
 export const BALLOON_ALIGN_V = ['top','middle','bottom'];
+// 見出しの揃え（D-2）。center は値なし
+export const titleAlignOf = v => v === 'left' || v === 'right' ? v : undefined;
+export const TITLE_ALIGN_MSG = `titleAlign は ${BALLOON_ALIGN_H.join(' / ')} のどれかです`, TITLE_ALIGN_HINT = '見出しの横の揃え。null で既定 center';
 export const BALLOON_SIZE_ADD_MAX = 32;
 export const BALLOON_SIZE_PLAN_MAX = 26;
 export function addBalloonSize(w){ return Math.max(RANGES.balloonSize.min, Math.round(Math.min(BALLOON_SIZE_ADD_MAX, w / 9))); }
@@ -132,12 +173,12 @@ export function validateBalloonNumbers(patch){
   return {ok:true};
 }
 
-// Page geometry: finite and within the GUI slider ranges (RANGES.gutter/margin/stroke/radius).
+// Page geometry: finite and within the GUI slider ranges (RANGES.gutter/tierGap/margin/stroke/radius). tierGap は null（消す）も通す
 // NaN/Infinity/negative/huge values would corrupt layout math, so reject before writing (#139 の 5).
 export function validatePageNumbers(patch){
-  for (const key of ['gutter','margin','stroke','radius']){
+  for (const key of ['gutter','tierGap','margin','stroke','radius']){
     const v=patch[key];
-    if(v===undefined) continue;
+    if(v===undefined || key==='tierGap' && v===null) continue;
     if(!inRange(key, v))
       return {ok:false,code:'BAD_PAGE_NUMBER',message:`${key} は ${rangeText(key)}の数値で指定してください`,
         hint:`画面のスライダーと同じ範囲です（既定 ${RANGES[key].def}）。変更しない場合は項目を省略してください`};
@@ -238,6 +279,15 @@ export const TEMPLATES = [
     panels:[ R(.44,0,.56,.25),R(0,.25,.56,.25), R(.44,.50,.56,.25),R(0,.75,.56,.25) ] },
   { id:'v4wedge', name:'オチだけ斜め4', shapes:['v','blog'],
     panels:[ R(0,0,1,.24), R(0,.24,1,.24), BAND(.48,.48,.72,.60), BAND(.72,.60,1,1) ] },
+  // 多段（tier:段間が無い作品に当てると、段間をコマ間の2倍にする）。
+  // 斜めの大ゴマは断ち切りの印（ページの縁が基準）を使わず、余白の内側を基準に外へはみ出させる。見出し・クレジットを出し入れしても上の段とずれない
+  { id:'tier3b', name:'3段 斜め断ち切り', shapes:['v','blog'], tier:true,
+    panels:[ R(0,0,1,.22), [[.4,.22],[1,.22],[1,.57],[.4,.636]], [[0,.22],[.4,.22],[.4,.636],[0,.68]],
+             [[-.1,.691],[1.1,.559],[1.1,1.1],[-.1,1.1]] ] },
+  { id:'tier3', name:'3段 大小5コマ', shapes:['v','blog'], tier:true,
+    panels:[ R(.38,0,.62,.3), R(0,0,.38,.3), R(0,.3,1,.32), R(.62,.62,.38,.38), R(0,.62,.62,.38) ] },
+  { id:'tier4', name:'4段 大小6コマ', shapes:['v','blog'], tier:true,
+    panels:[ R(0,0,1,.2), R(.6,.2,.4,.25), R(0,.2,.6,.25), R(.4,.45,.6,.25), R(0,.45,.4,.25), R(0,.7,1,.3) ] },
 
   // ===== 正方形：追加 =====
   { id:'sq2v', name:'正方 縦2分割', shapes:['sq'], panels: cols(.5,.5) },
@@ -831,7 +881,7 @@ export function normalizeImageSize(v){
 
 export const TONES = [
   ['none','なし'],   ['white','白'],   ['black','ベタ'], ['gray','グレー'],
-  ['dotL','ドット粗'],['dotM','ドット中'],['dotS','ドット細'],['sand','砂目'],
+  ['dotL','ドット粗'],['dotM','ドット中'],['dotS','ドット細'],['dotXS','ドット極細'],['sand','砂目'],
   ['hatch','斜線'],  ['cross','クロス'],['hline','横線'],
   ['focus','集中線'],['flashW','白フラッシュ'],['speedH','流線・横'],['speedV','流線・縦'],
   ['grad','グラデ'], ['gradT','グラデ（上が濃い）'], ['gradR','放射グラデ']
@@ -839,7 +889,7 @@ export const TONES = [
 
 export const TONE_GROUPS = [
   ['地色',   ['none','white','gray','black','grad','gradT','gradR']],
-  ['網・柄', ['dotL','dotM','dotS','sand','hatch','cross','hline']],
+  ['網・柄', ['dotL','dotM','dotS','dotXS','sand','hatch','cross','hline']],
   ['効果線', ['focus','flashW','speedH','speedV']]
 ];
 
@@ -862,7 +912,9 @@ export const FONTS = [
   ['mono',   '等幅',          '"M PLUS 1 Code","Noto Sans Mono",monospace'],
   ['popB',   '角ポップ',      '"Reggae One","RocknRoll One",sans-serif'],
   ['brush',  '筆文字',        '"Yuji Syuku","Hiragino Mincho ProN",serif'],
-  ['slim',   '細身',          '"Zen Kaku Gothic New","Noto Sans JP",sans-serif']
+  ['slim',   '細身',          '"Zen Kaku Gothic New","Noto Sans JP",sans-serif'],
+  // 仮名だけ明朝で、漢字・英数・約物はゴシック（漫画の台詞の組み方）。仮名の書体は studio のスタイルで端末の明朝を仮名の範囲だけに当てる（通信しない）
+  ['antigo', 'アンチゴチ',    '"Komacut Kana","Noto Sans JP","Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif']
 ];
 
 export const FONTMAP = Object.fromEntries(FONTS.map(f=>[f[0],f[2]]));
@@ -875,7 +927,10 @@ export const FXSTYLES = {
   shock: { label:'ショック',font:'heavy', weight:900, fill:'#111111', edge:'#fde047', ew:0.30, edge2:'#111111', ew2:0.46, rot:4,   sx:1.10, sy:1,    layout:'arch', gap:0.03, ramp:-0.2 },
   kira:  { label:'キラキラ',font:'maru',  weight:900, fill:'#ffffff', edge:'#f472b6', ew:0.30, edge2:'#ffffff', ew2:0.46, rot:-5,  sx:1,    sy:1,    layout:'arch', gap:0.05, ramp:0.16 },
   cute:  { label:'かわいい',font:'pop',   weight:700, fill:'#ffffff', edge:'#fb7185', ew:0.28, edge2:'',        ew2:0,    rot:-3,  sx:1,    sy:1,    layout:'h',    gap:0.06, ramp:0    },
-  quiet: { label:'静寂',   font:'mincho', weight:500, fill:'#4b5563', edge:'',        ew:0,    edge2:'',        ew2:0,    rot:0,   sx:1,    sy:1,    layout:'h',    gap:0.28, ramp:0    }
+  quiet: { label:'静寂',   font:'mincho', weight:500, fill:'#4b5563', edge:'',        ew:0,    edge2:'',        ew2:0,    rot:0,   sx:1,    sy:1,    layout:'h',    gap:0.28, ramp:0    },
+  // 白黒の紙面に合う2種（黒と白だけ）。skew＝字の上を前（右）へ倒す量（斜体。無ければ立てたまま）。筆書きは墨と同じ色の縁で字を太らせ、外に白い縁を付ける
+  hollow:{ label:'白抜き',  font:'heavy',  weight:900, fill:'#ffffff', edge:'#111111', ew:0.20, edge2:'',        ew2:0,    rot:-4,  sx:1,    sy:1.08, layout:'h',    gap:0.02, ramp:0,    skew:-0.1 },
+  brush: { label:'筆書き',  font:'brush',  weight:900, fill:'#111111', edge:'#111111', ew:0.07, edge2:'#ffffff', ew2:0.30, rot:-10, sx:1,    sy:1.2,  layout:'h',    gap:-0.04,ramp:0.18, skew:-0.12 }
 };
 
 export const OBJLABEL = { bubble:'吹き出し', rect:'四角吹き出し', think:'思考', flash:'爆発',
@@ -883,8 +938,23 @@ export const OBJLABEL = { bubble:'吹き出し', rect:'四角吹き出し', thin
 
 export const FXWORDS = ['ドン','ドカーン','バキッ','ゴゴゴ','ザッ','ビュン','キラキラ','ドキッ','シーン','ズーン','ワァァ','ハッ'];
 
+/* 縦書きの約物：文字ごとの置き方（吹き出しの縦書きと、縦に並ぶ描き文字で使う）。
+   'r' … 字の枠の中心で右へ90度回す（全角の括弧。開き括弧は次の字の側に寄ったまま）
+   'c' … 右へ90度回し、墨の中心を字の枠の中心に置く（ダッシュ・三点リーダ・コロン・半角の括弧）
+   'w' … 'c' と同じ置き方で、左右も返す（音引き・波。ブラウザの縦書きの字形と同じ向き）
+   'p' … 字の枠の中心について点対称の位置へ動かす（句読点を右上へ）
+   's' … 字の大きさの VERT_SMALL_SHIFT 倍だけ右上へ寄せる（小書きの仮名）
+   ''  … そのまま */
+const VERT_FORMS = { r:'「」『』（）【】〔〕［］｛｝〈〉《》〘〙〖〗＜＞', c:'－‐-–—―─…‥：:；;()[]{}<>｢｣', w:'ーｰ〜～',
+  p:'、。，．､｡', s:'ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ' };
+export const VERT_SMALL_SHIFT = 0.12;
+export function verticalForm(ch){
+  for (const k in VERT_FORMS) if (ch && ch.length===1 && VERT_FORMS[k].includes(ch)) return k;
+  return '';
+}
+
 /* =========================================================================
-   線種（吹き出し・コマ枠の見た目。要望。Issue #88 の後続）
+   線種（吹き出しの見た目。要望。Issue #88 の後続）。コマ枠は下の FRAME_STYLES（1.1.0 で分けた）
    ・パスの再構成として実装する純関数（DOM非依存）。straight は現行のまま。
    ・決定論的：揺らぎのシードは要素idから取る（保存→読み込みで形が変わらない）。
    ========================================================================= */
@@ -919,8 +989,9 @@ function lsSubdivide(poly, maxSeg){
 }
 /* 折れ線を線種で再構成する。
    戻り値 { points:[[x,y]...], mode:'stroke'|'fill', width }。
-   mode:'fill'（gpen）は points を塗りつぶしの輪郭として使う */
-export function styledStrokePoints(poly, style, seed, width){
+   mode:'fill'（gpen）は points を塗りつぶしの輪郭として使う。
+   minRatio（gpen だけ）：線の幅の下限を width に対する割合で与える。両端から width×2 の内側では下限を 0 へ下げて、端を尖らせたままにする */
+export function styledStrokePoints(poly, style, seed, width, minRatio){
   const w = Math.max(1, +width || 1);
   const pts0 = Array.isArray(poly) ? poly : [];
   if (pts0.length < 2) return { points: pts0.slice(), mode:'stroke', width:w };
@@ -963,13 +1034,14 @@ export function styledStrokePoints(poly, style, seed, width){
 
   if (style==='gpen'){
     const src = lsSubdivide(pts0, Math.max(6, w*2));
-    const n = src.length;
+    const n = src.length, lo = Math.max(0, +minRatio || 0) * w / 2, at = [0];
+    for (let i=1;i<n;i++) at.push(at[i-1] + Math.hypot(src[i][0]-src[i-1][0], src[i][1]-src[i-1][1]));
     const half = i => {
       const t = n>1 ? i/(n-1) : 0;
       let h = (w/2) * (1 - 0.62*t);            // 幅が変わる（終わりへ細く）
       const end = Math.min(t, 1-t);
       if (end < 0.14) h *= (end/0.14);          // 末端を先細り（カスレ）
-      return Math.max(0.3, h);
+      return Math.max(0.3, h, lo * Math.min(1, Math.min(at[i], at[n-1]-at[i]) / (w*2)));
     };
     const left=[], right=[];
     for (let i=0;i<n;i++){
@@ -984,6 +1056,330 @@ export function styledStrokePoints(poly, style, seed, width){
   }
 
   return { points: pts0.slice(), mode:'stroke', width: w };   // straight（現行）
+}
+
+/* =========================================================================
+   コマ枠の種類（1.1.0。吹き出しの線種 LINE_STYLES とは別の一覧）
+   ・コマごとに選ぶ（panel.frameStyle）。無ければ作品の既定（frameStyle）。
+   ・形を作る処理（ここ。純関数で、直線・二次ベジェ・円弧のコマンド列を返す）と、
+     描く処理（画面側の paintFrameOps）を分ける。同じ形を Canvas にも SVG にも渡せる。
+   ・形と係数は見本として作った参照実装のまま。乱数は種から作るので、
+     同じ作品は何度描いても同じ形になる。shadowBlur など倍率に追従しない機能は使わない。
+   ・straight は今までの描き方（角丸の設定どおり）を画面側でそのまま使う。
+   ・ほかの種類（二重線・破線・点線・波線・ギザギザ・ぼかし・雲形・中身の切り抜き）は、
+     作品の角丸の設定（frameOpts の o.radius）に従う。角の曲線は実線と同じ二次曲線で、
+     割り付けは各角の曲線の真ん中を基準点として行う（このファイルの「角丸」の節を参照）。
+     角丸の設定が 0 なら基準点が頂点そのものになり、辺ごとの割り付け（今までの形）になる。
+     「角丸」の種類は、設定が 0 なら既定の丸みで描く。
+   ========================================================================= */
+export const FRAME_STYLES = ['straight','double','dashed','dotted','wavy','jagged','rounded','fade','cloud','none'];
+export const FRAME_STYLE_LABEL = { straight:'実線', double:'二重線', dashed:'破線', dotted:'点線', wavy:'波線',
+  jagged:'ギザギザ', rounded:'角丸', fade:'ぼかし', cloud:'雲形', none:'枠なし' };
+export const FRAME_STYLE_USE = { straight:'通常のコマ', double:'短い回想、思い出す場面', dashed:'回想、想像、仮の場面',
+  dotted:'回想、夢、ぼんやりした記憶', wavy:'回想、夢、弱った気持ち', jagged:'衝撃、怒り、爆発',
+  rounded:'やわらかい記憶、夢', fade:'ぼんやりした記憶、夢の入り口', cloud:'想像、考えごと、夢', none:'開放感、余韻' };
+// 以前の線種の値 → 描く種類。保存の値は書き換えず、描くときと操作層で値を受け取ったときだけ置き換える。
+// もくもく（cloud）は同じ値のまま、新しい雲形で描く
+export const FRAME_STYLE_LEGACY = { hand:'straight', gpen:'straight' };
+// 読み込み・操作層で受け付ける値（旧い値を含む）
+export const FRAME_STYLE_VALUES = [...FRAME_STYLES, ...Object.keys(FRAME_STYLE_LEGACY)];
+export function frameStyleOf(v){ return FRAME_STYLES.includes(v) ? v : (FRAME_STYLE_LEGACY[v] || 'straight'); }
+// 枠の形が多角形と違う種類。コマの中身もこの形で切り抜く
+export const FRAME_OUTLINE_STYLES = ['wavy','jagged','rounded','cloud'];
+// ページの地（コマの外）の色。ページごと。無ければ白（紙の色）
+export const PAGE_BACKGROUNDS = ['white','black'];
+export const PAGE_BACKGROUND_BLACK = '#000000';
+
+function frRng(seed){
+  let s = (seed >>> 0) || 1;
+  return () => {
+    s ^= s << 13; s >>>= 0;
+    s ^= s >> 17;
+    s ^= s << 5; s >>>= 0;
+    return (s % 100000) / 100000;
+  };
+}
+const FR_TAU = Math.PI * 2;
+const frLen = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+const frLerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+const frUnit = (a, b) => { const L = frLen(a, b) || 1; return [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; };
+function frArea(pts){
+  let s = 0;
+  for (let i = 0; i < pts.length; i++){
+    const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % pts.length];
+    s += x1 * y2 - x2 * y1;
+  }
+  return s / 2;
+}
+// 辺 a→b の外向き単位法線（画面座標＝y下向き）
+function frOutward(a, b, orient){
+  const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1;
+  return orient > 0 ? [dy / L, -dx / L] : [-dy / L, dx / L];
+}
+function frIntersect([p1, p2], [p3, p4]){
+  const d = (p1[0] - p2[0]) * (p3[1] - p4[1]) - (p1[1] - p2[1]) * (p3[0] - p4[0]);
+  if (Math.abs(d) < 1e-9) return null;
+  const t = ((p1[0] - p3[0]) * (p3[1] - p4[1]) - (p1[1] - p3[1]) * (p3[0] - p4[0])) / d;
+  return [p1[0] + t * (p2[0] - p1[0]), p1[1] + t * (p2[1] - p1[1])];
+}
+/** 多角形を外側（d > 0）または内側（d < 0）へずらす */
+export function frameOffsetPolygon(pts, d){
+  const n = pts.length, o = Math.sign(frArea(pts)) || 1, lines = [];
+  for (let i = 0; i < n; i++){
+    const a = pts[i], b = pts[(i + 1) % n], nm = frOutward(a, b, o);
+    lines.push([[a[0] + nm[0] * d, a[1] + nm[1] * d], [b[0] + nm[0] * d, b[1] + nm[1] * d]]);
+  }
+  return lines.map((L2, i) => frIntersect(lines[(i - 1 + n) % n], L2) || L2[0]);
+}
+// コマンド列：['M',x,y] ['L',x,y] ['Q',cx,cy,x,y] ['T',x1,y1,x2,y2,r]（arcTo） ['O',x,y,r,a0,a1]（arc） ['Z']
+const frPolyCmds = (pts) => [...pts.map((p, i) => [i ? 'L' : 'M', p[0], p[1]]), ['Z']];
+// 外への張り出しの上限。コマ間の幅の9割までにして、隣のコマに触れないようにする
+const frCapOut = (o) => (o.gutter != null ? o.gutter * 0.9 : Infinity);
+
+/* =========================================================================
+   角丸（作品設定 o.radius）を枠線の種類に従わせる。参照実装 frame-styles-reference-v3.1 の移植。
+   ・角の曲線は実線と同じ二次曲線（制御点＝頂点、端点は各辺に沿って t だけ離れた点。
+     t = min(radius, 入ってくる辺の長さ/2, 出ていく辺の長さ/2)。曲線は FR_SEGS 分割の折れ点で持つ）
+   ・割り付けは「基準点（各角の曲線の真ん中）から次の基準点まで」の道ごと。
+     どの角でも基準点に模様の継ぎ目が来て、左右対になる。
+     radius が 0 のときは基準点が頂点そのものになり、道は辺そのもの（辺ごとの割り付けと同じ形）になる
+   ・外への張り出しはコマ間の幅の9割まで（frCapOut）
+   ・straight はここを使わない（今までの描き方のまま。画面側の pathPoly が直線で角を作る）
+   ========================================================================= */
+const FR_SEGS = 16;   // 角の曲線の折れ点の分割数（偶数。基準点は SEGS/2 番目）
+const frRadiusOf = (o) => Math.max(0, o.radius || 0);
+// 角 i の曲線の t（辺の長さが短いときは角丸より短くなる）
+function frCornerT(pts, i, r){
+  const n = pts.length, a = pts[(i - 1 + n) % n], p = pts[i], b = pts[(i + 1) % n];
+  return Math.min(r, frLen(a, p) / 2, frLen(p, b) / 2);
+}
+// 角 i の曲線を折れ点にした点の列（入ってくる辺の側から出ていく辺の側へ。FR_SEGS + 1 点）
+function frCornerPts(pts, i, r){
+  const n = pts.length, a = pts[(i - 1 + n) % n], p = pts[i], b = pts[(i + 1) % n];
+  const t = frCornerT(pts, i, r);
+  if (t <= 0) return Array.from({ length: FR_SEGS + 1 }, () => p.slice());
+  const ua = frUnit(p, a), ub = frUnit(p, b);
+  const s = [p[0] + ua[0] * t, p[1] + ua[1] * t], e = [p[0] + ub[0] * t, p[1] + ub[1] * t];
+  const out = [];
+  for (let k = 0; k <= FR_SEGS; k++){
+    const u = k / FR_SEGS, w0 = (1 - u) * (1 - u), w1 = 2 * u * (1 - u), w2 = u * u;
+    out.push([w0 * s[0] + w1 * p[0] + w2 * e[0], w0 * s[1] + w1 * p[1] + w2 * e[1]]);
+  }
+  return out;
+}
+function frDedupe(list){
+  const out = [];
+  for (const p of list) if (!out.length || frLen(out[out.length - 1], p) > 1e-6) out.push(p);
+  return out;
+}
+/** 角丸を付けた閉じた輪郭（点の列）。frPolyCmds に渡してコマンド列にする */
+function frRoundedOutline(pts, r){
+  let out = [];
+  for (let i = 0; i < pts.length; i++) out = out.concat(frCornerPts(pts, i, r));
+  out = frDedupe(out);
+  if (out.length > 1 && frLen(out[0], out[out.length - 1]) < 1e-6) out.pop();
+  return out;
+}
+// 道（折れ点）の長さの表。m.run = 点の列、m.acc = 始点からの距離、m.L = 全長
+function frMeasure(run){
+  const acc = [0];
+  for (let i = 1; i < run.length; i++) acc.push(acc[i - 1] + frLen(run[i - 1], run[i]));
+  return { run, acc, L: acc[acc.length - 1] };
+}
+/** 基準点（角の曲線の真ん中）から次の基準点までの道。全コマ分ある */
+function frRuns(pts, r){
+  const n = pts.length, cs = pts.map((_, i) => frCornerPts(pts, i, r)), half = FR_SEGS / 2;
+  const out = [];
+  for (let i = 0; i < n; i++){
+    const run = frDedupe(cs[i].slice(half).concat(cs[(i + 1) % n].slice(0, half + 1)));
+    out.push(frMeasure(run.length > 1 ? run : [run[0], run[0]]));
+  }
+  return out;
+}
+// 道の上の s（始点からの距離）の点と、その向き。[x, y, tx, ty]
+function frAt(m, s){
+  s = Math.max(0, Math.min(m.L, s));
+  let i = 1;
+  while (i < m.acc.length - 1 && m.acc[i] < s) i++;
+  const a = m.run[i - 1], b = m.run[i], seg = m.acc[i] - m.acc[i - 1] || 1, t = (s - m.acc[i - 1]) / seg;
+  const u = frUnit(a, b);
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, u[0], u[1]];
+}
+// 道の上の [s0, s1] を点の列に切り出す（間の折れ点も残る）
+function frSlice(m, s0, s1){
+  const out = [frAt(m, s0).slice(0, 2)];
+  for (let i = 1; i < m.acc.length - 1; i++) if (m.acc[i] > s0 && m.acc[i] < s1) out.push(m.run[i].slice());
+  out.push(frAt(m, s1).slice(0, 2));
+  return out;
+}
+// 道の上の s の点を、向きの法線方向に off だけ離した点
+function frAlong(m, s, off, orient){
+  const p = frAt(m, s), nm = orient > 0 ? [p[3], -p[2]] : [-p[3], p[2]];
+  return [p[0] + nm[0] * off, p[1] + nm[1] * off];
+}
+
+/** 枠の外形（波線・ギザギザ・角丸・雲形）。ほかの種類は null（コマの多角形のまま）。
+    o = { width, seed, gutter, radius? }。コマの中身もこの形で切り抜く */
+export function frameOutline(pts, style, o){
+  if (!Array.isArray(pts) || pts.length < 3) return null;
+  const w = o.width, cmds = [];
+  if (style === 'wavy'){
+    const lam = Math.max(28, w * 12), A = Math.min(Math.max(1.4, w * 0.6 + 1), frCapOut(o));
+    const orient = Math.sign(frArea(pts)) || 1;
+    let first = true;
+    for (const m of frRuns(pts, frRadiusOf(o))){
+      if (m.L < 1e-6) continue;
+      const n = Math.max(1, Math.round(m.L / lam)), steps = 24 * n;
+      for (let i = first ? 0 : 1; i <= steps; i++){
+        const t = i / steps, off = A * Math.sin(FR_TAU * n * t), p = frAlong(m, m.L * t, off, orient);
+        cmds.push([first ? 'M' : 'L', p[0], p[1]]);
+        first = false;
+      }
+    }
+    cmds.push(['Z']);
+    return cmds;
+  }
+  if (style === 'jagged'){
+    const tooth = Math.max(22, w * 9), A = Math.min(Math.max(7, w * 3 + 5), frCapOut(o) / 1.5);
+    const orient = Math.sign(frArea(pts)) || 1, R = frRng(o.seed || 1);
+    // 角丸0のときは、旧実装と同じ頂点の計算をそのまま使い、書き出しを画素まで一致させる
+    if (frRadiusOf(o) <= 0){
+      let first = true;
+      for (let i = 0; i < pts.length; i++){
+        const a = pts[i], b = pts[(i + 1) % pts.length];
+        const n = Math.max(1, Math.round(frLen(a, b) / tooth)), nm = frOutward(a, b, orient);
+        for (let k = first ? 0 : 1; k <= 2 * n; k++){
+          const odd = k % 2 === 1;
+          const t = odd ? (k + (R() - 0.5) * 0.7) / (2 * n) : k / (2 * n);
+          const amp = odd ? A * (0.5 + R()) : 0, p = frLerp(a, b, t);
+          cmds.push([first ? 'M' : 'L', p[0] + nm[0] * amp, p[1] + nm[1] * amp]);
+          first = false;
+        }
+      }
+      cmds.push(['Z']);
+      return cmds;
+    }
+    let first = true;
+    for (const m of frRuns(pts, frRadiusOf(o))){
+      if (m.L < 1e-6) continue;
+      const n = Math.max(1, Math.round(m.L / tooth)), keys = [];
+      for (let i = 0; i <= 2 * n; i++){
+        const odd = i % 2 === 1;
+        keys.push([(odd ? i + (R() - 0.5) * 0.7 : i) * m.L / (2 * n), odd ? A * (0.5 + R()) : 0]);
+      }
+      if (first){ const p = frAlong(m, 0, 0, orient); cmds.push(['M', p[0], p[1]]); first = false; }
+      // 山と谷の間を4分割して道に沿わせる（角の曲線にも沿う）
+      for (let i = 1; i < keys.length; i++){
+        const [sa, aa] = keys[i - 1], [sb, ab] = keys[i];
+        for (let j = 1; j <= 4; j++){
+          const p = frAlong(m, sa + (sb - sa) * j / 4, aa + (ab - aa) * j / 4, orient);
+          cmds.push(['L', p[0], p[1]]);
+        }
+      }
+    }
+    cmds.push(['Z']);
+    return cmds;
+  }
+  if (style === 'rounded'){
+    const n = pts.length, base = o.radius > 0 ? o.radius : w * 3 + 8;
+    const r = (i) => Math.min(base, frLen(pts[(i - 1 + n) % n], pts[i]) / 2.2, frLen(pts[i], pts[(i + 1) % n]) / 2.2);
+    const m = frLerp(pts[n - 1], pts[0], 0.5);
+    cmds.push(['M', m[0], m[1]]);
+    for (let i = 0; i < n; i++){
+      const p = pts[i], q = pts[(i + 1) % n];
+      cmds.push(['T', p[0], p[1], q[0], q[1], r(i)]);
+    }
+    cmds.push(['Z']);
+    return cmds;
+  }
+  if (style === 'cloud'){
+    const bump = Math.max(30, w * 10);
+    const orient = Math.sign(frArea(pts)) || 1, R = frRng(o.seed || 7);
+    let first = true;
+    for (const m of frRuns(pts, frRadiusOf(o))){
+      if (m.L < 1e-6) continue;
+      const n = Math.max(1, Math.round(m.L / bump));
+      for (let k = 0; k < n; k++){
+        const s0 = m.L * k / n, s1 = m.L * (k + 1) / n, p0 = frAt(m, s0), p1 = frAt(m, s1);
+        const h = Math.min((m.L / n) * 0.8, frCapOut(o) * 2 / 1.2) * (0.8 + 0.4 * R());
+        const c = frAlong(m, (s0 + s1) / 2, h, orient);
+        if (first){ cmds.push(['M', p0[0], p0[1]]); first = false; }
+        cmds.push(['Q', c[0], c[1], p1[0], p1[1]]);
+      }
+    }
+    cmds.push(['Z']);
+    return cmds;
+  }
+  return null;
+}
+
+/** 枠を描く手順。[{ cmds, kind:'stroke'|'fill', color:'ink'|'paper', width, join, cap, miter, dash, alpha, clip }]。
+    color は記号で返し、実際の色は描くときに渡す（形の計算に色を混ぜない） */
+export function framePaint(pts, style, o){
+  if (!Array.isArray(pts) || pts.length < 3 || style === 'none') return [];
+  const w = o.width, poly = frPolyCmds(pts);
+  const stroke = (cmds, width, join, extra) => ({ cmds, kind:'stroke', color:'ink', width, join: join || 'miter', miter:10, ...extra });
+  if (style === 'double'){
+    const r = frRadiusOf(o), inset = w * 1.1 + 3;
+    return [
+      stroke(frPolyCmds(frRoundedOutline(pts, r)), w),
+      // 内側の線は、外側と中心を揃えた小さい丸み（radius − ずらし量。0 未満は 0）
+      stroke(frPolyCmds(frRoundedOutline(frameOffsetPolygon(pts, -inset), Math.max(0, r - inset))), Math.max(1, w * 0.5)),
+    ];
+  }
+  if (style === 'dashed'){
+    // 破線の長さ d はどこでも同じにし、道の長さとの差は間隔だけで吸収する。
+    // 道の両端は d/2 の半分の破線で、隣の道の半分とつながり、基準点を中心とする長さ d の破線になる
+    const d = w * 4 + 6, g = w * 2.2 + 4, h = d / 2, seq = [];
+    for (const m of frRuns(pts, frRadiusOf(o))){
+      if (m.L < 1e-6) continue;
+      if (m.L < d + g * 0.5){ seq.push(frSlice(m, 0, m.L)); continue; }
+      let k = Math.max(0, Math.round((m.L - d - g) / (d + g)));
+      let gap = (m.L - d - k * d) / (k + 1);
+      while (k > 0 && gap < g * 0.5){ k--; gap = (m.L - d - k * d) / (k + 1); }
+      seq.push(frSlice(m, 0, h));
+      let s = h + gap;
+      for (let i = 0; i < k; i++){ seq.push(frSlice(m, s, s + d)); s += d + gap; }
+      seq.push(frSlice(m, m.L - h, m.L));
+    }
+    // 基準点で接する半分の破線は1本につなぐ
+    const near = (p, q) => frLen(p, q) < 0.01;
+    const lines = [];
+    for (const dsh of seq){
+      const last = lines[lines.length - 1];
+      if (last && near(last[last.length - 1], dsh[0])) last.push(...dsh.slice(1));
+      else lines.push(dsh.slice());
+    }
+    if (lines.length > 1){
+      const f = lines[0], l = lines[lines.length - 1];
+      if (near(l[l.length - 1], f[0])){ lines[0] = l.concat(f.slice(1)); lines.pop(); }
+    }
+    return lines.map(ln => stroke(frPolyCmds(ln), w, 'miter', { cap:'butt' }));
+  }
+  if (style === 'dotted'){
+    const r = Math.max(0.9, w * 0.65), step = r * 4.2, cmds = [];
+    for (const m of frRuns(pts, frRadiusOf(o))){
+      if (m.L < 1e-6) continue;
+      const n = Math.max(1, Math.round(m.L / step));
+      for (let k = 0; k < n; k++){
+        const p = frAt(m, m.L * k / n);
+        cmds.push(['M', p[0] + r, p[1]], ['O', p[0], p[1], r, 0, FR_TAU], ['Z']);
+      }
+    }
+    return [{ cmds, kind:'fill', color:'ink' }];
+  }
+  if (style === 'wavy') return [stroke(frameOutline(pts, style, o), w, 'round', { cap:'round' })];
+  if (style === 'jagged') return [stroke(frameOutline(pts, style, o), w, 'miter', { miter:6 })];
+  if (style === 'rounded' || style === 'cloud') return [stroke(frameOutline(pts, style, o), w, 'round')];
+  if (style === 'fade'){
+    // コマの内側に紙の色を重ねて、縁をぼかす（中身を描いたあとに重ねる）。形は角丸を付けた輪郭
+    const R = o.fade != null ? o.fade : Math.max(10, w * 5 + 8), N = 12, ops = [];
+    const shape = frPolyCmds(frRoundedOutline(pts, frRadiusOf(o)));
+    for (let i = 0; i < N; i++)
+      ops.push({ cmds:shape, clip:shape, kind:'stroke', color:'paper', alpha:0.16, width:2 * R * (1 - i / N), join:'round', miter:10 });
+    return ops;
+  }
+  return [stroke(poly, w)];   // straight（今までの描き方。角丸の設定は画面側の pathPoly が扱う）
 }
 
 export const lerp2 = (a,b,t)=>[a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t];
@@ -1045,8 +1441,8 @@ export function migratePanelLayers(panel, objects, panelIndex, options={}){
   return layers;
 }
 
-export function insetPolygon(poly, d){
-  if (d<=0) return poly.slice();
+export function insetPolygon(poly, d, f){
+  if (d<=0 && !f) return poly.slice();
   const n = poly.length;
   const cx = poly.reduce((s,p)=>s+p[0],0)/n;
   const cy = poly.reduce((s,p)=>s+p[1],0)/n;
@@ -1057,7 +1453,8 @@ export function insetPolygon(poly, d){
     const L=Math.hypot(dx,dy)||1; dx/=L; dy/=L;
     let nx=-dy, ny=dx;                                  // 法線
     if ((cx-a[0])*nx + (cy-a[1])*ny < 0){ nx=-nx; ny=-ny; }  // 内向きに揃える
-    lines.push({ p:[a[0]+nx*d, a[1]+ny*d], d:[dx,dy] });
+    const e = f ? f(a, b) : d;                          // 辺ごとの量（段間）
+    lines.push({ p:[a[0]+nx*e, a[1]+ny*e], d:[dx,dy] });
   }
   const out=[];
   for (let i=0;i<n;i++){
@@ -1899,8 +2296,9 @@ export function titleBandLines(title, author){
 /** 作りかけの作品（コマとの間を持たないページ）に入れる値。以前の帯と同じ高さになる（#164） */
 export const LEGACY_TITLE_SPACE = 100;
 /** 作業ファイル（保存・ブラウザ保存・CLI/MCP の作業ファイル）の形式の版。読み込みは古い版も読む。
-    3：作者名の大きさの単位を変えた／4：ページの要素配列 elements（Phase 5）／5：人形の体の回転の中心を腰からへそへ（#167） */
-export const WORK_FORMAT_VERSION = 5;
+    3：作者名の大きさの単位を変えた／4：ページの要素配列 elements（Phase 5）／5：人形の体の回転の中心を腰からへそへ（#167）／
+    6：人形を3Dにした（版5までの2Dの人形は、開くときに3Dの立ちポーズの人形に置き換える：figureFrom2d） */
+export const WORK_FORMAT_VERSION = 6;
 /** 見出し帯の中の並び（#164。決定 2026-09-27）。見出し・作者名の中心の y と、帯の高さ（コマが下がるぶん）。
     以前は帯を「ページの高さの 6% × 行数」で固定し、その真ん中に文字を並べていた。
     ・見出しと作者の間（titleGap）：以前の間（見出しの中心から作者の中心まで）に対する %。見出しの位置はそのままで、作者名が動く
@@ -1931,6 +2329,29 @@ export function titleBandLayout(H, margin, page, fitted){
   const band = (gapK === 1 && spaceK === 1) ? bandL : Math.max(0, Math.round(textBottom + below * spaceK - margin));
   return { band, tY, aY, tS, aS };
 }
+/** 見出しと作者名の最小のすき間（px）。作者名の字の大きさの 0.12 倍（四捨五入）、ただし 6px 以上 */
+export function titleMinGap(aS){ return Math.max(6, Math.round(aS * 0.12)); }
+/** 見出し帯の中で、見出しと作者名の間に最小のすき間（空白の行）を空ける y を決める。
+    tInk・aInk は pos.tY・pos.aY に描いたときに字の画素がかかる行（{top, bot}。両端を含む）。
+    動かすのは整数の行だけ（小数部が同じなら字の画素の形も同じなので、測った行がそのまま当たる）。
+    帯の高さ（コマの位置）は変えない。すき間が足りていれば元の位置のまま。足りなければ、まず見出しを帯の上の空きへ上げ、
+    それでも足りない分だけ作者名を下げる（作者名とコマの間を残す。#355）。fits は2行の字と最小のすき間が帯の行に収まるか */
+export function fitTitleRows(band, margin, pos, tInk, aInk){
+  const minGap = titleMinGap(pos.aS);
+  const top = Math.ceil(margin), bot = Math.floor(margin + band) - 1;
+  const fits = (tInk.bot - tInk.top + 1) + minGap + (aInk.bot - aInk.top + 1) <= bot - top + 1;
+  const need = minGap - (aInk.top - tInk.bot - 1);
+  let up = 0, down = 0;
+  if (need > 0){
+    up = Math.min(need, Math.max(0, tInk.top - top));
+    down = need - up;
+    const over = aInk.bot + down - bot;   // 作者名が帯の下端を超える分は、2行とも上げる（収まるときは起きない）
+    if (over > 0){ const k = Math.min(over, Math.max(0, tInk.top - up - top)); up += k; down -= k; }
+    const under = top - (tInk.top - up);   // 書体によっては、もとの位置で見出しが帯の上に出ている。動かすときは2行とも帯の中へ下げる
+    if (under > 0){ const k = Math.min(under, Math.max(0, bot - (aInk.bot + down))); up -= k; down += k; }
+  }
+  return { tY: pos.tY - up, aY: pos.aY + down, minGap, fits };
+}
 
 /** クレジットの大きさ（クレジット帯の高さに対する %）。以前は 62% で固定（#164 で欄を足した） */
 export const DEFAULT_CREDIT_SIZE = RANGES.creditSize.def;
@@ -1952,13 +2373,188 @@ export function normalizePanelName(v){
   if (typeof v !== 'string') return '';
   return [...v.replace(new RegExp(PANEL_NAME_CTRL.source, 'g'), ' ').trim()].slice(0, PANEL_NAME_MAX).join('');
 }
-/** API・仕様で渡された名前の問題を返す（問題が無ければ null）。null・空文字は「名前を消す」として受け付ける */
-export function panelNameProblem(v){
+/** API・仕様で渡された名前の問題を返す（問題が無ければ null）。null・空文字は「名前を消す」として受け付ける。
+ *  吹き出しの話し手（speaker）も同じ決まり。k は文に出す項目名 */
+export function panelNameProblem(v, k = 'name'){
   if (v === undefined || v === null) return null;
-  if (typeof v !== 'string') return 'name は文字列です';
-  if (PANEL_NAME_CTRL.test(v)) return 'name に改行や制御文字は入れられません';
-  if ([...v.trim()].length > PANEL_NAME_MAX) return `name は${PANEL_NAME_MAX}文字までです`;
+  if (typeof v !== 'string') return `${k} は文字列です`;
+  if (PANEL_NAME_CTRL.test(v)) return `${k} に改行や制御文字は入れられません`;
+  if ([...v.trim()].length > PANEL_NAME_MAX) return `${k} は${PANEL_NAME_MAX}文字までです`;
   return null;
+}
+
+/* ---- 演出意図（docs/intent/design.md）。コマごとの「どう見せるか」を決まった項目で持つ。
+   保存する値は英字の識別子。5つの項目はどれも省ける。全部が空なら intent そのものを持たない ---- */
+/** 選択式の3項目。[値, 画面の言葉, 英語, 専門用語の補足, 定義]。AI への指示文と describe もこの表から作る */
+export const INTENT_CHOICES = {
+  kind: [
+    ['establish', '状況', 'Setting', '状況提示', '場所・時間・その場にいる人を見せる'],
+    ['talk', '会話', 'Dialogue', '', 'やりとりを見せる'],
+    ['action', '動き', 'Action', 'アクション', '体の動き・出来事を見せる'],
+    ['feel', '心情', 'Feeling', 'リアクション', '表情・反応・内面・独白を見せる'],
+    ['punch', '見せ場', 'Highlight', '山場・オチ', '山場・オチ'],
+  ],
+  size: [
+    ['wide', '引き', 'Wide', 'ロングショット・遠景', '人物が小さいか居なくて、背景や場が主役'],
+    ['full', '全身', 'Full body', 'フルショット', '頭から足まで入る'],
+    ['waist-up', '腰から上', 'Waist up', 'ウエストショット', '腰から上が入る'],
+    ['bust-up', '胸から上', 'Bust up', 'バストショット', '胸から上が入る'],
+    ['face', '顔', 'Face', 'クローズアップ', '顔の寄り'],
+    ['hand', '手', 'Hand', '', '手元だけ'],
+    ['foot', '足', 'Foot', '', '足元だけ'],
+    ['part', '体の一部', 'Part', '', '手・足のほかの一部や、物'],
+  ],
+  angle: [
+    ['neutral', '水平', 'Eye level', '目線・アイレベル', '目の高さでまっすぐ見る'],
+    ['low', '見上げる', 'From below', 'アオリ・ローアングル', '下から見上げる'],
+    ['high', '見下ろす', 'From above', '俯瞰・ハイアングル', '上から見下ろす。真上からも含む'],
+    ['dutch', '傾ける', 'Tilted', 'ダッチアングル', '画面を傾ける'],
+  ],
+};
+export const INTENT_FIELDS = ['kind', 'size', 'angle', 'who', 'note'];
+/* ---- 名前を揃える（台詞の話し手の直しの続き）。AI があらすじの「ミナト」を「Minato」と書いたとき、あらすじや作品にある名前の書き方に戻す。
+   かなの名前をローマ字（訓令式に近い1通り）に直し、両方の書き方の揺れ（sh/sy・ch/ty・j/zy・tsu/tu・fu/hu・長音・ō）を畳んで比べる。
+   漢字の名前は読みが分からないので比べない。ローマ字の名前を推測でかなに直すことはしない（揃える先が無ければ触らない） ---- */
+const KANA_HIRA = 'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをがぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽ';
+const KANA_ROMA = (() => { const m = { 'ん':'n' }; let i = 0;
+  for (const c of ['', 'k', 's', 't', 'n', 'h', 'm', 'y', 'r', 'w', 'g', 'z', 'd', 'b', 'p'])
+    for (const v of c === 'y' ? 'auo' : c === 'w' ? 'ao' : 'aiueo') m[KANA_HIRA[i++]] = c === 'w' && v === 'o' ? 'o' : c + v;
+  return m; })();
+/** 比べるための読みの鍵（かな・ローマ字のどちらからでも同じ鍵）。漢字などが残れば ''（比べない） */
+export function nameKey(s){
+  let r = '';
+  for (const ch0 of String(s).normalize('NFKC')){
+    const n = ch0.charCodeAt(0), ch = n >= 0x30a1 && n <= 0x30f6 ? String.fromCharCode(n - 0x60) : ch0;   // カタカナはひらがなにして引く
+    const sm = 'ゃゅょぁぃぅぇぉ'.indexOf(ch);
+    if (sm >= 0) r = sm < 3 ? r.replace(/i$/, '') + 'y' + 'auo'[sm] : r.replace(/[aiueo]$/, '') + 'aiueo'[sm - 3];   // き＋ゃ → kya、て＋ぃ → ti
+    else r += ch === 'っ' ? '@' : ch === 'ー' ? '' : (KANA_ROMA[ch] || ch);
+  }
+  r = r.replace(/@(.)/g, '$1$1').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  if (/[^a-z \u00b7\u30fb'’.-]/.test(r)) return '';
+  return r.replace(/[^a-z]/g, '').replace(/sh/g, 'sy').replace(/ch/g, 'ty').replace(/jy?/g, 'zy').replace(/ts/g, 't').replace(/f/g, 'h')
+    .replace(/([stz])yi/g, '$1i').replace(/d([iu])/g, 'z$1').replace(/m(?=[bp])/g, 'n')
+    .replace(/oh(?![aiueo])/g, 'o').replace(/([aiueo])\1/g, '$1').replace(/ou/g, 'o');
+}
+/** AI が返した名前を、候補（あらすじ・作品にある、かなを含む名前）の書き方に揃える。
+ *  そのままの書き方が候補にあれば触らない。読みが同じ候補がちょうど1つのときだけ置き換える（2つ以上なら決めない） */
+export function alignName(name, candidates){
+  if (candidates.includes(name)) return name;
+  const k = nameKey(name), hit = k ? [...new Set(candidates.filter(c => nameKey(c) === k))] : [];
+  return hit.length === 1 ? hit[0] : name;
+}
+// 吹き出しの話し手（speaker）。名前1つ。吹き出しの中には描かない
+export const SPEAKER_HINT = `話し手の名前1つです（${PANEL_NAME_MAX}文字まで・改行なし）。吹き出しの中には描きません。空文字か null で消す`;
+export const INTENT_WHO_MAX = 8;        // 登場人物は8人まで。1人の名前はコマの呼び名と同じ決まり（PANEL_NAME_MAX・改行なし）
+export const INTENT_NOTE_MAX = 200;     // 注記は 200 文字まで。改行できる
+export const intentValues = f => INTENT_CHOICES[f].map(c => c[0]);
+const INTENT_PICKS = ['kind', 'size', 'angle'];
+const intentObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const intentAllowed = f => `使えるのは ${intentValues(f).join(', ')}（null で消す）`;
+/** 登場人物を整える：前後の空白を除き、空を外し、同じ名前は1つにまとめる（形は検査済みのこと） */
+const intentWhoList = v => [...new Set(v.map(s => s.trim()).filter(Boolean))];
+
+/** 1項目の形の問題（無ければ null）。null・空は「その項目を消す」として受け付ける。
+ *  選択肢に無い識別子は形の問題ではない（命令では前の値を残し、読み込みでは空にする。§6.3） */
+function intentFieldProblem(f, v){
+  if (v === undefined || v === null) return null;
+  if (INTENT_PICKS.includes(f))
+    return typeof v === 'string' ? null : { code:'BAD_INTENT', message:`intent.${f} は文字列か null です`, hint:intentAllowed(f) };
+  if (f === 'who'){
+    const hint = `名前の配列です（${INTENT_WHO_MAX}人まで・1人 ${PANEL_NAME_MAX} 文字まで・改行なし）。[] か null で消す`;
+    if (!Array.isArray(v) || v.some(s => typeof s !== 'string')) return { code:'BAD_INTENT_WHO', message:'intent.who は名前（文字列）の配列です', hint };
+    if (v.some(s => PANEL_NAME_CTRL.test(s))) return { code:'BAD_INTENT_WHO', message:'intent.who の名前に改行や制御文字は入れられません', hint };
+    if (v.some(s => [...s.trim()].length > PANEL_NAME_MAX)) return { code:'BAD_INTENT_WHO', message:`intent.who の名前は ${PANEL_NAME_MAX} 文字までです`, hint };
+    const n = intentWhoList(v).length;
+    if (n > INTENT_WHO_MAX) return { code:'BAD_INTENT_WHO', message:`intent.who は ${INTENT_WHO_MAX} 人までです（${n} 人）`, hint };
+    return null;
+  }
+  const hint = `選択肢で表せない見せ方の補足です（${INTENT_NOTE_MAX} 文字まで・改行できる）。空文字か null で消す`;
+  if (typeof v !== 'string') return { code:'BAD_INTENT_NOTE', message:'intent.note は文字列です', hint };
+  if ([...v.trim()].length > INTENT_NOTE_MAX) return { code:'BAD_INTENT_NOTE', message:`intent.note は ${INTENT_NOTE_MAX} 文字までです（${[...v.trim()].length} 文字）`, hint };
+  return null;
+}
+
+/** 命令に渡された intent の形の問題を返す（無ければ null）。形が違えば命令全体を断る（何も変えない）。
+ *  undefined は「渡していない」、null は「全部消す」 */
+export function intentShapeProblem(v){
+  if (v === undefined || v === null) return null;
+  if (!intentObj(v)) return { code:'BAD_INTENT', message:'intent はオブジェクトか null です', hint:`{${INTENT_FIELDS.join(', ')}} のうち変えたい項目だけ渡します。null で全部消す` };
+  const extra = Object.keys(v).filter(k => !INTENT_FIELDS.includes(k));
+  if (extra.length) return { code:'BAD_INTENT', message:`intent に知らない項目があります: ${extra.join(', ')}`, hint:`使える項目は ${INTENT_FIELDS.join(', ')}` };
+  for (const f of INTENT_FIELDS){ const p = intentFieldProblem(f, v[f]); if (p) return p; }
+  return null;
+}
+
+/** 形を検査済みの intent を前の値に重ねる。戻り値 { intent: 次の値（空なら undefined）, warnings }。
+ *  replace:false（setPanel・applyPlan）は渡した項目だけ変える。replace:true（applySpec）は渡した項目だけを持つ（宣言的）。
+ *  どちらも、選択肢に無い識別子はその項目だけ書かず、前の値を残して INTENT_VALUE_REJECTED を返す（§6.3） */
+export function mergeIntent(prev, input, { replace = false, path = 'intent' } = {}){
+  const before = intentObj(prev) ? prev : {};
+  if (input === null) return { intent:undefined, warnings:[] };
+  const next = replace ? {} : { ...before };
+  const warnings = [];
+  for (const f of INTENT_FIELDS){
+    const v = input[f];
+    if (v === undefined) continue;
+    delete next[f];
+    if (v === null) continue;
+    if (INTENT_PICKS.includes(f)){
+      const s = v.trim();
+      if (!s) continue;
+      if (intentValues(f).includes(s)) next[f] = s;
+      else {
+        if (before[f] !== undefined) next[f] = before[f];
+        warnings.push({ code:'INTENT_VALUE_REJECTED', path:`${path}.${f}`, value:v, allowed:intentValues(f), kept:before[f] ?? null,
+          message:`intent.${f} の ${JSON.stringify(v)} は選択肢にありません。${before[f] !== undefined ? `前の値（${before[f]}）を残しました` : '空のままにしました'}` });
+      }
+    } else if (f === 'who'){ const w = intentWhoList(v); if (w.length) next.who = w; }
+    else { const s = v.trim(); if (s) next.note = s; }
+  }
+  return { intent: Object.keys(next).length ? INTENT_FIELDS.reduce((o, f) => (next[f] !== undefined ? { ...o, [f]:next[f] } : o), {}) : undefined, warnings };
+}
+
+/** 項目ごとに分けて検査し、通らない項目だけ外す。戻り値 { ok: 通る項目だけの入力, warnings }。ai は AI の案（下の2つ） */
+function intentSplit(v, path, ai){
+  if (v == null) return { ok:v, warnings:[] };
+  const ok = {}, bad = [];
+  if (!intentObj(v)) bad.push({ field:'intent', value:v, code:'BAD_INTENT' });
+  else {
+    for (const k of Object.keys(v)) if (!INTENT_FIELDS.includes(k)) bad.push({ field:k, value:v[k], code:'BAD_INTENT' });
+    for (const f of INTENT_FIELDS){
+      if (v[f] === undefined) continue;
+      const p = intentFieldProblem(f, v[f]);
+      if (p) bad.push({ field:f, value:v[f], code:p.code });
+      else if (INTENT_PICKS.includes(f) && typeof v[f] === 'string' && v[f].trim() && !intentValues(f).includes(v[f].trim())) bad.push({ field:f, value:v[f] });
+      else ok[f] = v[f];
+    }
+  }
+  const warnings = bad.map(b => { const at = b.field === 'intent' ? 'intent' : 'intent.' + b.field, why = b.code || '選択肢にない値';
+    return { code:ai ? 'INTENT_VALUE_REJECTED' : 'INTENT_VALUE_DROPPED', path:b.field === 'intent' ? path : `${path}.${b.field}`, value:b.value,
+      ...(!ai ? {} : b.code ? { reason:b.code } : { allowed:intentValues(b.field) }),
+      message:ai ? `AI の案の ${at} を外しました（${why}）。前の値が残ります` : `${at} を読めなかったので空にしました（${why}）` }; });
+  return { ok:Object.keys(ok).length ? ok : undefined, warnings };
+}
+
+/** 保存ファイルを読み込むとき用。断らずに、問題のある項目だけ空にする（途中で切らない）。
+ *  戻り値 { intent: 整えた値（空なら undefined）, warnings: INTENT_VALUE_DROPPED の一覧 } */
+export function normalizeIntent(v, path = 'intent'){
+  const s = intentSplit(v, path);
+  return { intent: s.ok ? mergeIntent({}, s.ok).intent : undefined, warnings:s.warnings };
+}
+
+/** AI が返した案の intent を整える（S3 の plan・build、テーマから組み立てる構成）。断らない。
+ *  形の違う項目・選択肢に無い識別子は、途中で切らずにその項目ごと外す（＝渡していない扱いで、書くときに前の値が残る）。
+ *  戻り値 { intent: 外したあとの入力（無ければ undefined。null は「全部消す」のまま）, warnings: INTENT_VALUE_REJECTED の一覧 } */
+export function intentFromAI(v, path = 'intent'){
+  const s = intentSplit(v, path, true);
+  return { intent:s.ok, warnings:s.warnings };
+}
+
+/** mergeIntent の結果をコマに書き（空なら消す）、警告を warnings に足す。prev を省くとコマの今の値に重ねる */
+export function setIntent(target, input, warnings, { prev = target.intent, ...opt } = {}){
+  const r = mergeIntent(prev, input, opt);
+  if (r.intent) target.intent = r.intent; else delete target.intent;
+  warnings.push(...r.warnings);
 }
 
 export function layoutPlanJson(panels, page){
@@ -1973,6 +2569,7 @@ export function layoutPlanJson(panels, page){
       no: i + 1,
       id: pan.id,
       ...(normalizePanelName(pan.name) ? { name: normalizePanelName(pan.name) } : {}),
+      ...(intentObj(pan.intent) ? { intent: { ...pan.intent } } : {}),   // 演出意図（機械が読む用。docs/intent/design.md §7）
       poly: (pan.poly || []).map(pt => [pt[0], pt[1]]),
       bleed: !!pan.bleed
     }))
@@ -2032,10 +2629,18 @@ export function pinchScale(baseScale, startDist, dist){
   return clampImageScale(b * (dist / startDist));
 }
 
+/** ミゾを入れる。横向きの辺（段の境目・斜めも含む）は段間 tier、ほかはコマ間 gutter。
+    外枠（余白の内側の上下・断ち切りの外）に乗った辺はコマ間のまま。tier が無ければ全部コマ間 */
+export function gapInset(poly, gutter, tier, page){
+  if (tier == null || tier === gutter) return insetPolygon(poly, gutter/2);
+  const t = page.margin + (page.top || 0) + .5, b = page.H - page.margin - (page.bottom || 0) - .5;
+  return insetPolygon(poly, gutter/2, (a, c) => Math.abs(c[1]-a[1]) < Math.abs(c[0]-a[0]) && Math.max(a[1], c[1]) > t && Math.min(a[1], c[1]) < b ? tier/2 : gutter/2);
+}
+
 /** 描画に使う実際のコマ形状（ミゾを適用したもの）。潰れていれば null */
-export function panelShapeOf(panel, page, gutter){
+export function panelShapeOf(panel, page, gutter, tier){
   const pg = toPage(panel.poly, panel.bleed, page);
-  const s = insetPolygon(pg, gutter/2);
+  const s = gapInset(pg, gutter, tier, page);
   return polyArea(s) > 16 ? s : null;
 }
 
@@ -2112,8 +2717,8 @@ export function movingMove(st, ni, x, y, boxes, page){
 }
 
 /** 動くコマの、ミゾを入れた実際の形（コマごと。潰れていれば null）。panelShapeOf と同じ決まり */
-export function movingShapes(cells, gutter){
-  return cells.map(c => { const s = insetPolygon(c, gutter / 2); return polyArea(s) > 16 ? s : null; });
+export function movingShapes(cells, gutter, tier, page){
+  return cells.map(c => { const s = gapInset(c, gutter, tier, page); return polyArea(s) > 16 ? s : null; });
 }
 /* 動くコマの GIF・動画（#183 の 2）：枠が曲がって、まっすぐに戻る（決定 2026-09-28。見本 A ゆらゆら・B 順に開く と見比べて決めた）。
    1周 MOVING_CYCLE_MS。動く大きさは弱い・ふつう・強い（ページの幅に対する割合） */
@@ -2248,7 +2853,7 @@ export function layoutFromSpec(spec, pageIndex = 0){
     template: t.id, templateName: t.name, page, rtl, gutter,
     W: size.W, H: size.H,
     panels: sorted,
-    shapes: sorted.map(p => panelShapeOf(p, page, gutter))
+    shapes: sorted.map(p => panelShapeOf(p, page, gutter, pg.tierGap))
   };
 }
 
@@ -2316,6 +2921,8 @@ export function validateSpec(spec){
     if (p.titleSize !== undefined && p.titleSize !== null &&
         !(typeof p.titleSize === 'number' && p.titleSize >= MIN_TITLE_SIZE && p.titleSize <= MAX_TITLE_SIZE))
       problems.push({ code:'BAD_TITLE_SIZE', message:`${where}: titleSize は ${MIN_TITLE_SIZE}〜${MAX_TITLE_SIZE} の数値です`, hint:`帯の高さに対する百分率です（既定 ${DEFAULT_TITLE_SIZE}）` });
+    if (p.titleAlign != null && !BALLOON_ALIGN_H.includes(p.titleAlign))
+      problems.push({ code:'BAD_TITLE_ALIGN', message:`${where}: ${TITLE_ALIGN_MSG}`, hint:TITLE_ALIGN_HINT });
     if (p.author !== undefined && p.author !== null && typeof p.author !== 'string')
       problems.push({ code:'BAD_AUTHOR', message:`${where}: author は文字列です`, hint:'例: {author:"作：ガチョウ課長"}。空なら出しません' });
     for (const [k, code, hint] of [['titleGap','BAD_TITLE_GAP','見出しと作者の間。以前の間に対する百分率'], ['titleSpace','BAD_TITLE_SPACE','コマとの間。以前の帯の下の空きに対する百分率']])
@@ -2346,6 +2953,8 @@ export function validateSpec(spec){
         problems.push({ code:'BAD_STYLE', message:`${where} コマ${k+1}: style は文字列です`, hint:'そのコマだけの画風です。無ければ作品ぜんぶの画風を使います' });
       { const bad = panelNameProblem(pl.name);
         if (bad) problems.push({ code:'BAD_PANEL_NAME', message:`${where} コマ${k+1}: ${bad}`, hint:`コマの呼び名です（${PANEL_NAME_MAX}文字まで・改行なし）。無ければ「コマ N」で呼びます` }); }
+      { const bad = intentShapeProblem(pl.intent);
+        if (bad) problems.push({ code:bad.code, message:`${where} コマ${k+1}: ${bad.message}`, hint:bad.hint }); }
       // 参照素材は refAssets（配列）が正。refAsset（単数）は旧形式として読むだけ
       if (pl.refAsset !== undefined && pl.refAsset !== null && typeof pl.refAsset !== 'string')
         problems.push({ code:'BAD_REF_ASSET', message:`${where} コマ${k+1}: refAsset は素材のid（文字列）か null です`, hint:'今は {refAssets:["a1","a2"]} の形を使ってください' });
@@ -2374,6 +2983,8 @@ export function validateSpec(spec){
           problems.push({ code:'BAD_FONT', message:`${where} コマ${k+1} 吹き出し${bi+1}: 不明なフォント ${b.font}`, hint:`使えるのは ${fonts.join(', ')}` });
         if (b.fxStyle && !FXSTYLES[b.fxStyle])
           problems.push({ code:'BAD_FX', message:`${where} コマ${k+1} 吹き出し${bi+1}: 不明なスタイル ${b.fxStyle}`, hint:`使えるのは ${Object.keys(FXSTYLES).join(', ')}` });
+        const sp = panelNameProblem(b.speaker, 'speaker');
+        if (sp) problems.push({ code:'BAD_SPEAKER', message:`${where} コマ${k+1} 吹き出し${bi+1}: ${sp}`, hint:SPEAKER_HINT });
         });
       });
   });
@@ -2397,7 +3008,7 @@ export const AI_DEFAULTS = {
   image: {
     openai: { kind:'oai-img',    base:'https://api.openai.com/v1', model:'gpt-image-2.5-flare' },
     xai:    { kind:'oai-img',    base:'https://api.x.ai/v1',       model:'grok-imagine-image', alias:true },
-    google: { kind:'google-img', base:'https://generativelanguage.googleapis.com/v1beta', model:'gemini-3.1-flash-image' },
+    google: { kind:'google-img', base:'https://generativelanguage.googleapis.com/v1beta', model:'gemini-nano-banana-3' },
   },
 };
 
@@ -2584,7 +3195,8 @@ export const PANELS_MAX_PER_PAGE = 64;    // 1ページのコマの数
    fetchImpl を渡すとネットワークを差し替えられる（テスト用）。
    ========================================================================= */
 const TEXT_DENY = /embedding|whisper|tts|dall-e|moderation|transcrib|realtime|sora|audio|^davinci|^curie|^babbage|^ada/i;
-export const IMAGE_ALLOW = /image|dall-e|flux|stable|imagen|ideogram|recraft/i;
+export const IMAGE_ALLOW = /image|imagen|nano-banana|dall-e|flux|stable|ideogram|recraft/i;
+export function isImageModelName(id){ return IMAGE_ALLOW.test(String(id || '')); }
 const MODEL_CAP = 200;
 export const MODELS_TIMEOUT_MS = 15000;
 
@@ -2640,7 +3252,7 @@ export async function listModels({ kind, base, key }, fetchImpl, { timeoutMs = M
         .map(m => String(m.name || '').replace(/^models\//, ''))
         .filter(id => id);
       if (kind === 'google-img')
-        items.sort((a, b) => ((/image|imagen/i.test(b)) - (/image|imagen/i.test(a))) || (a < b ? -1 : 1));
+        items.sort((a, b) => (isImageModelName(b) - isImageModelName(a)) || (a < b ? -1 : 1));
       else
         items.sort();
       const out = cap(items);
@@ -2653,7 +3265,7 @@ export async function listModels({ kind, base, key }, fetchImpl, { timeoutMs = M
       const j = await r.json();
       const data = j.data || [];
       if (kind === 'oai-img'){
-        const hit = data.map(d => d.id).filter(id => id && IMAGE_ALLOW.test(id)).sort();
+        const hit = data.map(d => d.id).filter(id => id && isImageModelName(id)).sort();
         if (hit.length){ const out = cap(hit); return { ok:true, ...out, count: hit.length, filtered: true }; }
         const all = cap(data.map(d => d.id).filter(Boolean).sort());
         return { ok:true, ...all, count: data.length, filtered: false };
@@ -2834,6 +3446,8 @@ export function checkPlanInput(plan){
         (pl.lines!=null && !Array.isArray(pl.lines)))
       return { ok:false, code:'BAD_PLAN', message:`${i+1}コマ目の構成が不正です`,
                hint:'構成を作り直してください' };
+    { const bad = intentShapeProblem(pl.intent);   // 演出意図の形が違えば全体を断る（AI の案は先に intentFromAI で整える）
+      if (bad) return { ok:false, code:bad.code, message:`${i+1}コマ目: ${bad.message}`, hint:bad.hint }; }
     if ((pl.lines||[]).length > maxLines)
       return { ok:false, code:'TOO_MANY_LINES', message:`${i+1}コマ目の台詞が多すぎます（上限 ${maxLines} 行）`,
                hint:'台詞を減らしてからやり直してください' };
@@ -2843,6 +3457,8 @@ export function checkPlanInput(plan){
           (ln.text!=null && typeof ln.text!=='string'))
         return { ok:false, code:'BAD_PLAN', message:`${i+1}コマ目の台詞が不正です`,
                  hint:'構成を作り直してください' };
+      const sp = panelNameProblem(ln.speaker, 'speaker');   // 話し手（吹き出しには描かない）。AI の案は先に planIntentFromAI で外す
+      if (sp) return { ok:false, code:'BAD_PLAN', message:`${i+1}コマ目の台詞: ${sp}`, hint:SPEAKER_HINT };
     }
   }
   return { ok:true };
@@ -3847,322 +4463,1292 @@ export function validAIBase(value){
 }
 
 /* =========================================================================
-   人形（マネキン）#76
-   ポーズは絵ではなく「関節の角度」のデータで持ち、描くたびに角度から形を組み立てる。
-   ここは DOM に触れない。描画は「部品」（パスと色の役割）の配列で返し、
-   画面・書き出し（canvas）と棚の見本（SVG）が同じ部品から描く。
-
-   角度の約束（度）：0 = 真下、90 = 画面の右、180 = 真上。右向きのときの値で持つ。
-   左向き（facing:'left'）は描くときに反転する（角度の符号と、肩・腰の付け根の左右を入れ替える）。
-   腕と首は胴の傾き（torso）に連れて回る。脚は腰から独立。足先（foot）は絶対角。
-   far = 奥側の手足、near = 手前側。長さの単位は頭の半径（=1）。
-   試作は Issue #76。
+   3Dデッサン人形：骨格と Pose JSON（仕様は docs/figure3d/pose-format.md）
+   骨の名前は VRM 1.0 Humanoid にそろえた17本。座標も VRM 1.0（glTF）と同じにする：
+   右手系・+Y が上・人形は +Z を向く（人形の左手の側が +X）。長さはメートル。
+   基準の姿勢は T ポーズで、どの骨の向きも世界の軸とそろっている（VRM の正規化した骨と同じ）。
+   各骨の回転は「基準の姿勢からの相対回転」を、親の骨の座標で表す。クォータニオンは [x, y, z, w]。
+   ここは DOM に触れない。人形の層（下の節）が、これを使って描く
    ========================================================================= */
-const FIG_LEN = { head:1, neck:.45, spine:3.0, ua:2.05, fa:1.9, th:3.0, shin:2.85, foot:.85 };
-// 身長は男女共通。違いは輪郭の形と手足の太さで出す（男性＝直線の逆三角形、女性＝曲線の砂時計形）
-const FIG_BODY = {
-  male:  { sh:1.55, waist:.86, hip:.7,  depth:.98, hipDepth:.8,  lim:1.12, thigh:1,    neck:.72, bust:0,   curve:false },
-  female:{ sh:1.05, waist:.52, hip:1.02, depth:.82, hipDepth:.96, lim:.88,  thigh:1.12, neck:.48, bust:.34, curve:true } };
-const FIG_WID = { ua:.62, fa:.52, th:.9, shin:.7, foot:.42 };
-
-/** ポーズの棚。joints は右向きの角度。chair = 椅子の目安を描く、lift = 置くときに浮かせる高さ（頭の半径の倍数） */
-export const FIG_POSES = [
-  { id:'stand',  group:'daily', name:'立つ',     joints:{ torso:0,   neck:0,   armFar:[-10,4],   armNear:[6,-6],    legFar:[-5,0],   legNear:[5,0],     foot:[-70,70] },  turn:0,   faceYaw:0,   facePitch:0 },
-  { id:'walk',   group:'daily', name:'歩く',     joints:{ torso:-4,  neck:-4,  armFar:[28,26],   armNear:[-26,22],  legFar:[-16,-22],legNear:[22,-6],   foot:[100,88] },  turn:.8,  faceYaw:.72, facePitch:0 },
-  { id:'run',    group:'daily', name:'走る',     joints:{ torso:-20, neck:-6,  armFar:[62,78],   armNear:[-48,82],  legFar:[-30,-62],legNear:[52,-44],  foot:[20,96] },   turn:.85, faceYaw:.8,  facePitch:.1 },
-  { id:'sit',    group:'daily', name:'座る',     joints:{ torso:4,   neck:-2,  armFar:[16,62],   armNear:[12,66],   legFar:[88,-88], legNear:[84,-84],  foot:[92,92] },   turn:.8,  faceYaw:.7,  facePitch:.15, chair:true },
-  { id:'point',  group:'daily', name:'指差す',   joints:{ torso:-3,  neck:-6,  armFar:[-8,6],    armNear:[98,0],    legFar:[-6,0],   legNear:[8,0],     foot:[-60,80] },  turn:.35, faceYaw:.55, facePitch:0 },
-  { id:'shock',  group:'daily', name:'驚く',     joints:{ torso:6,   neck:10,  armFar:[-138,-24],armNear:[140,26],  legFar:[-10,4],  legNear:[12,-4],   foot:[-70,70] },  turn:0,   faceYaw:0,   facePitch:-.35, marks:['surprise'] },
-  { id:'look',   group:'daily', name:'振り向く', joints:{ torso:3,   neck:6,   armFar:[-6,-6],   armNear:[8,6],     legFar:[-6,2],   legNear:[4,0],     foot:[-92,-88] }, turn:-.75,faceYaw:.78, facePitch:0 },
-  { id:'crouch', group:'daily', name:'しゃがむ', joints:{ torso:-34, neck:-12, armFar:[48,50],   armNear:[40,44],   legFar:[104,-118],legNear:[110,-124],foot:[88,92] },  turn:.8,  faceYaw:.7,  facePitch:.45, marks:['gloom'] },
-  { id:'jump',   group:'daily', name:'跳ぶ',     joints:{ torso:0,   neck:-4,  armFar:[-150,-8], armNear:[150,8],   legFar:[-24,-40],legNear:[24,40],   foot:[-60,60] },  turn:0,   faceYaw:0,   facePitch:-.3, lift:2.2, marks:['sweat'] },
-  { id:'supine', group:'daily', name:'あおむけ', joints:{ torso:0,   neck:-8,  armFar:[14,16],   armNear:[-6,-10],  legFar:[-6,10],  legNear:[8,-4],    foot:[94,86] },   turn:.8,  faceYaw:.85, facePitch:0, roll:90 },
-  { id:'prone',  group:'daily', name:'うつぶせ', joints:{ torso:0,   neck:-24, armFar:[150,-40], armNear:[166,-54], legFar:[-4,4],   legNear:[6,-2],    foot:[176,178] }, turn:.8,  faceYaw:.8,  facePitch:0, roll:-90 },
-  { id:'ready',  group:'fight', name:'構える',   joints:{ torso:-6,  neck:-4,  armFar:[62,78],   armNear:[34,112],  legFar:[-26,10], legNear:[24,-14],  foot:[92,88] },   turn:.6,  faceYaw:.72, facePitch:.1 },
-  { id:'throw',  group:'fight', name:'投げる',   joints:{ torso:-18, neck:-6,  armFar:[118,0],   armNear:[-72,-92], legFar:[-40,-22],legNear:[38,-18],  foot:[120,92] },  turn:.6,  faceYaw:.8,  facePitch:0 },
-  { id:'slash',  group:'fight', name:'斬る',     joints:{ torso:-24, neck:-8,  armFar:[66,18],   armNear:[58,26],   legFar:[48,-46], legNear:[-40,2],   foot:[92,110] },  turn:.7,  faceYaw:.78, facePitch:.2, props:['sword'], swordAngle:-34 },
-  { id:'punch',  group:'fight', name:'殴る',     joints:{ torso:-10, neck:-4,  armFar:[-24,120], armNear:[92,-2],   legFar:[26,-10], legNear:[-30,0],   foot:[92,100] },  turn:.7,  faceYaw:.8,  facePitch:.05 },
-  { id:'kick',   group:'fight', name:'蹴る',     joints:{ torso:22,  neck:-10, armFar:[70,50],   armNear:[-60,40],  legFar:[-4,0],   legNear:[96,4],    foot:[92,150] },  turn:.7,  faceYaw:.75, facePitch:.1 },
-  { id:'block',  group:'fight', name:'防御する', joints:{ torso:12,  neck:-12, armFar:[40,128],  armNear:[30,140],  legFar:[22,-14], legNear:[-30,4],   foot:[92,100] },  turn:.6,  faceYaw:.7,  facePitch:.3, props:['shield'] },
-  { id:'aim',    group:'fight', name:'銃を構える',joints:{ torso:-4, neck:-6,  armFar:[70,20],   armNear:[86,4],    legFar:[-18,4],  legNear:[20,-6],   foot:[92,88] },   turn:.7,  faceYaw:.82, facePitch:.05, props:['gun'] },
-  { id:'down',   group:'fight', name:'倒れる',   joints:{ torso:10,  neck:14,  armFar:[40,30],   armNear:[-30,-40], legFar:[-20,30], legNear:[30,-50],  foot:[60,110] },  turn:.3,  faceYaw:-.3, facePitch:.2, roll:90, marks:['sweat'] },
+export const POSE_FORMAT = 'komacut-pose';
+export const POSE_FORMAT_VERSION = 1;
+/** 骨と親（親を先に並べる。並びは仕様の17本の順） */
+export const FIG3D_BONES = [
+  ['hips', null], ['spine', 'hips'], ['chest', 'spine'], ['neck', 'chest'], ['head', 'neck'],
+  ['leftUpperArm', 'chest'], ['leftLowerArm', 'leftUpperArm'], ['leftHand', 'leftLowerArm'],
+  ['rightUpperArm', 'chest'], ['rightLowerArm', 'rightUpperArm'], ['rightHand', 'rightLowerArm'],
+  ['leftUpperLeg', 'hips'], ['leftLowerLeg', 'leftUpperLeg'], ['leftFoot', 'leftLowerLeg'],
+  ['rightUpperLeg', 'hips'], ['rightLowerLeg', 'rightUpperLeg'], ['rightFoot', 'rightLowerLeg'],
 ];
-export const FIG_GROUPS = [['daily','日常'],['fight','戦う']];
-export const FIG_MARKS = [['sweat','汗'],['anger','怒り'],['surprise','驚き'],['blush','照れ'],['gloom','縦線']];
-// 手前の手：剣・銃・花／奥の手：本・カバン／奥の前腕：盾
-export const FIG_PROPS = [['sword','剣'],['gun','銃'],['flower','花'],['book','本'],['bag','カバン'],['shield','盾']];
-export const FIG_PARTS = [['head','頭'],['armFar','奥の腕'],['armNear','手前の腕'],['foreFar','奥の前腕'],['foreNear','手前の前腕'],['legFar','奥の脚'],['legNear','手前の脚']];
-export const FIG_BODIES = ['male','female'];
-export const FIG_SWORD_ANGLE_DEFAULT = -40;   // 剣の向きの既定（前腕に対する角度）
-/** 持ち物の向き（#167 の 2）。持ち物ごとの層の項目・持つ手（0=奥・1=手前）・先のつまみの位置（手元の座標 u,v）。
-    剣は以前からの swordAngle（前腕に対する角度）。ほかは「以前の向きからどれだけ回すか」（度・0 で以前のまま・正で反時計回り。
-    左向きは符号を変えて描く）。以前の向き：銃は前腕の向き、花は 150°、本は 90°、盾は前腕に沿う。カバンは真下に垂れるので持たない。
-    （銃・花・本は以前から左向きでも腕の同じ側に描く作り。0 のときは以前と同じ絵になる） */
-export const FIG_PROP_ANGLES = {
-  sword: { field:'swordAngle', tip:[4.9, 0] },
-  gun:   { field:'gunAngle',   base:0,   tip:[1.55, .36] },
-  flower:{ field:'flowerAngle',base:150, tip:[2.3, 0] },
-  book:  { field:'bookAngle',  base:90,  tip:[0, 1.05] },
-  shield:{ field:'shieldAngle' },   // 盾は前腕の真ん中が中心。つまみは長い方の端
+const FIG3D_BONE_NAMES = FIG3D_BONES.map(b => b[0]);
+/** VRM 1.0 Humanoid のほかの骨（まだ扱わない）。将来足すときに今のデータを壊さないよう、名前だけ知っておく */
+const VRM1_MORE_BONES = ['upperChest', 'leftEye', 'rightEye', 'jaw', 'leftShoulder', 'rightShoulder', 'leftToes', 'rightToes',
+  ...['left', 'right'].flatMap(s => ['ThumbMetacarpal', 'ThumbProximal', 'ThumbDistal',
+    ...['Index', 'Middle', 'Ring', 'Little'].flatMap(f => ['Proximal', 'Intermediate', 'Distal'].map(j => f + j))].map(n => s + n))];
+/** 末端の点（頭のてっぺん・指先・つま先）と、それがぶら下がる骨。描く・写すときに使う */
+const FIG3D_TIPS = { headTop:'head', leftHandTip:'leftHand', rightHandTip:'rightHand', leftToe:'leftFoot', rightToe:'rightFoot' };
+/** 体型（設計案 §2：身長は同じで、肩幅と骨盤で差をつける。胸の形はモデルの側で持つ） */
+export const FIG3D_BODIES = ['watari', 'dora'];
+const FIG3D_BODY = { watari:{ shoulder:.19, hip:.09 }, dora:{ shoulder:.165, hip:.1 } };
+
+/** 基準の姿勢（T ポーズ）の関節と末端の位置（メートル）。右半身は左の x を反転して作る（左右対称）。
+    身長は 1.72m（頭のてっぺん）、足の裏が y=0 */
+export function fig3dSkeleton(body = 'watari'){
+  const b = FIG3D_BODY[body];
+  if (!b) throw new Error(`不明な体型: ${body}（使えるのは ${FIG3D_BODIES.join(', ')}）`);
+  const s = b.shoulder, h = b.hip;
+  const rest = { hips:[0, .95, 0], spine:[0, 1.03, 0], chest:[0, 1.22, 0], neck:[0, 1.44, 0], head:[0, 1.52, 0] };
+  const left = { UpperArm:[s, 1.4, 0], LowerArm:[s + .28, 1.4, 0], Hand:[s + .53, 1.4, 0], UpperLeg:[h, .92, 0], LowerLeg:[h, .5, 0], Foot:[h, .08, 0] };
+  for (const [k, p] of Object.entries(left)){ rest['left' + k] = p; rest['right' + k] = [-p[0], p[1], p[2]]; }
+  const tips = { headTop:[0, 1.72, 0], leftHandTip:[s + .71, 1.4, 0], rightHandTip:[-(s + .71), 1.4, 0], leftToe:[h, .02, .16], rightToe:[-h, .02, .16] };
+  return { body, rest, tips };
+}
+
+/* ---- 3つの数（ベクトル）とクォータニオンの計算 ---- */
+const Q_ID = [0, 0, 0, 1];
+const v3add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const v3sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const v3dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const v3cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+/** 長さ1にする。長さがほぼ0なら null */
+const v3unit = a => { const n = Math.hypot(a[0], a[1], a[2]); return n < 1e-12 ? null : [a[0] / n, a[1] / n, a[2] / n]; };
+/** 合成 a·b（点には b を先に、a をあとにかける。親の向き × 子の相対回転） */
+const qMul = (a, b) => [
+  a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+  a[3] * b[1] + a[1] * b[3] + a[2] * b[0] - a[0] * b[2],
+  a[3] * b[2] + a[2] * b[3] + a[0] * b[1] - a[1] * b[0],
+  a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
+const qConj = q => [-q[0], -q[1], -q[2], q[3]];
+/** 点 v を q で回す（v + w·t + u×t、t = 2·u×v） */
+function qRot(q, v){
+  const [x, y, z, w] = q;
+  const tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]);
+  return [v[0] + w * tx + (y * tz - z * ty), v[1] + w * ty + (z * tx - x * tz), v[2] + w * tz + (x * ty - y * tx)];
+}
+const qUnit = q => { const n = Math.hypot(q[0], q[1], q[2], q[3]); return q.map(v => v / n); };
+/** 軸（長さ1）のまわりに deg 度回すクォータニオン */
+export function quatAxisAngle(axis, deg){
+  const a = deg * Math.PI / 360, s = Math.sin(a);
+  return [axis[0] * s, axis[1] * s, axis[2] * s, Math.cos(a)];
+}
+/** 向き a を向き b へ回す最短の回転（どちらも長さ1） */
+function qFromTo(a, b){
+  const d = v3dot(a, b);
+  if (d < -1 + 1e-9){   // 真反対：a に垂直などの軸でもよい
+    const ax = v3unit(v3cross(a, Math.abs(a[0]) < .9 ? [1, 0, 0] : [0, 1, 0]));
+    return [ax[0], ax[1], ax[2], 0];
+  }
+  const c = v3cross(a, b);
+  return qUnit([c[0], c[1], c[2], 1 + d]);
+}
+/** 球面の補間（近い側を通る） */
+function qSlerp(a, b, t){
+  let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+  if (d < 0){ b = b.map(v => -v); d = -d; }
+  if (d > .9995) return qUnit(a.map((v, i) => v + (b[i] - v) * t));   // ほとんど同じ向きは、直線で補って長さを1に戻す
+  const th = Math.acos(d), s = Math.sin(th), ka = Math.sin((1 - t) * th) / s, kb = Math.sin(t * th) / s;
+  return a.map((v, i) => v * ka + b[i] * kb);
+}
+const r6 = v => Math.round(v * 1e6) / 1e6 || 0;   // 小数6桁（-0 は 0 にする）
+/** 保存する形：小数6桁・w は0以上（q と -q は同じ回転なので、片方にそろえる） */
+function qStore(q){
+  const first = q.find(v => v !== 0) ?? 0;
+  const s = q[3] < 0 || (q[3] === 0 && first < 0) ? -1 : 1;
+  return q.map(v => r6(v * s));
+}
+/** 角度を -180 より大きく 180 以下にそろえる */
+const angleNorm = a => { const v = ((a % 360) + 540) % 360 - 180; return v === -180 ? 180 : v; };
+
+/* ---- Pose JSON ---- */
+/** カメラの5つの角度（度）。yaw 0 は人形の正面、90 は人形の左側。pitch は上から見下ろすほど + */
+export const POSE_CAMERA_PRESETS = { front:{ yaw:0, pitch:0 }, threeQuarter:{ yaw:35, pitch:5 }, side:{ yaw:90, pitch:0 }, above:{ yaw:0, pitch:45 }, below:{ yaw:0, pitch:-30 } };
+/** 値の範囲。fov は 0（平行投影）か 5〜90 度。腰の位置は基準の姿勢から ±10m まで */
+export const POSE_RANGES = { pitch:[-89, 89], fov:[5, 90], root:10 };
+const POSE_META_LIMIT = { text:100, langs:16, tags:20, tag:40 };
+
+/** 姿勢を指定しないときの Pose JSON（T ポーズ・正面から） */
+export function poseDefault(){
+  return { format:POSE_FORMAT, version:POSE_FORMAT_VERSION, skeleton:'vrm1-humanoid', restPose:'T',
+    root:{ position:[0, 0, 0] }, bones:{}, camera:{ preset:'front', yaw:0, pitch:0, fov:30 } };
+}
+
+/** Pose JSON を検証して整える。不正な値は既定値に戻し、警告を返す（何を直したかを機械で読める形で返す）。
+    返り値 { pose, warnings:[{code, path, message}] }。入力は書き換えない。
+    整えた結果をもう一度渡すと、同じものが警告なしで返る（冪等） */
+export function normalizePose(raw){
+  const warnings = [], warn = (code, path, message) => warnings.push({ code, path, message });
+  const P = poseDefault();
+  const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  const num = v => typeof v === 'number' && Number.isFinite(v);
+  const unknown = (obj, keys, at) => { for (const k of Object.keys(obj)) if (!keys.includes(k)) warn('POSE_UNKNOWN_FIELD', at + k, `不明な項目 ${at + k} は読みません`); };
+  if (!isObj(raw)){ warn('POSE_NOT_OBJECT', '', 'Pose JSON はオブジェクトです。既定の姿勢にしました'); return { pose:P, warnings }; }
+  unknown(raw, ['format', 'version', 'skeleton', 'restPose', 'root', 'bones', 'camera', 'meta'], '');
+  if (raw.format !== undefined && raw.format !== POSE_FORMAT) warn('POSE_BAD_FORMAT', 'format', `format は ${POSE_FORMAT} です。Pose JSON として読みます`);
+  if (raw.version !== undefined){
+    if (!Number.isInteger(raw.version) || raw.version < 1) warn('POSE_BAD_VERSION', 'version', 'version は1以上の整数です');
+    else if (raw.version > POSE_FORMAT_VERSION) warn('POSE_NEWER_VERSION', 'version', `version ${raw.version} はこのアプリより新しい形式です。分かる項目だけ読みます`);
+  }
+  if (raw.skeleton !== undefined && raw.skeleton !== 'vrm1-humanoid') warn('POSE_BAD_SKELETON', 'skeleton', 'skeleton は vrm1-humanoid です。VRM 1.0 の骨として読みます');
+  if (raw.restPose !== undefined && raw.restPose !== 'T') warn('POSE_BAD_REST', 'restPose', 'restPose は T です。T ポーズからの回転として読みます');
+
+  if (raw.root !== undefined){
+    if (!isObj(raw.root)) warn('POSE_BAD_ROOT', 'root', 'root は {position:[x, y, z]} です。腰は基準の位置にしました');
+    else {
+      unknown(raw.root, ['position'], 'root.');
+      const p = raw.root.position;
+      if (p !== undefined){
+        if (Array.isArray(p) && p.length === 3 && p.every(num)){
+          const lim = POSE_RANGES.root, c = p.map(v => r6(Math.max(-lim, Math.min(lim, v))));
+          if (p.some(v => Math.abs(v) > lim)) warn('POSE_CLAMPED', 'root.position', `腰の位置は基準の位置から ±${lim}m までです`);
+          P.root.position = c;
+        } else warn('POSE_BAD_ROOT', 'root.position', '腰の位置は数値3つの配列（メートル）です。[0, 0, 0] にしました');
+      }
+    }
+  }
+
+  if (raw.bones !== undefined){
+    if (!isObj(raw.bones)) warn('POSE_BAD_BONES', 'bones', 'bones は {骨の名前: [x, y, z, w]} のオブジェクトです。どの骨も回転なしにしました');
+    else {
+      for (const k of Object.keys(raw.bones)){
+        if (FIG3D_BONE_NAMES.includes(k)) continue;
+        if (VRM1_MORE_BONES.includes(k)) warn('POSE_UNSUPPORTED_BONE', `bones.${k}`, `${k} は VRM の骨ですが、今の人形には無いので読みません`);
+        else warn('POSE_UNKNOWN_BONE', `bones.${k}`, `不明な骨 ${k} は読みません（使えるのは ${FIG3D_BONE_NAMES.join(', ')}）`);
+      }
+      for (const k of FIG3D_BONE_NAMES){   // 並びを骨の順にそろえる
+        if (!Object.hasOwn(raw.bones, k)) continue;
+        const q = raw.bones[k];
+        if (!Array.isArray(q) || q.length !== 4 || !q.every(num)){ warn('POSE_BAD_QUAT', `bones.${k}`, `${k} の回転は数値4つの配列 [x, y, z, w] です。回転なしにしました`); continue; }
+        const n = Math.hypot(q[0], q[1], q[2], q[3]);
+        if (n < 1e-6){ warn('POSE_BAD_QUAT', `bones.${k}`, `${k} の回転の長さが0です。回転なしにしました`); continue; }
+        if (Math.abs(n - 1) > .01) warn('POSE_QUAT_NORMALIZED', `bones.${k}`, `${k} の回転の長さが1ではない（${r6(n)}）ので、長さ1にそろえました`);
+        P.bones[k] = qStore(Math.abs(n - 1) < 1e-5 ? q : q.map(v => v / n));   // 保存した値（小数6桁）は、もう一度通しても変わらない
+      }
+    }
+  }
+
+  if (raw.camera !== undefined){
+    const c = raw.camera;
+    if (!isObj(c)) warn('POSE_BAD_CAMERA', 'camera', 'camera は {preset, yaw, pitch, fov} です。正面からにしました');
+    else {
+      unknown(c, ['preset', 'yaw', 'pitch', 'fov'], 'camera.');
+      let base = POSE_CAMERA_PRESETS.front;
+      delete P.camera.preset;
+      if (c.preset !== undefined){
+        if (typeof c.preset === 'string' && Object.hasOwn(POSE_CAMERA_PRESETS, c.preset)){ base = POSE_CAMERA_PRESETS[c.preset]; P.camera.preset = c.preset; }
+        else warn('POSE_BAD_CAMERA', 'camera.preset', `不明なカメラの角度 ${c.preset}（使えるのは ${Object.keys(POSE_CAMERA_PRESETS).join(', ')}）`);
+      }
+      P.camera.yaw = base.yaw; P.camera.pitch = base.pitch;
+      if (c.yaw !== undefined){ if (num(c.yaw)) P.camera.yaw = r6(angleNorm(c.yaw)); else warn('POSE_BAD_CAMERA', 'camera.yaw', 'camera.yaw は数値（度）です'); }
+      if (c.pitch !== undefined){
+        if (!num(c.pitch)) warn('POSE_BAD_CAMERA', 'camera.pitch', 'camera.pitch は数値（度）です');
+        else {
+          const [lo, hi] = POSE_RANGES.pitch;
+          if (c.pitch < lo || c.pitch > hi) warn('POSE_CLAMPED', 'camera.pitch', `camera.pitch は ${lo}〜${hi} 度です`);
+          P.camera.pitch = r6(Math.max(lo, Math.min(hi, c.pitch)));
+        }
+      }
+      if (c.fov !== undefined){
+        if (!num(c.fov)) warn('POSE_BAD_CAMERA', 'camera.fov', 'camera.fov は数値（度）です');
+        else if (c.fov === 0) P.camera.fov = 0;
+        else {
+          const [lo, hi] = POSE_RANGES.fov;
+          if (c.fov < lo || c.fov > hi) warn('POSE_CLAMPED', 'camera.fov', `camera.fov は 0（平行投影）か ${lo}〜${hi} 度です`);
+          P.camera.fov = r6(Math.max(lo, Math.min(hi, c.fov)));
+        }
+      }
+      // 角度を変えたら、プリセットの名前は外す（名前と角度が食い違わないように）。項目の並びは preset, yaw, pitch, fov
+      const { preset, yaw, pitch, fov } = P.camera;
+      P.camera = preset && yaw === base.yaw && pitch === base.pitch ? { preset, yaw, pitch, fov } : { yaw, pitch, fov };
+    }
+  }
+
+  if (raw.meta !== undefined){
+    const m = raw.meta, M = {}, L = POSE_META_LIMIT;
+    const text = (v, max) => typeof v === 'string' && v.trim() ? [...v].slice(0, max).join('') : null;
+    if (!isObj(m)) warn('POSE_BAD_META', 'meta', 'meta は {name, tags, source, license} です。読みませんでした');
+    else {
+      unknown(m, ['name', 'tags', 'source', 'license'], 'meta.');
+      if (m.name !== undefined){
+        const ok = isObj(m.name) ? Object.entries(m.name).filter(([l, v]) => /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(l) && text(v, Infinity)) : [];
+        if (!isObj(m.name) || ok.length !== Object.keys(m.name).length || ok.length > L.langs || ok.some(([, v]) => [...v].length > L.text))
+          warn('POSE_BAD_META', 'meta.name', `meta.name は {言語: 名前} です（言語は ${L.langs} 個まで・名前は ${L.text} 文字まで）。読めない分は外しました`);
+        if (ok.length) M.name = Object.fromEntries(ok.slice(0, L.langs).map(([l, v]) => [l, text(v, L.text)]));
+      }
+      if (m.tags !== undefined){
+        const ok = Array.isArray(m.tags) ? m.tags.filter(v => text(v, Infinity)) : [];
+        if (!Array.isArray(m.tags) || ok.length !== m.tags.length || ok.length > L.tags || ok.some(v => [...v].length > L.tag))
+          warn('POSE_BAD_META', 'meta.tags', `meta.tags は文字の配列です（${L.tags} 個まで・1つ ${L.tag} 文字まで）。読めない分は外しました`);
+        const tags = [...new Set(ok.map(v => text(v, L.tag)))].slice(0, L.tags);
+        if (tags.length) M.tags = tags;
+      }
+      for (const k of ['source', 'license']){
+        if (m[k] === undefined) continue;
+        const v = text(m[k], L.text);
+        if (v === null || [...m[k]].length > L.text) warn('POSE_BAD_META', `meta.${k}`, `meta.${k} は ${L.text} 文字までの文字です`);
+        if (v !== null) M[k] = v;
+      }
+      if (Object.keys(M).length) P.meta = M;
+    }
+  }
+  return { pose:P, warnings };
+}
+
+/* ---- ポーズパック（docs/workflow/design.md §3 ②）：名前・出典・ライセンスを付けた Pose JSON の一覧 ---- */
+export const POSE_PACK_FORMAT = 'komacut-pose-pack';
+export const POSE_PACK_LIMITS = { packs:5, poses:300, bytes:512 * 1024 };
+// 骨か基準を読めずに捨てた印。出たポーズは飛ばす（長さ1にそろえた・範囲に収めた・指などの無い骨は通す）
+const POSE_PACK_SKIP = ['POSE_NOT_OBJECT', 'POSE_BAD_FORMAT', 'POSE_BAD_SKELETON', 'POSE_BAD_REST', 'POSE_BAD_ROOT', 'POSE_BAD_BONES', 'POSE_BAD_QUAT', 'POSE_UNKNOWN_BONE'];
+/** 表示の義務があるパックの、クレジットに足す文の案（credit か、CC BY 系なら名前・作者・ライセンス）。無ければ '' */
+export const posePackCredit = k => k.credit || (/(^|-)BY(-|$)/i.test(k.license || '') ? [k.title, k.author, k.license].filter(Boolean).join(' / ') : '');
+/** ポーズパックを検査して整える（JSON の文字でもよい）。返り値 {ok:true, pack, skipped:[{index, id?, reason}]} か {ok:false, code, message, hint}。
+    中の Pose JSON は normalizePose で1つずつ見て、通らないものは飛ばす。カメラは持たない（人形の層のものを使う）。整えた結果は冪等 */
+export function normalizePosePack(raw){
+  const L = POSE_PACK_LIMITS, isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  const bad = (message, code = 'BAD_POSE_PACK') => ({ ok:false, code, message, hint:`形は {format:"${POSE_PACK_FORMAT}", version:1, title, license, poses:[{id, name, pose}]}。見本は docs/workflow/recipes/sample-pose-pack.json` });
+  const str = (v, max) => typeof v === 'string' && v.trim() && [...v].length <= max ? v.trim() : null;
+  let size;
+  try { size = new TextEncoder().encode(typeof raw === 'string' ? raw : JSON.stringify(raw)).length; } catch (_){ return bad('JSON にできません'); }
+  if (size > L.bytes) return bad(`ポーズパックが大きすぎます（${Math.ceil(size / 1024)}KiB。上限 ${L.bytes / 1024}KiB）`, 'POSE_PACK_TOO_LARGE');
+  if (typeof raw === 'string') try { raw = JSON.parse(raw); } catch (_){ return bad('JSON として読めません'); }
+  if (!isObj(raw) || raw.format !== POSE_PACK_FORMAT) return bad(`format が ${POSE_PACK_FORMAT} ではありません`);
+  if (!Number.isInteger(raw.version) || raw.version < 1) return bad('version は1以上の整数です');
+  const pack = { format:POSE_PACK_FORMAT, version:1, title:str(raw.title, 100) };
+  if (!pack.title) return bad('title（パックの名前・100文字まで）がありません');
+  for (const k of ['author', 'source', 'license', 'credit']){
+    if (raw[k] === undefined || raw[k] === '') continue;
+    const v = str(raw[k], 200);   // source は開くだけ（読み込みには使わない）。リンクにするので http(s) だけ
+    if (!v || (k === 'source' && !/^https?:\/\/\S+$/.test(v))) return bad(k === 'source' ? 'source は http(s) の URL です（200文字まで）' : `${k} は200文字までの文字です`);
+    pack[k] = v;
+  }
+  if (!Array.isArray(raw.poses) || !raw.poses.length) return bad('poses（ポーズの配列）がありません');
+  if (raw.poses.length > L.poses) return bad(`ポーズは ${L.poses} 個までです`, 'POSE_PACK_LIMIT');
+  const skipped = [], ids = new Set();
+  pack.poses = raw.poses.flatMap((q, index) => {
+    const o = isObj(q) ? q : {}, id = typeof o.id === 'string' && /^[\w-]{1,40}$/.test(o.id) ? o.id : null, name = str(o.name, 100);
+    const r = isObj(o.pose) ? normalizePose(o.pose) : null, w = r && r.warnings.find(x => POSE_PACK_SKIP.includes(x.code));
+    const reason = !id ? 'id（英数字・_・- の40文字まで）がありません' : ids.has(id) ? 'id が重なっています' : !name ? 'name（100文字まで）がありません' : !r ? 'pose（Pose JSON）がありません' : w ? w.message : '';
+    if (reason){ skipped.push({ index, ...(id ? { id } : {}), reason }); return []; }
+    ids.add(id);
+    const names = isObj(o.names) ? Object.entries(o.names).filter(([l, v]) => /^[A-Za-z]{2,3}(-\w+)?$/.test(l) && str(v, 100)).slice(0, 16) : [];
+    const tags = Array.isArray(o.tags) ? [...new Set(o.tags.map(v => str(v, 40)).filter(Boolean))].slice(0, 20) : [];
+    const { camera, meta, ...pose } = r.pose;
+    return [{ id, name, ...(names.length ? { names:Object.fromEntries(names.map(([l, v]) => [l, v.trim()])) } : {}), ...(tags.length ? { tags } : {}), pose }];
+  });
+  if (!pack.poses.length) return { ...bad(`読めるポーズがありません（1つ目：${skipped[0].reason}）`), skipped };
+  return { ok:true, pack, skipped };
+}
+
+/* ---- 骨格の計算 ---- */
+/** 姿勢から、各関節と末端の位置（メートル）と、各骨の向き（世界の座標でのクォータニオン）を出す。
+    pose は normalizePose を通したもの（bones に無い骨は回転なし）。skeleton は fig3dSkeleton の返り値 */
+export function poseJoints(pose, skeleton){
+  const rest = skeleton.rest, bones = pose.bones || {}, joints = {}, rot = {};
+  const root = (pose.root && pose.root.position) || [0, 0, 0];
+  for (const [b, parent] of FIG3D_BONES){
+    const q = bones[b] || Q_ID;
+    if (!parent){ rot[b] = q; joints[b] = v3add(rest[b], root); continue; }
+    rot[b] = qMul(rot[parent], q);
+    joints[b] = v3add(joints[parent], qRot(rot[parent], v3sub(rest[b], rest[parent])));
+  }
+  const tips = {};
+  for (const [t, b] of Object.entries(FIG3D_TIPS)) tips[t] = v3add(joints[b], qRot(rot[b], v3sub(skeleton.tips[t], rest[b])));
+  return { joints, rot, tips };
+}
+
+/** 写すときの注視点（基準の姿勢の真ん中の高さ）と、画角に収める高さ（メートル） */
+export const POSE_VIEW = Object.freeze({ target:Object.freeze([0, .86, 0]), frame:2.2 });
+/** カメラの置き方。eye はカメラの位置、right・up・fwd は画面の右・上・奥の向き（長さ1）、dist は注視点までの距離。
+    2Dへの写し方（poseProjector）と陰影の描画の行列（poseViewProjection）が、これを共有する */
+export function poseCamera(camera){
+  const yaw = camera.yaw * Math.PI / 180, pitch = camera.pitch * Math.PI / 180, fov = camera.fov;
+  const back = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];   // 注視点からカメラへの向き
+  const dist = fov > 0 ? POSE_VIEW.frame / 2 / Math.tan(fov * Math.PI / 360) : 10;
+  const eye = v3add(POSE_VIEW.target, back.map(v => v * dist));
+  const fwd = back.map(v => -v), right = v3unit(v3cross(fwd, [0, 1, 0])), up = v3cross(right, fwd);   // pitch は ±89 度までなので right は作れる
+  return { eye, right, up, fwd, dist, fov };
+}
+/** カメラから「3Dの点を2Dに写す関数」を作る。カメラは注視点のまわりを回り、注視点を見る。
+    遠近のある投影（fov > 0）では、画角に高さ 2.2m が収まる距離に置く。fov 0 は平行投影。
+    写した点は {x, y, z}：x は画面の右、y は画面の下、z はカメラからの奥行き（大きいほど奥。カメラより後ろは 0 以下）。
+    x・y の単位は「注視点の奥行きでのメートル」（平行投影ではそのままメートル）で、注視点は (0, 0) に写る */
+export function poseProjector(camera){
+  const { eye, right:r, up:u, fwd:f, dist, fov } = poseCamera(camera);
+  return p => {
+    const d = v3sub(p, eye), x = v3dot(d, r), y = v3dot(d, u), z = v3dot(d, f);
+    const s = fov > 0 ? dist / Math.max(z, 1e-3) : 1;   // カメラより後ろの点は、描く側で z を見て外す
+    return { x:x * s, y:-y * s, z };
+  };
+}
+/** 姿勢の関節と末端を、姿勢のカメラで2Dに写す。線マネキン・骨だけの補助表示・当たり判定の下地 */
+export function poseProject(pose, skeleton){
+  const { joints, tips } = poseJoints(pose, skeleton), to = poseProjector(pose.camera || poseDefault().camera);
+  const map = o => Object.fromEntries(Object.entries(o).map(([k, p]) => [k, to(p)]));
+  return { joints:map(joints), tips:map(tips) };
+}
+
+/** 肘・膝の向き（親の骨の座標）。along は基準の姿勢での骨の向き、bad は「逆に曲がる」側。
+    T ポーズで手のひらを下に向けた腕は、肘を曲げると前腕が前（+Z）へ行く。膝を曲げると、すねは後ろ（−Z）へ行く */
+const FIG3D_HINGES = {
+  leftLowerArm:{ along:[1, 0, 0], bad:[0, 0, -1] }, rightLowerArm:{ along:[-1, 0, 0], bad:[0, 0, -1] },
+  leftLowerLeg:{ along:[0, -1, 0], bad:[0, 0, 1] }, rightLowerLeg:{ along:[0, -1, 0], bad:[0, 0, 1] },
 };
-const FIG_PROP_FIELDS = ['gunAngle','flowerAngle','bookAngle','shieldAngle'];
-/** 持つ手（#167 の 3）。初めの手（0=奥・1=手前。盾は前腕）。層の propHands で持ち物ごとに 'near'／'far'／'both'（両手）に変えられる */
-export const FIG_PROP_HAND = { sword:1, gun:1, flower:1, book:0, bag:0, shield:0 };
-/** 両手で持てる持ち物と、もう片方の手が握る所（持ち物の手元の座標 u,v。剣は柄・銃は銃身の下・本はもう片方の端） */
-export const FIG_TWO_HANDED = { sword:[-.5, 0], gun:[1.0, .45], book:[0, .85] };
-const FIG_PROP_ORDER = ['bag', 'book', 'shield', 'sword', 'gun', 'flower'];   // 同じ手の持ち物を描く順（以前と同じ）
-// 持ち物の向き（前腕に対する角度）。剣は swordAngle そのもの、ほかは以前の向き＋回した角度
-const figPropAngle = (P, k) => k === 'sword' ? (P.swordA == null ? FIG_SWORD_ANGLE_DEFAULT : P.swordA) : FIG_PROP_ANGLES[k].base + P[k + 'A'];
-/* 人形の色の既定。accent は関節の点・持ち物の差し色（画面の関節の目印も同じ色） */
-export const FIG_COLORS = { ink:'#1E2B4F', paper:'#FFFDF8', accent:'#E4533D' };
-export const FIG_BODY_LABEL = { male:'男性', female:'女性' };
-export const FIG_SCALE_MIN = RANGES.figScale.min, FIG_SCALE_MAX = RANGES.figScale.max;
-// 関節の点（画面の操作用）。hip はつかむと体ごと動く
-export const FIG_HANDLES = ['hip','chest','head','elbowFar','handFar','elbowNear','handNear','kneeFar','ankleFar','kneeNear','ankleNear'];
-const FIG_JOINT_KEYS = ['armFar','armNear','legFar','legNear','foot'];
-const FIG_STAND_RATIO = 0.8;   // scale 100 で、立ち姿の身長がコマの外接矩形の高さの 80%
-
-const frad = a => a * Math.PI / 180, fdeg = r => r * 180 / Math.PI;
-const fdir = a => [Math.sin(frad(a)), Math.cos(frad(a))];
-const fadd = (p, d, l) => [p[0] + d[0] * l, p[1] + d[1] * l];
-const fnorm = a => ((a + 180) % 360 + 360) % 360 - 180;
-const fangTo = (s, q) => fdeg(Math.atan2(q[0] - s[0], q[1] - s[1]));
-// 腰を中心に r 度回す（正で反時計回り。角度の約束と同じ向き）
-const frot = (p, r) => { const c = Math.cos(frad(r)), s = Math.sin(frad(r)); return [p[0] * c + p[1] * s, p[1] * c - p[0] * s]; };
-const fclamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const FIG_DEPTH = .18;   // 縦軸で回すときの、手足の奥行き（頭の半径単位。手前が +、奥が −）
-
-/** 層の値を、描画用の内部形（試作の P）へ。左向きはここで反転する */
-function figPoseOf(L){
-  const j = L.joints;
-  const P = { s:j.torso, n:j.neck, ua:[j.armFar[0], j.armNear[0]], fa:[j.armFar[1], j.armNear[1]],
-    th:[j.legFar[0], j.legNear[0]], sh:[j.legFar[1], j.legNear[1]], ft:[j.foot[0], j.foot[1]],
-    turn:L.turn, spin:L.bodyYaw || 0, yaw:L.faceYaw, pitch:L.facePitch, rot:L.roll, swordA:L.swordAngle, body:L.body, flip:false,
-    gunA:L.gunAngle || 0, flowerA:L.flowerAngle || 0, bookA:L.bookAngle || 0, shieldA:L.shieldAngle || 0,
-    marks:L.marks, prop:L.props, cut:L.missing, seat:L.chair };
-  if (L.facing === 'left'){
-    P.s = -P.s; P.n = -P.n; ['ua','fa','th','sh','ft'].forEach(k => { P[k] = P[k].map(v => -v); });
-    P.turn = -P.turn; P.yaw = -P.yaw; P.rot = -P.rot; P.swordA = -P.swordA; P.flip = true;   // 縦軸の回転（spin）はそのまま（figBones）
-    P.gunA = -P.gunA; P.flowerA = -P.flowerA; P.bookA = -P.bookA; P.shieldA = -P.shieldA;
+/** 可動範囲の制限（設計案 §2：肘・膝が逆に曲がらないことだけ。ほかの関節は制限しない）。
+    前腕・すねが逆に曲がる側にあるときだけ、境目（まっすぐの面）まで戻す。骨の軸回りのねじりは保つ。
+    返り値 { pose, limited:[直した骨…] }。検証（normalizePose）は制限をかけない（編集画面で外せるように） */
+export function poseLimit(pose){
+  const bones = { ...pose.bones }, limited = [];
+  for (const [b, h] of Object.entries(FIG3D_HINGES)){
+    if (!bones[b]) continue;
+    // 長さを1にそろえてから測る。前腕を後ろへ折り返した向き（基準と真反対の近く）では、長さのわずかなずれが大きく効く
+    const q = qUnit(bones[b]), d = v3unit(qRot(q, h.along)), over = v3dot(d, h.bad);
+    if (over <= 1e-5) continue;   // 保存の丸め（小数6桁）の分は見逃す
+    const twist = qMul(qConj(qFromTo(h.along, d)), q);   // q ＝ 向きを変える回転 × 軸回りのねじり
+    const flat = v3unit(v3sub(d, h.bad.map(v => v * over))) || h.along;
+    bones[b] = qStore(qMul(qFromTo(h.along, flat), twist));
+    limited.push(b);
   }
-  // 持つ手（#167 の 3）。propHands に無い持ち物は初めの手。両手持ちは1つだけ（一覧の順で最初のもの）。左向きでも手前・奥は同じ
-  const ph = L.propHands || {};
-  P.hand = {}; P.both = null;
-  for (const k of Object.keys(FIG_PROP_HAND)){
-    const v = ph[k];
-    P.hand[k] = v === 'near' ? 1 : v === 'far' ? 0 : FIG_PROP_HAND[k];
-    if (v === 'both' && FIG_TWO_HANDED[k] && !P.both && (L.props || []).includes(k)) P.both = k;
+  return { pose:{ ...pose, bones }, limited };
+}
+
+const mirrorBone = n => n.startsWith('left') ? 'right' + n.slice(4) : n.startsWith('right') ? 'left' + n.slice(5) : n;
+/** 骨を、世界の軸 axis のまわりに deg 度回す（編集画面のドラッグ・矢印キー用）。
+    骨の回転は親の骨の座標で持つので、親の世界の向きで挟んで戻す。軸は世界の座標（カメラの右・上など） */
+export function poseRotate(pose, bone, axis, deg){
+  const ax = v3unit(axis);
+  if (!FIG3D_BONE_NAMES.includes(bone) || !ax || !Number.isFinite(deg)) return pose;
+  const world = {};
+  for (const [b, parent] of FIG3D_BONES){ const q = (pose.bones && pose.bones[b]) || Q_ID; world[b] = parent ? qMul(world[parent], q) : q; }
+  const parent = FIG3D_BONES.find(([b]) => b === bone)[1];
+  const P = parent ? world[parent] : Q_ID, q = (pose.bones && pose.bones[bone]) || Q_ID;
+  const next = qMul(qConj(P), qMul(quatAxisAngle(ax, deg), qMul(P, q)));
+  return { ...pose, bones:{ ...(pose.bones || {}), [bone]:qStore(qUnit(next)) } };
+}
+
+/** 骨の軸（ねじりの向き）。子の骨（無ければ指先・つま先）への向きを世界の座標で返す */
+export function poseBoneAxis(pose, bone, skeleton){
+  const J = poseJoints(pose, skeleton), child = FIG3D_BONES.find(([, parent]) => parent === bone);
+  if (child) return v3unit(v3sub(J.joints[child[0]], J.joints[bone])) || [0, 1, 0];
+  const tip = Object.keys(FIG3D_TIPS).find(t => FIG3D_TIPS[t] === bone);
+  return (tip && v3unit(v3sub(J.tips[tip], J.joints[bone]))) || [0, 1, 0];
+}
+
+const RAD2DEG = 180 / Math.PI;
+/** 骨の回転（クォータニオン）を、親の座標の X・Y・Z の角度（度）にする。R = Rx·Ry·Rz の順。
+    編集画面のスライダーの表示に使う。ジンバルロックの近くでは Z を 0 にして X に寄せる */
+export function poseEuler(q){
+  const [x, y, z, w] = qUnit(q || Q_ID);
+  const m11 = 1 - 2 * (y * y + z * z), m12 = 2 * (x * y - z * w), m13 = 2 * (x * z + y * w);
+  const m23 = 2 * (y * z - x * w), m33 = 1 - 2 * (x * x + y * y);
+  const ey = Math.asin(Math.max(-1, Math.min(1, m13)));
+  const gimbal = Math.abs(m13) > .999999;
+  const ex = gimbal ? Math.atan2(2 * (x * y + z * w), 1 - 2 * (y * y + z * z)) : Math.atan2(-m23, m33);
+  const ez = gimbal ? 0 : Math.atan2(-m12, m11);
+  return { x:angleNorm(ex * RAD2DEG), y:angleNorm(ey * RAD2DEG), z:angleNorm(ez * RAD2DEG) };
+}
+/** X・Y・Z の角度（度）から骨の回転を作る。poseEuler の逆（R = Rx·Ry·Rz） */
+export function poseQuatEuler(x = 0, y = 0, z = 0){
+  if (![x, y, z].every(v => typeof v === 'number' && Number.isFinite(v))) return Q_ID.slice();
+  return qStore(qUnit(qMul(quatAxisAngle([1, 0, 0], x), qMul(quatAxisAngle([0, 1, 0], y), quatAxisAngle([0, 0, 1], z)))));
+}
+
+/** 2本の骨の IK（腕・脚）。upper→lower→end の関節を、end が target（世界の座標・m）へ来るように回す。
+    pole は関節（肘・膝）を曲げる側の向き。届かないときは、届く一番遠い所まで伸ばす。
+    limit が true（既定）なら、肘・膝の逆曲がりを poseLimit で直す */
+export function poseTwoBoneIK(pose, skeleton, upper, lower, end, target, pole, opts = {}){
+  const J = poseJoints(pose, skeleton), S = J.joints[upper], E0 = J.joints[lower], T = target;
+  if (!Array.isArray(T) || T.length !== 3 || !T.every(Number.isFinite)) return pose;
+  const R = skeleton.rest, ru = R[upper], rl = R[lower], re = R[end];
+  const la = Math.hypot(...v3sub(rl, ru)), lb = Math.hypot(...v3sub(re, rl));
+  const toT = v3sub(T, S), reach = Math.hypot(...toT), dir = v3unit(toT);
+  if (!dir) return pose;
+  const dd = Math.max(Math.abs(la - lb) + 1e-4, Math.min(la + lb - 1e-4, reach));
+  const ca = Math.max(-1, Math.min(1, (la * la + dd * dd - lb * lb) / (2 * la * dd)));
+  // 曲げる側：pole を target の線に垂直な向きに直す。決められなければ、今の肘・膝の側を使う
+  let perp = v3unit(v3sub(pole || [0, 0, 0], dir.map(v => v * v3dot(pole || [0, 0, 0], dir))));
+  if (!perp){ const off = v3sub(E0, S); perp = v3unit(v3sub(off, dir.map(v => v * v3dot(off, dir)))); }
+  if (!perp) perp = v3unit(v3cross(dir, [0, 1, 0])) || [0, 0, 1];
+  const E = v3add(S, v3add(dir.map(v => v * la * ca), perp.map(v => v * la * Math.sqrt(Math.max(0, 1 - ca * ca)))));
+  const W = v3add(S, dir.map(v => v * dd));
+  const P = (FIG3D_BONES.find(([b]) => b === upper)[1] && J.rot[FIG3D_BONES.find(([b]) => b === upper)[1]]) || Q_ID;
+  const axU = v3unit(v3sub(rl, ru)) || [1, 0, 0], axL = v3unit(v3sub(re, rl)) || axU;
+  const RU = qMul(qFromTo(qRot(J.rot[upper], axU), v3unit(v3sub(E, S)) || axU), J.rot[upper]);
+  const RL0 = qMul(RU, (pose.bones && pose.bones[lower]) || Q_ID);
+  const RL = qMul(qFromTo(qRot(RL0, axL), v3unit(v3sub(W, E)) || axL), RL0);
+  const next = { ...pose, bones:{ ...(pose.bones || {}), [upper]:qStore(qMul(qConj(P), RU)), [lower]:qStore(qMul(qConj(RU), RL)) } };
+  return opts.limit === false ? next : poseLimit(next).pose;
+}
+
+/** 顔の中心（頭の関節から、頭の座標で前に0.10m・上に0.06m）。描画・視線・lookAt で同じ点を使う */
+const POSE_FACE_OFFSET = [0, .06, .10];
+export function poseFaceCenter(pose, skeleton){
+  const J = poseJoints(pose, skeleton);
+  return v3add(J.joints.head, qRot(J.rot.head, POSE_FACE_OFFSET));
+}
+/** 頭を target（世界の座標・m）の方向へ向ける。首と頭で回し分ける（share は首の割合。既定 .4） */
+export function poseLookAt(pose, skeleton, target, opts = {}){
+  const J = poseJoints(pose, skeleton), O = opts.origin, H = Array.isArray(O) && O.length === 3 && O.every(Number.isFinite) ? O : O === 'neck' ? J.joints.neck : O === 'head' ? J.joints.head : poseFaceCenter(pose, skeleton);
+  if (!Array.isArray(target) || target.length !== 3 || !target.every(Number.isFinite)) return pose;
+  const want = v3unit(v3sub(target, H)); if (!want) return pose;
+  const cur = v3unit(qRot(J.rot.head, [0, 0, 1])) || [0, 0, 1];
+  const delta = qFromTo(cur, want), ang = 2 * Math.acos(Math.max(-1, Math.min(1, delta[3])));
+  const sn = Math.sin(ang / 2), ax = sn < 1e-9 ? [0, 1, 0] : [delta[0] / sn, delta[1] / sn, delta[2] / sn];
+  const share = Math.max(0, Math.min(1, opts.share == null ? .4 : opts.share));
+  // 首と頭を合わせて向ける範囲（既定100度）。超える方向は、向ける一番遠い向きで止める
+  const deg = Math.min(ang * 180 / Math.PI, opts.max == null ? 100 : opts.max);
+  const qn = quatAxisAngle(ax, deg * share), qh = quatAxisAngle(ax, deg * (1 - share));
+  const Pn = J.rot.chest, nW = qMul(qn, J.rot.neck), hW = qMul(qh, qMul(nW, (pose.bones && pose.bones.head) || Q_ID));
+  return { ...pose, bones:{ ...(pose.bones || {}), neck:qStore(qMul(qConj(Pn), nW)), head:qStore(qMul(qConj(nW), hW)) } };
+}
+
+/** クォータニオンの t 乗（t=0.5 で半分の回転） */
+function qPow(q, t){
+  let [x, y, z, w] = qUnit(q);
+  if (w < 0){ x = -x; y = -y; z = -z; w = -w; }
+  const ang = 2 * Math.acos(Math.max(-1, Math.min(1, w))), sn = Math.sin(ang / 2);
+  return sn < 1e-9 ? Q_ID.slice() : qStore(quatAxisAngle([x / sn, y / sn, z / sn], ang * t * 180 / Math.PI));
+}
+/** 背骨と胸を合わせた回転（腰の座標）を、ひねり・前かがみ／反る・横に傾くの角度（度）にする。R = Ry·Rx·Rz */
+export function poseTorsoAngles(pose){
+  const q = qMul((pose.bones && pose.bones.spine) || Q_ID, (pose.bones && pose.bones.chest) || Q_ID);
+  const ex = qRot(q, [1, 0, 0]), ey = qRot(q, [0, 1, 0]), ez = qRot(q, [0, 0, 1]);
+  const m13 = ez[0], m23 = ez[1], m33 = ez[2], m21 = ex[1], m22 = ey[1];
+  const bend = Math.asin(Math.max(-1, Math.min(1, -m23))), g = Math.abs(m23) > .999999;
+  return { twist:angleNorm((g ? Math.atan2(-ex[2], ex[0]) : Math.atan2(m13, m33)) * RAD2DEG),
+    bend:angleNorm(bend * RAD2DEG), lean:angleNorm((g ? 0 : Math.atan2(m21, m22)) * RAD2DEG) };
+}
+/** ひねり・前かがみ／反る・横に傾くの角度（度）から、背骨と胸の回転を作る（R = Ry·Rx·Rz） */
+export function poseTorsoSet(pose, { twist = 0, bend = 0, lean = 0 } = {}){
+  const q = qUnit(qMul(quatAxisAngle([0, 1, 0], twist), qMul(quatAxisAngle([1, 0, 0], bend), quatAxisAngle([0, 0, 1], lean)))),
+    half = qPow(q, .5), bones = { ...(pose.bones || {}) };
+  if (Math.abs(half[3]) > 1 - 1e-9){ delete bones.spine; delete bones.chest; }
+  else { bones.spine = half; bones.chest = half; }
+  return { ...pose, bones };
+}
+
+const POSE_JOINT_CHAIN = {
+  leftLowerArm:['leftUpperArm', 'leftHand'], rightLowerArm:['rightUpperArm', 'rightHand'],
+  leftLowerLeg:['leftUpperLeg', 'leftFoot'], rightLowerLeg:['rightUpperLeg', 'rightFoot'],
+};
+/** 肘・膝を位置で動かす（B案）。肩／腿の付け根を中心に、上腕／腿を回して関節を target へ。
+    骨の長さを半径とする球の上で、target に一番近い点に置く。下の骨（前腕・すね）と手・足はその先についてくる */
+export function poseJointTo(pose, skeleton, joint, target, opts = {}){
+  const chain = POSE_JOINT_CHAIN[joint]; if (!chain || !Array.isArray(target) || target.length !== 3 || !target.every(Number.isFinite)) return pose;
+  const [upper, end] = chain, J = poseJoints(pose, skeleton), S = J.joints[upper], E0 = J.joints[joint];
+  const ru = skeleton.rest[upper], rl = skeleton.rest[joint];
+  const dir = v3unit(v3sub(target, S)); if (!dir) return pose;
+  const la = Math.hypot(...v3sub(rl, ru)), Et = v3add(S, dir.map(v => v * la));
+  const parent = (FIG3D_BONES.find(([b]) => b === upper) || [])[1], P = (parent && J.rot[parent]) || Q_ID;
+  const ax = v3unit(v3sub(rl, ru)) || [1, 0, 0];
+  const RU = qMul(qFromTo(qRot(J.rot[upper], ax), v3unit(v3sub(Et, S)) || ax), J.rot[upper]);
+  const next = { ...pose, bones:{ ...(pose.bones || {}), [upper]:qStore(qMul(qConj(P), RU)) } };
+  return opts.limit === false ? next : poseLimit(next).pose;
+}
+/** 手首・足首を固定したまま、肘・膝を pole の向きへ回す（Shift＋ドラッグ用・F4）。
+    制限をかけたあとに末端が動いたら、その候補は捨てる（元の姿勢を返す） */
+export function poseJointPole(pose, skeleton, joint, pole, opts = {}){
+  const chain = POSE_JOINT_CHAIN[joint]; if (!chain) return { pose, error:Infinity };
+  const [upper, end] = chain, J = poseJoints(pose, skeleton), S = J.joints[upper], W = J.joints[end], E0 = J.joints[joint];
+  const axis = v3unit(v3sub(W, S)); if (!axis) return { pose, error:0 };
+  const t = v3dot(v3sub(E0, S), axis), C = v3add(S, axis.map(v => v * t)), rv = v3sub(E0, C), r = Math.hypot(...rv);
+  let perp = v3unit(v3sub(pole || rv, axis.map(v => v * v3dot(pole || rv, axis))));
+  if (!perp) perp = v3unit(rv); if (!perp) return { pose, error:0 };
+  const Ep = v3add(C, perp.map(v => v * r));
+  const raw = poseTwoBoneIK(pose, skeleton, upper, joint, end, W, v3sub(Ep, S), { limit:false });
+  const limited = poseLimit(raw).pose, err = Math.hypot(...v3sub(poseJoints(limited, skeleton).joints[end], W));
+  return { pose:err <= (opts.tolerance == null ? 1e-3 : opts.tolerance) ? limited : pose, error:err };
+}
+
+/** 位置を指定してポーズを付ける（KomaAPI と編集画面の共通）。targets は
+    {hips, leftHand/rightHand/leftFoot/rightFoot:[x,y,z], leftElbow/rightElbow/leftKnee/rightKnee:[x,y,z],
+     leftElbowPole/rightElbowPole/leftKneePole/rightKneePole:[x,y,z], lookAt:[x,y,z]}。
+    肘・膝は関節の位置（肩・腿の付け根から回す）、Pole は末端を固定したまま向ける方向。
+    座標は人形の足元の中心を原点にした世界の座標・m（+Y が上・人形は +Z を向く・人形の左手の側が +X）。
+    hips は腰の関節の位置。肘・膝は「その関節を向ける方向」（長さは無視）。limit が true（既定）なら逆曲がりを直す */
+export function poseIK(pose, skeleton, targets, opts = {}){
+  let p = pose;
+  if (targets && Array.isArray(targets.hips) && targets.hips.length === 3 && targets.hips.every(Number.isFinite)){
+    const r = skeleton.rest.hips;
+    p = { ...p, root:{ ...(p.root || {}), position:targets.hips.map((v, i) => v - r[i]) } };
   }
+  const arm = (side, hand, elbow, pole) => {
+    if (hand) p = poseTwoBoneIK(p, skeleton, side + 'UpperArm', side + 'LowerArm', side + 'Hand', hand, [side === 'left' ? .5 : -.5, 0, -1], opts);
+    if (elbow) p = poseJointTo(p, skeleton, side + 'LowerArm', elbow, opts);
+    else if (pole) p = poseJointPole(p, skeleton, side + 'LowerArm', pole, opts).pose;
+  };
+  const leg = (side, foot, knee, pole) => {
+    if (foot) p = poseTwoBoneIK(p, skeleton, side + 'UpperLeg', side + 'LowerLeg', side + 'Foot', foot, [0, 0, 1], opts);
+    if (knee) p = poseJointTo(p, skeleton, side + 'LowerLeg', knee, opts);
+    else if (pole) p = poseJointPole(p, skeleton, side + 'LowerLeg', pole, opts).pose;
+  };
+  arm('left', targets && targets.leftHand, targets && targets.leftElbow, targets && targets.leftElbowPole);
+  arm('right', targets && targets.rightHand, targets && targets.rightElbow, targets && targets.rightElbowPole);
+  leg('left', targets && targets.leftFoot, targets && targets.leftKnee, targets && targets.leftKneePole);
+  leg('right', targets && targets.rightFoot, targets && targets.rightKnee, targets && targets.rightKneePole);
+  if (targets && targets.lookAt) p = poseLookAt(p, skeleton, targets.lookAt, opts);
+  return p;
+}
+
+/** 左右反転（ミラー）。左右の骨を入れ替え、回転を左右（x）で鏡に映す。腰の位置の x も反転する。
+    カメラはそのまま（ポーズの反転と、層の左右反転は別の操作）。2回かけると元に戻る */
+export function poseMirror(pose){
+  const bones = {};
+  for (const b of FIG3D_BONE_NAMES){ const q = pose.bones && pose.bones[mirrorBone(b)]; if (q) bones[b] = qStore([q[0], -q[1], -q[2], q[3]]); }
+  const p = (pose.root && pose.root.position) || [0, 0, 0];
+  return { ...structuredClone(pose), root:{ position:[-p[0] || 0, p[1], p[2]] }, bones };
+}
+
+/** 2つの姿勢の途中（t は 0〜1）。骨は球面の補間、腰の位置は直線、カメラの yaw は近い向きを通る。
+    コマ撮りの記録の間を補うときに使う。fov の片方が平行投影（0）なら、途中で切り替える */
+export function poseLerp(a, b, t){
+  const bones = {};
+  for (const n of FIG3D_BONE_NAMES){
+    const qa = a.bones && a.bones[n], qb = b.bones && b.bones[n];
+    if (qa || qb) bones[n] = qStore(qSlerp(qa || Q_ID, qb || Q_ID, t));
+  }
+  const pa = a.root.position, pb = b.root.position, ca = a.camera, cb = b.camera;
+  const dy = angleNorm(cb.yaw - ca.yaw);
+  const camera = { yaw:r6(angleNorm(ca.yaw + dy * t)), pitch:r6(ca.pitch + (cb.pitch - ca.pitch) * t),
+    fov:ca.fov > 0 && cb.fov > 0 ? r6(ca.fov + (cb.fov - ca.fov) * t) : (t < .5 ? ca : cb).fov };
+  return { ...structuredClone(a), root:{ position:pa.map((v, i) => r6(v + (pb[i] - v) * t)) }, bones, camera };
+}
+
+/** 立ちポーズ（腕を下ろした姿勢）。新しく置く人形と、古い2Dの人形を置き換えるときに使う */
+export function poseStand(){
+  const P = poseDefault();
+  P.bones = { leftUpperArm:qStore(quatAxisAngle([0, 0, 1], -75)), rightUpperArm:qStore(quatAxisAngle([0, 0, 1], 75)) };
   return P;
 }
 
-/** 骨組み（頭の半径=1、腰が原点）。raw=true なら体全体の回転（roll）をかけない。
-    縦軸の回転（spin。#167）：今の線画を基準の姿勢とし、へそを通る胴の縦軸のまわりに回して、正面から写す（正射影）。
-    サイトの見本（komacut-site #10）と同じ方式。手足には奥・手前の小さな奥行き（FIG_DEPTH）を持たせ、
-    胴は楕円の断面として幅だけ縮める（真横でも厚みが残る）。回していなければ、元の線画を1つも計算し直さない。
-    左向きは、横の軸（side）と奥行きの符号（sg）が反転しているので、同じ spin で回すと右向きの姿を鏡に映した形になる
-    （見本は左向きで spin の符号を変えていたが、それだと「左右反転」が鏡映しにならない）。
-    体の回転（roll）の中心はへそ（以前は腰。作業ファイルの版 4 までは読み込むときに位置を直す：figureLegacyRollOffset） */
-function figBones(P, raw){
-  const b = FIG_BODY[P.body] || FIG_BODY.male, sg = P.flip ? -1 : 1;   // sg：奥側が画面のどちらにあるか
-  const pel = [0, 0], up = fdir(180 + P.s), side = fdir(90 + P.s);
-  const w = Math.max(.22, Math.cos(P.turn * Math.PI / 2 * .9)), w2 = Math.max(.34, w);
-  const chest = fadd(pel, up, FIG_LEN.spine);
-  const nd = fdir(180 + P.s + P.n), neckTop = fadd(chest, nd, FIG_LEN.neck), head = fadd(neckTop, nd, FIG_LEN.head * .9);
-  const cw = Math.max(b.depth, b.sh * w + .35), tw = Math.max(b.depth * .72, b.waist * w + .3), hl = b.hip * w2, ho = Math.max(b.hipDepth, b.hip * w + .1);
-  const S = [fadd(chest, side, -(cw - .3) * sg), fadd(chest, side, (cw - .3) * sg)];
-  const H = [[-hl * sg, 0], [hl * sg, 0]];
-  const E = [0, 1].map(i => fadd(S[i], fdir(P.s + P.ua[i]), FIG_LEN.ua));
-  const W = [0, 1].map(i => fadd(E[i], fdir(P.s + P.ua[i] + P.fa[i]), FIG_LEN.fa));
-  // 両手持ち（#167 の 3）：もう片方の腕は、持ち物の握る所へ手首が来るように肘を曲げる（2本の骨の逆算）。
-  // 肘は胴の下の方へ曲げる。届かなければ握る所へ向けて腕を伸ばす。その腕の角度は P にも書き戻す（その手の持ち物の向きに使う）
-  let ik = null;
-  if (P.both){
-    const m = P.hand[P.both], o = 1 - m, [u, v] = FIG_TWO_HANDED[P.both];
-    const d = fdir(P.s + P.ua[m] + P.fa[m] + figPropAngle(P, P.both)), n = [-d[1], d[0]];
-    const g = [W[m][0] + d[0] * u + n[0] * v, W[m][1] + d[1] * u + n[1] * v];
-    const a = FIG_LEN.ua, bl = FIG_LEN.fa, s0 = S[o], dx = g[0] - s0[0], dy = g[1] - s0[1];
-    const dd = fclamp(Math.hypot(dx, dy), Math.abs(a - bl) + 1e-6, a + bl - 1e-6);
-    const base = Math.atan2(dx, dy), off = Math.acos(fclamp((a * a + dd * dd - bl * bl) / (2 * a * dd), -1, 1));
-    const cand = [base + off, base - off].map(t => [s0[0] + a * Math.sin(t), s0[1] + a * Math.cos(t)]);
-    const lift = q => (q[0] - s0[0]) * up[0] + (q[1] - s0[1]) * up[1];   // 胴の上向きの成分（小さいほど下）
-    E[o] = lift(cand[0]) <= lift(cand[1]) ? cand[0] : cand[1];
-    W[o] = fadd(E[o], fdir(fangTo(E[o], g)), bl);
-    P.ua = [...P.ua]; P.fa = [...P.fa];
-    P.ua[o] = fnorm(fangTo(s0, E[o]) - P.s); P.fa[o] = fnorm(fangTo(E[o], W[o]) - P.s - P.ua[o]);
-    ik = o;
+/** 骨ごとの部品を、基準の姿勢から今の姿勢へ動かす行列（4×4・列の順で並べる。陰影の描画にそのまま渡せる）。並びは FIG3D_BONES の順。
+    scales（体型の拡大率）があれば、関節を中心に拡大してから動かす */
+export function poseBoneMatrices(pose, skeleton, scales = null){
+  const { joints, rot } = poseJoints(pose, skeleton), out = new Float32Array(16 * FIG3D_BONES.length);
+  FIG3D_BONES.forEach(([b], i) => {
+    const q = rot[b], s = (scales && scales[b]) || [1, 1, 1], r = skeleton.rest[b], t = v3sub(joints[b], qRot(q, [r[0] * s[0], r[1] * s[1], r[2] * s[2]]));   // x' = R·S·(x − 基準の関節) + 関節
+    out.set([...qRot(q, [s[0], 0, 0]), 0, ...qRot(q, [0, s[1], 0]), 0, ...qRot(q, [0, 0, s[2]]), 0, ...t, 1], 16 * i);
+  });
+  return out;
+}
+/** 体型（0＝標準〜1＝肉感的）での部品ごとの拡大率 { 骨:[x, y, z] }。表（mesh.build）が無い人形は null */
+export function fig3dScales(mesh, build){
+  const b = Math.min(1, Math.max(0, +build || 0));
+  return mesh.build ? Object.fromEntries(Object.entries(mesh.build).map(([k, [s0, s1]]) => [k, s0.map((v, i) => v + (s1[i] - v) * b)])) : null;
+}
+/** 陰影の描画に渡す、見る行列と写す行列（4×4・列の順）。写し方は poseProjector と同じで、注視点が画面の真ん中、高さ 2.2m が画面の高さ H になる */
+export function poseViewProjection(camera, W, H){
+  const { eye, right:r, up:u, fwd:f, dist, fov } = poseCamera(camera), aspect = W / H, half = POSE_VIEW.frame / 2, near = .05, far = dist + 20;
+  const view = new Float32Array([r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, -v3dot(r, eye), -v3dot(u, eye), v3dot(f, eye), 1]);
+  const t = fov > 0 ? 1 / Math.tan(fov * Math.PI / 360) : 0;
+  const proj = new Float32Array(fov > 0
+    ? [t / aspect, 0, 0, 0, 0, t, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0]
+    : [1 / (half * aspect), 0, 0, 0, 0, 1 / half, 0, 0, 0, 0, -2 / (far - near), 0, 0, 0, -(far + near) / (far - near), 1]);
+  return { view, proj };
+}
+
+/* ---- 仮人形（Watari・Dora）：骨ごとの剛体の部品を、コードで作る（アセットは 0KB） ----
+   部品は「軸に沿って太さが変わり、断面が楕円の筒」で、両端は丸く閉じる。位置は fig3dSkeleton と同じ基準の姿勢（メートル）。
+   設計案 §4 の見た目：なめらかな体のマネキン。球体関節は作らず、部位の境目は部品の重なりで区切り線になる。顔は描かない */
+/** 部品：[骨, 始点, 終点, 断面の U の向き, 太さの表 [[軸の位置 0〜1, U の半径, V の半径]…], [始点側の丸み, 終点側の丸み]（m）, 周りの分割, 軸の分割] */
+function fig3dPartSpecs(body){
+  const S = fig3dSkeleton(body), d = body === 'dora', s = S.rest.leftUpperArm[0], h = S.rest.leftUpperLeg[0];
+  const X = [1, 0, 0], Y = [0, 1, 0];
+  const P = [
+    ['hips', [0, .875, 0], [0, 1.02, 0], X, [[0, d ? .15 : .135, .1], [.45, d ? .168 : .15, .11], [1, .13, .1]], [.035, .02], 16, 5],
+    ['spine', [0, .99, 0], [0, 1.25, 0], X, [[0, .13, .095], [.5, d ? .104 : .116, .088], [1, .138, .1]], [.02, .02], 16, 5],
+    ['chest', [0, 1.19, 0], [0, 1.42, 0], X, [[0, .128, .098], [.45, .15, .11], [.85, d ? .152 : .172, .1], [1, d ? .136 : .155, .088]], [.04, .05], 18, 7],
+    ['neck', [0, 1.42, 0], [0, 1.55, 0], X, [[0, .048, .05], [1, .042, .045]], [.01, .01], 10, 2],
+    ['head', [0, 1.53, .005], [0, 1.635, .005], X, [[0, .045, .055], [.45, .078, .09], [1, .088, .1]], [.035, .085], 18, 7],   // 卵形（あごを細く、てっぺんの丸みは半径と同じ）
+  ];
+  for (const [side, g] of [['left', 1], ['right', -1]]){
+    const x = v => g * v;
+    P.push(
+      [side + 'UpperArm', [x(s - .015), 1.4, 0], [x(s + .29), 1.4, 0], Y, [[0, .048, .05], [.2, .05, .052], [.7, .042, .044], [1, .037, .039]], [.04, .02], 12, 5],
+      [side + 'LowerArm', [x(s + .27), 1.4, 0], [x(s + .52), 1.4, 0], Y, [[0, .037, .04], [.25, .038, .043], [1, .025, .032]], [.02, .015], 10, 5],
+      [side + 'Hand', [x(s + .53), 1.4, 0], [x(s + .66), 1.4, 0], Y, [[0, .018, .036], [.5, .02, .044], [1, .014, .038]], [.012, .05], 10, 3],
+      [side + 'UpperLeg', [x(h), .93, 0], [x(h), .5, 0], X, [[0, d ? .09 : .085, .09], [.2, d ? .088 : .084, .088], [.75, .062, .065], [1, .052, .056]], [.02, .03], 14, 6],   // 上の端は腰の中に収める
+      [side + 'LowerLeg', [x(h), .5, 0], [x(h), .1, 0], X, [[0, .05, .054], [.3, .052, .06], [.85, .034, .037], [1, .03, .034]], [.025, .02], 12, 6],
+      [side + 'Foot', [x(h), .055, -.04], [x(h), .035, .14], X, [[0, .036, .04], [.35, .044, .034], [1, .036, .016]], [.03, .025], 10, 4],
+    );
   }
-  const K = [0, 1].map(i => fadd(H[i], fdir(P.th[i]), FIG_LEN.th));
-  const A = [0, 1].map(i => fadd(K[i], fdir(P.th[i] + P.sh[i]), FIG_LEN.shin));
-  const T = [0, 1].map(i => fadd(A[i], fdir(P.ft[i]), FIG_LEN.foot));
-  const at = (d, x) => fadd(fadd(chest, up, -d), side, x), front = P.turn >= 0 ? 1 : -1, prof = Math.abs(P.turn) > .4;
-  let torso;
-  if (!b.curve){
-    torso = [at(0, -cw), at(0, cw), at(1.0, cw * .93), at(1.95, tw), [ho + .18, .05], [0, .28], [-(ho + .18), .05], at(1.95, -tw), at(1.0, -cw * .93)];
-  } else {
-    const R2 = [at(.05, cw), at(.7, cw * .86), at(1.75, tw), at(2.45, ho * .9), [ho + .12, .12], [ho * .55, .6]];
-    const Ls = [at(.05, -cw), at(.7, -cw * .86), at(1.75, -tw), at(2.45, -ho * .9), [-(ho + .12), .12], [-ho * .55, .6]];
-    torso = [Ls[0], at(-.12, 0), R2[0], R2[1], R2[2], R2[3], R2[4], R2[5], Ls[5], Ls[4], Ls[3], Ls[2], Ls[1]];
-    // 胸は2点でなだらかな丘にする（1点だと角が立つ）。横向きのときだけ出す
-    if (b.bust && prof){
-      const ua2 = at(.55, front * cw * .84), up2 = at(.95, front * (cw + b.bust)), lo2 = at(1.3, front * (cw + b.bust * .8));
-      if (front > 0) torso.splice(3, 1, ua2, up2, lo2); else torso.splice(12, 1, lo2, up2, ua2);
+  return P;
+}
+/** Dora の胸のふくらみ（胸の部品の前側だけを押し出す）。Watari は胸板のわずかな張り */
+function fig3dBust(body, p){
+  if (p[2] <= 0) return p;
+  const a = body === 'dora' ? .045 : .008, k = Math.exp(-((Math.abs(p[0]) - .072) ** 2 / .0032 + (p[1] - 1.31) ** 2 / .004));
+  return [p[0], p[1], p[2] + a * k];
+}
+/** 三角形から、辺（[頂点, 頂点, 三角形, 三角形]。相手の無い辺は −1）と、頂点の法線（面の向きを面積の重みで足して長さ1）を作る。
+    pos は x, y, z を並べたもの。仮人形と、読み込んだモデルで共通 */
+function fig3dTopology(pos, idx){
+  const n = pos.length / 3, map = new Map(), edges = [], nrm = new Float32Array(pos.length), P = i => [pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]];
+  for (let t = 0; t < idx.length / 3; t++) for (let e = 0; e < 3; e++){
+    const p = idx[3 * t + e], q = idx[3 * t + (e + 1) % 3], key = Math.min(p, q) * n + Math.max(p, q), hit = map.get(key);
+    if (hit === undefined) map.set(key, edges.push(Math.min(p, q), Math.max(p, q), t, -1) - 1);   // 覚えるのは、2つ目の三角形を入れる場所
+    else edges[hit] = t;
+  }
+  for (let t = 0; t < idx.length; t += 3){
+    const fn = v3cross(v3sub(P(idx[t + 1]), P(idx[t])), v3sub(P(idx[t + 2]), P(idx[t])));
+    for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) nrm[3 * idx[t + k] + j] += fn[j];
+  }
+  for (let i = 0; i < n; i++) nrm.set(v3unit([nrm[3 * i], nrm[3 * i + 1], nrm[3 * i + 2]]) || [0, 1, 0], 3 * i);
+  return { edges:new Int32Array(edges), nrm };
+}
+/** 部品を1つ作る。三角形は外向きが表（右手系で反時計回り）。
+    marks は面の上に描く印の線（[{ tag, pts:[[軸の位置 m, 周りの角度]…] }]。頭のアタリなど） */
+function fig3dLathe([bone, a, b, uHint, prof, [c0, c1], seg, rings], { bump, marks = [] } = {}){
+  const len = Math.hypot(...v3sub(b, a)), ax = v3unit(v3sub(b, a));
+  const U = v3unit(v3sub(uHint, ax.map(v => v * v3dot(uHint, ax)))), V = v3cross(ax, U);
+  const rad = t => {   // 太さの表を、なめらかにつなぐ（smoothstep）
+    let i = 0; while (i < prof.length - 2 && t > prof[i + 1][0]) i++;
+    const [t0, u0, v0] = prof[i], [t1, u1, v1] = prof[i + 1], w = Math.min(1, Math.max(0, (t - t0) / (t1 - t0))), e = w * w * (3 - 2 * w);
+    return [u0 + (u1 - u0) * e, v0 + (v1 - v0) * e];
+  };
+  const K = 3, ring = [];   // [軸の位置（m）, 太さの倍率, 太さの表の位置]
+  for (let k = 1; k < K; k++){ const th = Math.PI / 2 * k / K; ring.push([-c0 * Math.cos(th), Math.sin(th), 0]); }
+  for (let i = 0; i <= rings; i++) ring.push([len * i / rings, 1, i / rings]);
+  for (let k = K - 1; k >= 1; k--){ const th = Math.PI / 2 * k / K; ring.push([len + c1 * Math.cos(th), Math.sin(th), 1]); }
+  const pos = [], at = (sx, ru, rv, ph) => { const p = [0, 1, 2].map(j => a[j] + ax[j] * sx + U[j] * ru * Math.cos(ph) + V[j] * rv * Math.sin(ph)); return bump ? bump(p) : p; };
+  pos.push(at(-c0, 0, 0, 0));
+  for (const [sx, f, t] of ring){ const [ru, rv] = rad(t); for (let j = 0; j < seg; j++) pos.push(at(sx, ru * f, rv * f, 2 * Math.PI * j / seg)); }
+  pos.push(at(len + c1, 0, 0, 0));
+  const n = ring.length, R = (i, j) => 1 + i * seg + (j % seg), last = pos.length - 1, idx = [];
+  for (let j = 0; j < seg; j++) idx.push(0, R(0, j + 1), R(0, j));
+  for (let i = 0; i < n - 1; i++) for (let j = 0; j < seg; j++) idx.push(R(i, j), R(i, j + 1), R(i + 1, j), R(i, j + 1), R(i + 1, j + 1), R(i + 1, j));
+  for (let j = 0; j < seg; j++) idx.push(last, R(n - 1, j), R(n - 1, j + 1));
+  // 印の線：面の上の点（両端の丸みも同じ式）と、外向きの法線（周りと軸の向きの外積）
+  const surf = (sx, ph) => { const e = sx < 0 ? -sx / c0 : sx > len ? (sx - len) / c1 : 0, f = Math.sqrt(Math.max(0, 1 - e * e)), [ru, rv] = rad(Math.min(1, Math.max(0, sx / len))); return at(sx, ru * f, rv * f, ph); };
+  const out = marks.map(({ tag, pts }) => {
+    const P = pts.map(([s, h]) => [surf(s, h), v3unit(v3cross(v3sub(surf(s, h + 1e-4), surf(s, h - 1e-4)), v3sub(surf(s + 1e-4, h), surf(s - 1e-4, h))))]);
+    const seg2 = P.slice(1).flatMap((q, i) => [P[i], q]);
+    return { tag, pos:new Float32Array(seg2.flatMap(p => p[0])), nrm:new Float32Array(seg2.flatMap(p => p[1])) };
+  });
+  const flat = new Float32Array(pos.flat()), index = new Uint16Array(idx);
+  return { bone, pos:flat, idx:index, ...fig3dTopology(flat, index), marks:out };
+}
+const FIG3D_MESHES = new Map();
+/** 本番のGLB（埋め込み）と、その失敗時用の仮人形（FIG3D_MESHES） */
+const FIG3D_PROD = new Map();
+export const FIG3D_PROP_KINDS = ['sword', 'flower', 'book', 'bag', 'shield'];
+/** 埋め込んだ GLB（base64）を読む。読めない人形は入れない（仮人形のまま） */
+export function fig3dAdoptModels(data){
+  const loaded = [], failed = [], props = [], obj = o => !!o && typeof o === 'object' && !Array.isArray(o);
+  const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  if (obj(data)) for (const [body, b64] of Object.entries(data)){
+    if (!FIG3D_BODIES.includes(body) || typeof b64 !== 'string' || !b64) continue;
+    try {
+      const r = fig3dModelFromGlb(bytes(b64));
+      if (r.ok && r.model){ FIG3D_PROD.set(body, r.model); loaded.push(body); }
+      else failed.push({ body, errors:r.errors });
+    } catch (e){ failed.push({ body, error:String((e && e.message) || e) }); }
+  }
+  // 持ち物の 3D の形（E。銃を除く5種だけ）
+  const P = obj(data) && Object.hasOwn(data, 'props') && obj(data.props) ? data.props : null;
+  if (P) for (const [k, b64] of Object.entries(P)){
+    if (!FIG3D_PROP_KINDS.includes(k) || typeof b64 !== 'string' || !b64) continue;
+    try { FIG3D_PROPS.set(k, fig3dPropFromGlb(bytes(b64))); props.push(k); }
+    catch (e){ failed.push({ body:'prop:' + k, error:String((e && e.message) || e) }); }
+  }
+  return { loaded, failed, props };
+}
+/** 持ち物の 3D の形（E。docs/figure3d/models/prop-<種類>.glb）。単位 m・原点は握る所（盾は前腕の真ん中・カバンは持ち手の上）、
+    x・y が 2D の絵の u・v、z は x×y。部品は prop_body と、差し色の prop_accent。法線は形から作る */
+const FIG3D_PROPS = new Map();
+export const fig3dProp = k => FIG3D_PROP_KINDS.includes(k) ? FIG3D_PROPS.get(k) || null : null;
+export function fig3dPropFromGlb(bytes){
+  const g = readGlb(bytes), parts = [], arr = v => v === undefined || Array.isArray(v);
+  if (!g.ok) throw new Error(g.message);
+  const j = g.json, nodes = j.nodes || [], meshes = j.meshes || [];
+  if (![j.nodes, j.meshes, j.buffers, j.extensionsUsed, j.extensionsRequired].every(arr)
+    || (j.extensionsUsed || []).length || (j.extensionsRequired || []).length
+    || (j.buffers || []).some(b => !b || typeof b !== 'object' || b.uri !== undefined))
+    throw new Error('拡張と外のバッファは使えません');
+  const world = glbWorld(nodes);
+  nodes.forEach((n, i) => {
+    const m = n && typeof n === 'object' && typeof n.name === 'string' && /^prop_(body|accent)$/.exec(n.name);
+    if (!m) return;
+    const at = world(i), mesh = Number.isInteger(n.mesh) ? meshes[n.mesh] : null;
+    if (!at || !mesh || parts.some(p => p.name === m[1])) throw new Error(`${n.name} が読めません`);
+    const t = glbPrims(g, mesh, at, 4), pos = new Float32Array(t.pos), idx = new Uint16Array(t.idx);
+    if (!idx.length || pos.length > 196605) throw new Error('頂点が多すぎます');
+    parts.push({ name:m[1], pos, idx, ...fig3dTopology(pos, idx) });
+  });
+  if (!parts.some(p => p.name === 'body')) throw new Error('prop_body がありません');
+  return { parts, tris:parts.reduce((s, p) => s + p.idx.length / 3, 0) };
+}
+/** いま使う人形の形（本番があれば本番、無ければ仮人形） */
+export function fig3dFigure(body = 'watari'){ return FIG3D_PROD.get(body) || fig3dMannequin(body); }
+/** 頭のアタリ（顔の向きが分かる十字線）。頭の正面（+Z）を縦に通る線と、目の高さの横の線 */
+const FIG3D_FACE = (len, c0, c1) => [
+  { tag:'face', pts:Array.from({ length:15 }, (_, i) => [-c0 * .8 + (len + c1 * .9 + c0 * .8) * i / 14, Math.PI * 1.5]) },
+  { tag:'face', pts:Array.from({ length:13 }, (_, i) => [len * .72, Math.PI * (1.15 + .7 * i / 12)]) },
+];
+/** 仮人形の体型1の拡大率（軸は基準の姿勢の x 左右・y 上下・z 前後）。Watari は筋肉、Dora は曲線（腰回りは細く）。長さは変えない */
+const FIG3D_BUILD = {
+  watari:{ chest:[1.12, 1, 1.15], neck:[1.12, 1, 1.12], spine:[1.04, 1, 1.08], hips:[1.04, 1, 1.05], UpperArm:[1, 1.22, 1.22], LowerArm:[1, 1.12, 1.12], UpperLeg:[1.15, 1, 1.15], LowerLeg:[1.08, 1, 1.08] },
+  dora:{ chest:[1.03, 1, 1.22], spine:[.92, 1, .95], hips:[1.12, 1, 1.22], UpperLeg:[1.14, 1, 1.12], LowerLeg:[1.05, 1, 1.05] },
+};
+/** 仮人形の形（体型ごとに1回だけ作って使い回す）。{ body, parts:[{ bone, pos, nrm, idx, edges, marks }], seamless, build, tris }。
+    seamless は境目の線を描かない部品の組（胴は一続きに見せる）。build は体型の拡大率の表 { 骨:[[体型0], [体型1]] } */
+export function fig3dMannequin(body = 'watari'){
+  if (!FIG3D_MESHES.has(body)){
+    const parts = fig3dPartSpecs(body).map(spec => fig3dLathe(spec, {
+      bump:spec[0] === 'chest' ? p => fig3dBust(body, p) : null,
+      marks:spec[0] === 'head' ? FIG3D_FACE(Math.hypot(...v3sub(spec[2], spec[1])), ...spec[5]) : [] }));
+    const build = Object.fromEntries(Object.entries(FIG3D_BUILD[body]).flatMap(([k, s]) => (/^[A-Z]/.test(k) ? ['left' + k, 'right' + k] : [k]).map(b => [b, [[1, 1, 1], s]])));
+    FIG3D_MESHES.set(body, { body, parts, seamless:[['chest', 'spine'], ['spine', 'hips']], build, tris:parts.reduce((n, p) => n + p.idx.length / 3, 0), skeleton:fig3dSkeleton(body) });
+  }
+  return FIG3D_MESHES.get(body);
+}
+
+/** 奥から重ねる順を決めるときに、奥へずらす量（m）。つなぎの部品（腹・首・腿・足）は、関節で重なる太い部品（腰・胸・頭・すね）の下に入れる。
+    重なりの境目の線が、実物の重なり（深さで比べたとき）に近い所に出る。腕を胴の前・後ろに回したような、はっきりした前後は変えない大きさ */
+const FIG3D_DRAW_BACK = { spine:.06, neck:.06, leftUpperLeg:.07, rightUpperLeg:.07, leftFoot:.02, rightFoot:.02 };
+const f32cat = list => { const out = new Float32Array(list.reduce((n, a) => n + a.length, 0)); let o = 0; for (const a of list){ out.set(a, o); o += a.length; } return out; };
+// 投影面を128分割し、線に重なる三角形だけを調べる。
+function fig3dOccluders(tris){
+  let x = Infinity, y = Infinity, X = -Infinity, Y = -Infinity;
+  for (const t of tris){ x = Math.min(x, t.minx); y = Math.min(y, t.miny); X = Math.max(X, t.maxx); Y = Math.max(Y, t.maxy); }
+  const step = Math.max(X-x, Y-y)/128 || 1, grid = new Map(), cell = (a, b) => [Math.floor((a-x)/step), Math.floor((b-y)/step)];
+  const visit = (a, b, c, d, fn) => { const [u, v] = cell(a, b), [U, V] = cell(c, d); for (let i = u; i <= U; i++) for (let j = v; j <= V; j++) fn(i*256+j); };
+  for (const t of tris) visit(t.minx, t.miny, t.maxx, t.maxy, k => { if (!grid.has(k)) grid.set(k, []); grid.get(k).push(t); });
+  let stamp=0;
+  return (a,b,ignore) => { const out=[],x=Math.min(a.x,b.x),y=Math.min(a.y,b.y),X=Math.max(a.x,b.x),Y=Math.max(a.y,b.y);stamp++;visit(x,y,X,Y,k=>{for(const t of grid.get(k)||[])if(t.seen!==stamp){t.seen=stamp;if(t.group!==ignore&&t.maxx>=x&&t.minx<=X&&t.maxy>=y&&t.miny<=Y)out.push(t);}});return out; };
+}
+// 関節は、隠線除去後の連続する一番長い弧だけを残す。
+function fig3dJointArc(a){
+  const groups = [], near = (x, y) => Math.hypot(x[0]-y[0], x[1]-y[1]) < 1e-5;
+  for (let i = 0; i < a.length; i += 4){ const q = a.slice(i,i+4), g = groups.at(-1); if (g && near(g.slice(-2),q)) g.push(...q); else groups.push(q); }
+  if (groups.length > 1 && near(groups.at(-1).slice(-2),groups[0])) groups[0] = [...groups.pop(), ...groups[0]];
+  const length = g => { let n = 0; for (let i = 0; i < g.length; i += 4) n += Math.hypot(g[i+2]-g[i],g[i+3]-g[i+1]); return n; };
+  return groups.sort((a,b) => length(b)-length(a))[0] || [];
+}
+/** 投影した線分を、手前の三角形に隠れる区間で切る（透視は逆深度を補間）。
+    頂点の向きだけでは判定できない、肩の内部輪郭・自分の体に隠れた印にも使う。 */
+function fig3dVisibleSegment(a, b, triangles, perspective, ignore){
+  const depth = p => perspective ? 1 / p.z : -p.z, da = depth(a), db = depth(b), cross = (x, y, u, v) => x * v - y * u;
+  let visible = [[0, 1]];
+  for (const q of triangles(a,b,ignore)){
+    if (q.maxx < Math.min(a.x, b.x) || q.minx > Math.max(a.x, b.x) || q.maxy < Math.min(a.y, b.y) || q.miny > Math.max(a.y, b.y)) continue;
+    let lo = 0, hi = 1;
+    const [A, B, C] = q.p, area = cross(B.x-A.x, B.y-A.y, C.x-A.x, C.y-A.y), sign = Math.sign(area);
+    if (Math.abs(area) < 1e-12) continue;
+    for (const [u, v] of [[A, B], [B, C], [C, A]]){
+      const f = p => sign * cross(v.x-u.x, v.y-u.y, p.x-u.x, p.y-u.y), x = f(a), y = f(b);
+      if (x < 0 && y < 0){ hi = -1; break; }
+      if (x < 0) lo = Math.max(lo, x / (x-y));
+      if (y < 0) hi = Math.min(hi, x / (x-y));
+    }
+    if (hi <= lo) continue;
+    const delta = t => {
+      const x = a.x + (b.x-a.x)*t, y = a.y + (b.y-a.y)*t;
+      const u = cross(B.x-x, B.y-y, C.x-x, C.y-y)/area, v = cross(C.x-x, C.y-y, A.x-x, A.y-y)/area;
+      return u*depth(A) + v*depth(B) + (1-u-v)*depth(C) - (da+(db-da)*t) - (perspective ? 1e-5 : .0002);
+    };
+    const x = delta(lo), y = delta(hi);
+    if (x <= 0 && y <= 0) continue;
+    if (x <= 0) lo += (hi-lo)*x/(x-y);
+    else if (y <= 0) hi = lo+(hi-lo)*x/(x-y);
+    visible = visible.flatMap(([u, v]) => hi <= u || lo >= v ? [[u, v]] : [...(lo > u ? [[u, lo]] : []), ...(hi < v ? [[hi, v]] : [])]);
+    if (!visible.length) break;
+  }
+  return visible.flatMap(([u, v]) => v-u < 1e-5 ? [] : [a.x+(b.x-a.x)*u, a.y+(b.y-a.y)*u, a.x+(b.x-a.x)*v, a.y+(b.y-a.y)*v]);
+}
+/** 線画・シルエットの部品の一覧を、奥から順に作る（設計案 §2：部品ごとに白で塗って輪郭線を引き、奥から重ねる）。
+    各部品は { bone, bones, prop, accent, z, fill, paths, line, mark, joint, outer, merged }。
+    fill は塗る三角形の頂点（x, y を6つずつ。体は表向き、小物は両面を同じ向き）、line は輪郭の線分（表裏の境目と開いた端）、
+    mark は印の線、joint は関節の区切り線、outer は外周の太線で、線分は x, y を4つずつ。座標は poseProjector の単位。
+    mesh.seamless の組は1つにまとめ（merged）、描く側が組の中の境目を描かない。props に 3D 持ち物（行列 mat 付き）を渡せる。
+    hide の骨の部品と、カメラより後ろにかかる部品は描かない。face:false でアタリを、seam:false でまとめを止める。build は体型 */
+export function figure3dDrawParts(mesh, pose, skeleton, { hide = [], face = true, seam = true, build = 0, hair = true, jointLines = true, props = [] } = {}){
+  const cam = pose.camera || poseDefault().camera, M = poseBoneMatrices(pose, skeleton, fig3dScales(mesh, build)), to = poseProjector(cam), { eye, right, up, fwd, dist, fov } = poseCamera(cam), out = [], triangles = [];
+  const xf = (o, v, w) => [0, 1, 2].map(j => M[o + j] * v[0] + M[o + 4 + j] * v[1] + M[o + 8 + j] * v[2] + w * M[o + 12 + j]);
+  const baseParts = hair && mesh.hairs && mesh.hairs.length ? [...mesh.parts, ...mesh.hairs.map(h => ({ ...h, bone:'head' }))] : mesh.parts;
+  const drawParts = props.length ? [...baseParts, ...props.map(q => ({ ...q.part, bone:q.key, prop:q.prop, accent:q.accent, mat:q.mat }))] : baseParts;
+  for (const part of drawParts){
+    if (hide.includes(part.bone)) continue;
+    const o = part.mat ? 0 : 16 * FIG3D_BONES.findIndex(b => b[0] === part.bone), m = part.mat || M, pos = part.pos, n = pos.length / 3, P = new Float32Array(2 * n), projected = [];
+    const view = [right,up,fwd].flatMap(r => [0,4,8,12].map(k => k === 12 ? r.reduce((s,v,j)=>s+v*(m[o+12+j]-eye[j]),0) : r.reduce((s,v,j)=>s+v*m[o+k+j],0)));
+    let z = 0, behind = false;
+    for (let i = 0; i < n; i++){
+      const x = pos[3 * i], y = pos[3 * i + 1], w = pos[3 * i + 2];
+      const zc=view[8]*x+view[9]*y+view[10]*w+view[11], scale=fov>0?dist/Math.max(zc,1e-3):1;
+      const p={x:(view[0]*x+view[1]*y+view[2]*w+view[3])*scale,y:-(view[4]*x+view[5]*y+view[6]*w+view[7])*scale,z:zc};
+      projected.push(p); P[2 * i] = p.x; P[2 * i + 1] = p.y; z += p.z; if (p.z <= 0) behind = true;
+    }
+    if (behind) continue;
+    const idx = part.idx, front = new Uint8Array(idx.length / 3), fill = [], line = [], mark = [], joint = [];
+    for (let t = 0; t < front.length; t++){
+      const a = 2 * idx[3 * t], b = 2 * idx[3 * t + 1], c = 2 * idx[3 * t + 2];
+      // 画面は y が下向きなので、外向きが手前の三角形は、向きの符号が負になる（小物の塗りは WebGL と同じく両面を同じ向きで塗って花びらの隙間を防ぐ）
+      const cr = (P[b] - P[a]) * (P[c + 1] - P[a + 1]) - (P[b + 1] - P[a + 1]) * (P[c] - P[a]);
+      if (cr < 0){
+        front[t] = 1; fill.push(P[a], P[a + 1], P[b], P[b + 1], P[c], P[c + 1]);
+        const p = [projected[a / 2], projected[b / 2], projected[c / 2]], xs = p.map(v => v.x), ys = p.map(v => v.y);
+        triangles.push({ p, bone:part.bone, minx:Math.min(...xs), maxx:Math.max(...xs), miny:Math.min(...ys), maxy:Math.max(...ys) });
+      } else if (part.prop && cr > 0) fill.push(P[a], P[a + 1], P[c], P[c + 1], P[b], P[b + 1]);
+    }
+    const E = part.edges, links = new Map(), paths = part.prop ? null : [];
+    for (let e = 0; e < E.length; e += 4) if (front[E[e + 2]] !== (E[e + 3] < 0 ? 0 : front[E[e + 3]])){
+      let u = E[e], v = E[e + 1]; line.push([projected[u], projected[v]]);
+      if (!paths) continue;
+      const t = front[E[e + 2]] ? E[e + 2] : E[e + 3]; if (!(t >= 0) || !front[t]) continue;
+      if (![0, 1, 2].some(k => idx[t * 3 + k] === u && idx[t * 3 + (k + 1) % 3] === v)) [u, v] = [v, u];
+      if (!links.has(u)) links.set(u, []); links.get(u).push(v);
+    }
+    while (paths && links.size){ const start = links.keys().next().value, a = []; let cur = start;
+      do { a.push(P[cur * 2], P[cur * 2 + 1]); const next = links.get(cur); if (!next) break; const v = next.pop(); if (!next.length) links.delete(cur); cur = v; } while (cur !== start);
+      paths.push(new Float32Array(a));
+    }
+    for (const mk of part.marks || []){
+      if ((!face && mk.tag === 'face') || (!jointLines && mk.tag.startsWith('joint'))) continue;
+      const path = [];
+      for (let s = 0; s < mk.pos.length; s += 6){
+        const ends = [s, s + 3].map(k => { const w = xf(o, mk.pos.subarray(k, k + 3), 1); return [to(w), v3dot(xf(o, mk.nrm.subarray(k, k + 3), 0), v3sub(eye, w)) > 0]; });
+        if (ends[0][1] && ends[1][1]) path.push([ends[0][0], ends[1][0]]);   // 両端がカメラを向く線分だけ（頭の裏の十字線は描かない）
+      }
+      if (mk.tag.startsWith('joint')) joint.push(path); else mark.push(...path);
+    }
+    out.push({ bone:part.bone, bones:[part.bone], prop:part.prop || null, accent:!!part.accent, z:z / n + (FIG3D_DRAW_BACK[part.bone] || 0), fill:new Float32Array(fill), paths, line, mark, joint, merged:false });
+  }
+  // 境目を描かない組：つながった部品を1つにまとめる（奥行きはまとめた部品の平均）
+  const group = new Map(out.map(p => [p.bone, p.bone])), top = b => group.get(b) === b ? b : top(group.get(b));
+  if (seam) for (const [a, b] of mesh.seamless || []) if (group.has(a) && group.has(b) && top(a) !== top(b)) group.set(top(a), top(b));
+  const counts=new Map();for(const p of out){const k=top(p.bone);counts.set(k,(counts.get(k)||0)+1);}for(const t of triangles)t.group=top(t.bone);
+  const occluders = fig3dOccluders(triangles), visible = ([a,b],ignore) => fig3dVisibleSegment(a,b,occluders,fov > 0,ignore);
+  for (const p of out){
+    for (const key of ['line','mark']) p[key] = new Float32Array(p[key].flatMap(s => key === 'line' && !seam ? [s[0].x,s[0].y,s[1].x,s[1].y] : visible(s,key==='line'&&counts.get(top(p.bone))>1?top(p.bone):undefined)));
+    p.joint = new Float32Array(p.joint.flatMap(path => fig3dJointArc(path.flatMap(s=>visible(s)))));
+  }
+  const inside = (x,y) => { for (const t of occluders({x,y},{x,y})){ const p=t.p; let sign=0, ok=true; for(let i=0;i<3;i++){ const a=p[i],b=p[(i+1)%3], d=(b.x-a.x)*(y-a.y)-(b.y-a.y)*(x-a.x); if(sign*d<0){ok=false;break;} if(d)sign=Math.sign(d); } if(ok)return true; } return false; };
+  for(const p of out){ const a=[]; for(let i=0;i<p.line.length;i+=4){ const [x,y,X,Y]=p.line.subarray(i,i+4),d=Math.hypot(X-x,Y-y); if(!d)continue; const u=(y-Y)*.0008/d,v=(X-x)*.0008/d,m=(x+X)/2,n=(y+Y)/2; if(!inside(m+u,n+v)||!inside(m-u,n-v))a.push(x,y,X,Y); } p.outer=new Float32Array(a); }
+  const sets = new Map();
+  for (const p of out){ const k = top(p.bone); sets.set(k, [...(sets.get(k) || []), p]); }
+  return [...sets.values()].map(ps => ps.length === 1 ? ps[0] : { bone:ps.map(p => p.bone).join('+'), bones:ps.map(p => p.bone), z:ps.reduce((s, p) => s + p.z, 0) / ps.length,
+    fill:f32cat(ps.map(p => p.fill)), paths:ps.flatMap(p=>p.paths), line:f32cat(ps.map(p => p.line)), mark:f32cat(ps.map(p => p.mark)), joint:f32cat(ps.map(p => p.joint)), outer:f32cat(ps.map(p => p.outer)), merged:true }).sort((a, b) => b.z - a.z);
+}
+
+/* ---- 人形のモデル（GLB）の読み込みと、受け入れ規約の検査（docs/figure3d/model-contract.md） ---- */
+const GLB_COMP = { 5120:[1, 'getInt8'], 5121:[1, 'getUint8'], 5122:[2, 'getInt16'], 5123:[2, 'getUint16'], 5125:[4, 'getUint32'], 5126:[4, 'getFloat32'] };
+const GLB_SIZE = { SCALAR:1, VEC2:2, VEC3:3, VEC4:4 };
+/** GLB（glTF 2.0 のバイナリ）を JSON とバイナリに分ける。{ ok:true, json, bin } か { ok:false, code, message } */
+export function readGlb(bytes){
+  const bad = (code, message) => ({ ok:false, code, message });
+  if (!(bytes instanceof Uint8Array || ArrayBuffer.isView(bytes) || bytes instanceof ArrayBuffer)) return bad('GLB_BAD_HEADER', 'GLB ではありません');
+  const u8 = bytes instanceof Uint8Array ? bytes : ArrayBuffer.isView(bytes) ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : new Uint8Array(bytes), dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  if (u8.length < 20 || dv.getUint32(0, true) !== 0x46546C67) return bad('GLB_BAD_HEADER', 'GLB ではありません（先頭が glTF ではない）');
+  if (dv.getUint32(4, true) !== 2) return bad('GLB_BAD_HEADER', `glTF の版 ${dv.getUint32(4, true)} は読めません（2 だけ）`);
+  if (dv.getUint32(8, true) !== u8.length) return bad('GLB_BAD_HEADER', 'ファイルの長さが見出しと合いません（途中で切れている）');
+  let at = 12, json = null, bin = null;
+  while (at + 8 <= u8.length){
+    const len = dv.getUint32(at, true), type = dv.getUint32(at + 4, true);
+    if (at + 8 + len > u8.length) return bad('GLB_BAD_CHUNK', '区切り（chunk）の長さがファイルを超えます');
+    const body = u8.subarray(at + 8, at + 8 + len);
+    if (type === 0x4E4F534A && !json){ try { json = JSON.parse(new TextDecoder().decode(body)); } catch (e){ return bad('GLB_BAD_JSON', `JSON が読めません: ${e.message}`); } }
+    else if (type === 0x004E4942 && !bin) bin = body;
+    at += 8 + len;
+  }
+  if (!json || typeof json !== 'object' || Array.isArray(json)) return bad('GLB_BAD_CHUNK', 'JSON の区切りがありません');
+  return { ok:true, json, bin };
+}
+/** accessor の中身を数の配列で読む（byteStride の飛び飛びも読む）。読めなければ例外（呼ぶ側が GLB_BAD_ACCESSOR にする） */
+function glbRead(g, i){
+  const a = Number.isInteger(i) && Array.isArray(g.json.accessors) && g.json.accessors[i], v = a && Number.isInteger(a.bufferView) && Array.isArray(g.json.bufferViews) && g.json.bufferViews[a.bufferView], comp = a && GLB_COMP[a.componentType], size = a && GLB_SIZE[a.type];
+  if (!a || !v || !comp || !size || a.sparse || !Number.isInteger(a.count) || a.count < 0) throw new Error(`accessor ${i} の形が読めません`);
+  if ((v.buffer || 0) !== 0 || !g.bin) throw new Error(`accessor ${i} のバイナリがありません`);
+  const vo = v.byteOffset ?? 0, ao = a.byteOffset ?? 0, vl = v.byteLength, stride = v.byteStride ?? comp[0] * size, base = vo + ao, end = vo + vl;
+  if (![vo, ao, vl, stride].every(Number.isInteger) || vo < 0 || ao < 0 || vl < 0 || stride < comp[0] * size || base > end || end > g.bin.length || (a.count > 0 && base + stride * (a.count - 1) + comp[0] * size > end))
+    throw new Error(`accessor ${i} がバイナリの外を指します`);
+  const dv = new DataView(g.bin.buffer, g.bin.byteOffset, g.bin.byteLength), out = new Float64Array(a.count * size);
+  for (let k = 0; k < a.count; k++) for (let j = 0; j < size; j++) out[k * size + j] = dv[comp[1]](base + k * stride + j * comp[0], true);
+  return { data:out, size, type:a.componentType };
+}
+/** ノードの世界の位置。回転・拡大があれば null（基準の姿勢では、部品の向きは世界の軸とそろう）。親子の輪は null */
+function glbWorld(nodes){
+  const parent = nodes.map(() => -1), memo = new Map(), vec = (a, n, d) => a === undefined ? d : Array.isArray(a) && a.length === n && a.every(Number.isFinite) ? a : null;
+  nodes.forEach((n, i) => (n && Array.isArray(n.children) ? n.children : []).forEach(c => { if (Number.isInteger(c) && c >= 0 && c < nodes.length) parent[c] = i; }));
+  const own = n => {
+    if (!n || typeof n !== 'object') return null;
+    if (n.matrix !== undefined){ const m = vec(n.matrix, 16, null); return m && [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 15].every((k, i) => Math.abs(m[k] - [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1][i]) < 1e-6) ? m.slice(12, 15) : null; }
+    const r = vec(n.rotation, 4, [0, 0, 0, 1]), s = vec(n.scale, 3, [1, 1, 1]), t = vec(n.translation, 3, [0, 0, 0]);
+    return r && s && t && Math.hypot(r[0], r[1], r[2]) < 1e-6 && Math.abs(Math.abs(r[3]) - 1) < 1e-6 && s.every(v => Math.abs(v - 1) < 1e-6) ? t : null;
+  };
+  const world = i => {
+    if (memo.has(i)) return memo.get(i);
+    memo.set(i, null);
+    const t = own(nodes[i]), p = parent[i] < 0 ? [0, 0, 0] : world(parent[i]), w = t && p ? v3add(p, t) : null;
+    memo.set(i, w); return w;
+  };
+  return world;
+}
+/** メッシュの三角形（mode 4）または線（mode 1）を、基準の姿勢の世界の座標で集める。三角形は同じ位置の頂点を1つにつなぐ
+    （UV の継ぎ目などで分かれた頂点のままだと、辺の両側が分からず輪郭が出ない） */
+function glbPrims(g, mesh, origin, mode){
+  if (!mesh || !Array.isArray(mesh.primitives)) throw new Error('primitives がありません');
+  const pos = [], idx = [], nrm = [], key = new Map();
+  for (const pr of mesh.primitives){
+    if (!pr || (pr.mode ?? 4) !== mode) continue;
+    const P = glbRead(g, pr.attributes && pr.attributes.POSITION), N = pr.attributes && pr.attributes.NORMAL !== undefined ? glbRead(g, pr.attributes.NORMAL).data : null;
+    if (P.size !== 3 || P.type !== 5126) throw new Error('頂点の位置は float の VEC3 です（量子化は使えない）');
+    const count = P.data.length / 3, Ia = pr.indices !== undefined ? glbRead(g, pr.indices) : null;
+    if (Ia && (Ia.size !== 1 || ![5121, 5123, 5125].includes(Ia.type))) throw new Error('頂点の番号が不正です');
+    const I = Ia ? Ia.data : Float64Array.from({ length:count }, (_, i) => i), map = [];
+    for (let i = 0; i < count; i++){
+      const p = [0, 1, 2].map(j => P.data[3 * i + j] + origin[j]), k = p.map(v => Math.round(v * 1e5)).join(',');
+      if (!p.every(v => Number.isFinite(Math.fround(v)))) throw new Error('頂点の位置が有限ではありません');
+      if (mode === 1){ map[i] = pos.length / 3; pos.push(...p); nrm.push(...(N ? [N[3 * i], N[3 * i + 1], N[3 * i + 2]] : [0, 0, 0])); continue; }
+      if (!key.has(k)){ key.set(k, pos.length / 3); pos.push(...p); nrm.push(0, 0, 0); }
+      map[i] = key.get(k);
+      if (N) for (let j = 0; j < 3; j++) nrm[3 * map[i] + j] += N[3 * i + j];
+    }
+    for (let t = 0; t < I.length; t += mode === 4 ? 3 : 2){
+      const v = (mode === 4 ? [I[t], I[t + 1], I[t + 2]] : [I[t], I[t + 1]]).map(i => { if (!(i >= 0 && i < count)) throw new Error('番号が頂点の数を超えます'); return map[i]; });
+      if (new Set(v).size === v.length) idx.push(...v);   // つないだ結果つぶれた三角形は捨てる
     }
   }
-  // へそ：腰から胴の向きへ背骨の 4 割。縦軸の回転と体の回転（roll）の中心
-  const belly = fadd(pel, up, FIG_LEN.spine * .4);
-  const spin = fnorm(P.spin || 0), spun = spin !== 0, co = Math.cos(frad(spin)), si = Math.sin(frad(spin));
-  const sideX = p => (p[0] - belly[0]) * side[0] + (p[1] - belly[1]) * side[1];   // 胴の横の軸での位置
-  const upY = p => (p[0] - belly[0]) * up[0] + (p[1] - belly[1]) * up[1];         // 胴の縦の軸での位置
-  const place = (x, y) => [belly[0] + side[0] * x + up[0] * y, belly[1] + side[1] * x + up[1] * y];
-  const project = (p, z) => spun ? place(sideX(p) * co + (z || 0) * si, upY(p)) : p;
-  const zOf = i => (i ? 1 : -1) * sg * FIG_DEPTH;                  // 手前(1)・奥(0)の手足の奥行き
-  const limb = pts => pts.map((p, i) => project(p, zOf(i)));
-  // 両手持ちで自動で合わせる腕は、手首を持ち物と同じ奥行き（持つ手の側）で写す。肘はその間（k=.5）
-  const limbIk = (pts, k) => pts.map((p, i) => project(p, i === ik ? zOf(i) + (zOf(1 - i) - zOf(i)) * k : zOf(i)));
-  const view = (p, i) => sg * (zOf(i) * co - sideX(p) * si);     // 見る人への近さ（大きいほど手前）
-  const wid = Math.hypot(co, b.depth / cw * si);                   // 胴の楕円の断面の、見かけの幅（正面で 1）
-  let out = { pel, chest, neckTop, head, S, H, E, W, K, A, T, torso, b, side, up, cw,
-    belly, rawS:S, rawE:E, rawW:W, ik, spun:false, near:1, front:true, centerOffset:P.turn * cw * .72 };
-  if (spun) out = { ...out, pel:project(pel), chest:project(chest), neckTop:project(neckTop), head:project(head),
-    S:limb(S), H:limb(H), E:limbIk(E, .5), W:limbIk(W, 1), K:limb(K), A:limb(A), T:limb(T), torso:torso.map(p => place(sideX(p) * wid, upY(p))),
-    spun:true,
-    near:view(S[1], 1) >= view(S[0], 0) ? 1 : 0,                  // 手前の腕が背中側へ回ったら 0（描く順を入れ替える）
-    front:co >= 0,                                                  // 胸が見る人の側にあるか（背中なら胸の中心線を描かない）
-    centerOffset:P.turn * cw * .72 * co + sg * b.depth * .7 * si };   // 胸の中心線は、回すと前の面と一緒に横へずれる
-  const r = (!raw && P.rot) || 0;
-  const f1 = r ? (p => { const q = frot([p[0] - belly[0], p[1] - belly[1]], r); return [q[0] + belly[0], q[1] + belly[1]]; }) : (p => p);
-  // 基準の姿勢の点を、体と同じく回して写す（持ち物・椅子の目安）。z は奥行き
-  out.at = (p, z) => f1(project(p, z));
-  out.zOf = zOf;
-  if (!r) return out;
-  const fl = a => a.map(f1);
-  return { ...out, pel:f1(out.pel), chest:f1(out.chest), neckTop:f1(out.neckTop), head:f1(out.head), S:fl(out.S), H:fl(out.H), E:fl(out.E), W:fl(out.W),
-    K:fl(out.K), A:fl(out.A), T:fl(out.T), torso:fl(out.torso), side:frot(side, r), up:frot(up, r) };
+  return { pos, idx, nrm };
+}
+/** 埋め込まれた画像の大きさ（PNG・JPEG の見出しから）。読めなければバイト数だけ */
+function glbImageSize(g, im){
+  const v = (g.json.bufferViews || [])[im.bufferView];
+  if (!v || !g.bin) return { bytes:0 };   // 外のファイルを指す画像：大きさは分からない（外部バッファは別に断る）
+  const b = g.bin.subarray(v.byteOffset || 0, (v.byteOffset || 0) + v.byteLength), d = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (b.length > 24 && b[0] === 0x89 && b[1] === 0x50) return { bytes:b.length, w:d.getUint32(16), h:d.getUint32(20) };
+  for (let i = 2; b[0] === 0xFF && b[1] === 0xD8 && i + 9 < b.length; ){   // JPEG：大きさは SOF の印の中
+    if (b[i] !== 0xFF){ i++; continue; }
+    const m = b[i + 1];
+    if (m >= 0xC0 && m <= 0xCF && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) return { bytes:b.length, w:d.getUint16(i + 7), h:d.getUint16(i + 5) };
+    i += 2 + d.getUint16(i + 2);
+  }
+  return { bytes:b.length };
+}
+/** 受け入れ規約の目安。三角形と埋め込んだあとの大きさは設計案 §4（計測ページで確定する仮の値） */
+export const FIG3D_MODEL_LIMITS = { tris:[3000, 8000], embedded:300 * 1024, height:[1.6, 1.85], floor:.05, origin:.03 };
+const FIG3D_ANCHORS = ['headTop', 'leftWrist', 'rightWrist', 'neck'];
+/** GLB の人形のモデルを読み、受け入れ規約で検査する。返り値 { ok, model, errors, warnings, stats }。
+    errors（描けない）があれば model は null。warnings は、描けるが規約から外れる点。どちらも { code, message, path }。
+    model は仮人形と同じ形（{ parts, seamless, tris, skeleton }）で、そのまま線画・シルエット・陰影に渡せる。
+    骨の位置（skeleton.rest）は部品の原点（親側の関節）から取るので、Pose JSON の回転はモデルの骨格のまま当たる */
+export function fig3dModelFromGlb(bytes){
+  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), errors = [], warnings = [], L = FIG3D_MODEL_LIMITS;
+  const E = (code, message, path = '') => errors.push({ code, message, path }), W = (code, message, path = '') => warnings.push({ code, message, path });
+  const stats = { bytes:u8.length, embedded:4 * Math.ceil(u8.length / 3), tris:0, verts:0, height:0, materials:0, textures:[], anchors:{}, marks:0, seamless:[], build:[] };
+  const done = model => ({ ok:!errors.length, model:errors.length ? null : model, errors, warnings, stats });
+  const g = readGlb(u8);
+  if (!g.ok){ E(g.code, g.message); return done(null); }
+  const j = g.json, nodes = Array.isArray(j.nodes) ? j.nodes : [], used = [...(j.extensionsUsed || []), ...(j.extensionsRequired || [])];
+  for (const x of ['KHR_draco_mesh_compression', 'EXT_meshopt_compression', 'KHR_mesh_quantization']) if (used.includes(x)) E('MODEL_COMPRESSED', `${x} は使えません（圧縮しない GLB にしてください）`);
+  if ((j.buffers || []).some(b => b.uri !== undefined)) E('GLB_EXTERNAL_BUFFER', '外のファイルを指すバッファがあります（1つの GLB にまとめてください）');
+  stats.materials = (j.materials || []).length;
+  if (stats.materials > 1) W('MODEL_MATERIALS', `材質が ${stats.materials} 個あります（1つにまとめる。色は読まない）`);
+  if ((j.images || []).length || (j.textures || []).length){
+    stats.textures = (j.images || []).map(im => glbImageSize(g, im));
+    W('MODEL_TEXTURE', `テクスチャ・画像が ${(j.images || []).length} 枚あります（使わないので読み飛ばす。大きさが無駄になる）`);
+  }
+  if ((j.skins || []).length) W('MODEL_SKIN', 'スキニングがあります（使わない。部品は骨にぶら下げる剛体として描く）');
+  if ((j.animations || []).length) W('MODEL_ANIMATION', 'アニメーションがあります（読まない）');
+  if (errors.length) return done(null);
+  const world = glbWorld(nodes), byName = new Map(), extra = [];
+  nodes.forEach((n, i) => { if (typeof n.name !== 'string' || !n.name) return; if (byName.has(n.name)) W('MODEL_DUPLICATE_NODE', `ノード名 ${n.name} が重なっています（先のものを使う）`, n.name); else byName.set(n.name, i); });
+  for (const name of byName.keys()) if (!/^(part|line|seamless|attach|hair)_/.test(name)) extra.push(name);
+  if (extra.length) W('MODEL_EXTRA_NODE', `知らないノード ${extra.length} 個は読みません：${extra.slice(0, 8).join(', ')}${extra.length > 8 ? ' …' : ''}`);
+  const parts = [], rest = {}, box = {};
+  for (const [bone] of FIG3D_BONES){
+    const name = 'part_' + bone, i = byName.get(name), at = i === undefined ? null : world(i);
+    if (i === undefined){ E('MODEL_MISSING_PART', `部品 ${name} がありません`, name); continue; }
+    if (!at){ E('MODEL_PART_TRANSFORM', `${name}（または親）に回転か拡大があります（基準の姿勢の部品は、移動だけ）`, name); continue; }
+    let t;
+    try { t = glbPrims(g, (j.meshes || [])[nodes[i].mesh], at, 4); } catch (e){ E('GLB_BAD_ACCESSOR', `${name}：${e.message}`, name); continue; }
+    if (!t.idx.length){ E('MODEL_NO_TRIANGLES', `${name} に三角形がありません`, name); continue; }
+    if (t.pos.length / 3 > 65535){ E('MODEL_TOO_MANY_VERTICES', `${name} の頂点が ${t.pos.length / 3} 個あります（65,535 まで）`, name); continue; }
+    const pos = new Float32Array(t.pos), idx = new Uint16Array(t.idx), top = fig3dTopology(pos, idx);
+    let open = 0, vol = 0;
+    for (let e = 3; e < top.edges.length; e += 4) if (top.edges[e] < 0) open++;
+    for (let k = 0; k < idx.length; k += 3){ const [A, B, C] = [0, 1, 2].map(q => pos.subarray(3 * idx[k + q], 3 * idx[k + q] + 3)); vol += v3dot(A, v3cross(B, C)); }
+    if (open) W('MODEL_OPEN_MESH', `${name} は閉じていません（相手の無い辺が ${open} 本。そこに余計な線が出る）`, name);
+    if (vol < 0) W('MODEL_INSIDE_OUT', `${name} の面が裏返っています（外向きが表になるように）`, name);
+    rest[bone] = at;
+    box[bone] = [0, 1, 2].map(k => { let lo = Infinity, hi = -Infinity; for (let q = k; q < pos.length; q += 3){ lo = Math.min(lo, pos[q]); hi = Math.max(hi, pos[q]); } return [lo, hi]; });
+    if (t.nrm.length === pos.length && t.nrm.every(Number.isFinite)) for (let q = 0; q < pos.length; q += 3){ const n = v3unit(t.nrm.slice(q, q + 3)); if (n) top.nrm.set(n, q); }
+    parts.push({ bone, pos, idx, ...top, marks:[] });
+    stats.tris += idx.length / 3; stats.verts += pos.length / 3;
+  }
+  if (errors.length) return done(null);
+  // 髪：hair_<名前>。頭の関節を原点にした剛体の部品として読む（描くときに頭の骨に付ける）
+  const hairs = [];
+  for (const [name, i] of byName){
+    if (!/^hair_[A-Za-z0-9_]+$/.test(name)) continue;
+    const at = world(i);
+    if (!at){ W('MODEL_BAD_HAIR', `髪 ${name} に回転か拡大があります（移動だけ）`, name); continue; }
+    let t;
+    try { t = glbPrims(g, (j.meshes || [])[nodes[i].mesh], at, 4); }
+    catch (e){ W('MODEL_BAD_HAIR', `髪 ${name}：${e.message}`, name); continue; }
+    if (!t.idx.length){ W('MODEL_BAD_HAIR', `髪 ${name} に三角形がありません`, name); continue; }
+    const pos = new Float32Array(t.pos), idx = new Uint16Array(t.idx);
+    hairs.push({ name, pos, idx, ...fig3dTopology(pos, idx), marks:[] });
+    stats.hairTris = (stats.hairTris || 0) + idx.length / 3;
+  }
+  stats.hairs = hairs.length;
+  // 原点：各部品の原点は親側の関節。球の関節（extras.komacut.sockets）は、親側が球でくり抜かれているぶん広げて見る
+  const SOC = (((j.extras || {}).komacut || (((j.scenes || [])[j.scene || 0] || {}).extras || {}).komacut || {}).sockets) || {};
+  for (const [b, p] of FIG3D_BONES) if (p){
+    const tol = L.origin + (typeof SOC[b] === 'number' && SOC[b] > 0 && SOC[b] <= .3 ? SOC[b] : 0);
+    if (!box[p].every(([lo, hi], k) => rest[b][k] >= lo - tol && rest[b][k] <= hi + tol))
+      W('MODEL_ORIGIN', `part_${b} の原点（関節）が、親の部品 part_${p} から離れています（原点は親側の関節に置く）`, 'part_' + b);
+  }
+  const lo = Math.min(...parts.map(p => box[p.bone][1][0])), hi = Math.max(...parts.map(p => box[p.bone][1][1]));
+  stats.height = r6(hi - lo);
+  if (stats.height < L.height[0] || stats.height > L.height[1]) W('MODEL_HEIGHT', `身長が ${stats.height}m です（1.72m 前後。長さの単位はメートル）`);
+  if (Math.abs(lo) > L.floor) W('MODEL_FLOOR', `足の裏の高さが ${r6(lo)}m です（y=0 に置く）`);
+  if (stats.tris < L.tris[0] || stats.tris > L.tris[1]) W('MODEL_TRIANGLES', `三角形が ${stats.tris} 個です（目安は ${L.tris[0]}〜${L.tris[1]}）`);
+  if (stats.embedded > L.embedded) W('MODEL_SIZE', `埋め込むと ${Math.round(stats.embedded / 1024)}KB です（目安は 1体 ${L.embedded / 1024}KB）`);
+  for (const a of FIG3D_ANCHORS){ const i = byName.get('attach_' + a), w = i === undefined ? null : world(i); if (w) stats.anchors[a] = w; else W('MODEL_ANCHOR_MISSING', `アンカー attach_${a} がありません（回転・拡大の無い空のノード）`, 'attach_' + a); }
+  // 線：line_<骨>（いつも描く）・line_<骨>_<印>（face はアタリ。切り替えで消せる）。線分（mode 1）で、法線が無ければ部品の近い頂点の法線
+  for (const [name, i] of byName){
+    const m = /^line_([A-Za-z]+)(?:_([a-z]+))?$/.exec(name), part = m && parts.find(p => p.bone === m[1]), at = m && world(i);
+    if (!m) continue;
+    if (!part || !at){ W('MODEL_BAD_LINE', `線 ${name} は読めません（骨の名前・回転と拡大の無いノード）`, name); continue; }
+    let t;
+    try { t = glbPrims(g, (j.meshes || [])[nodes[i].mesh], at, 1); } catch (e){ W('MODEL_BAD_LINE', `${name}：${e.message}`, name); continue; }
+    const pos = [], nrm = [];
+    for (const v of t.idx){
+      const p = t.pos.slice(3 * v, 3 * v + 3);
+      let n = v3unit(t.nrm.slice(3 * v, 3 * v + 3));
+      if (!n){ let best = Infinity; for (let q = 0; q < part.pos.length; q += 3){ const d = (part.pos[q] - p[0]) ** 2 + (part.pos[q + 1] - p[1]) ** 2 + (part.pos[q + 2] - p[2]) ** 2; if (d < best){ best = d; n = [...part.nrm.subarray(q, q + 3)]; } } }
+      pos.push(...p); nrm.push(...n);
+    }
+    part.marks.push({ tag:m[2] || 'line', pos:new Float32Array(pos), nrm:new Float32Array(nrm) });
+    stats.marks += pos.length / 6;
+  }
+  // 境目を描かない組：seamless_<骨>_<骨>（空のノード）
+  for (const name of byName.keys()){
+    const m = /^seamless_([A-Za-z]+)_([A-Za-z]+)$/.exec(name);
+    if (!m) continue;
+    if (rest[m[1]] && rest[m[2]]) stats.seamless.push([m[1], m[2]]); else W('MODEL_BAD_SEAMLESS', `${name} の骨の名前が違います`, name);
+  }
+  // 体型の表：extras.komacut.body（全体か場面の extras。JSON の文字でもよい）
+  let T = ((j.extras || {}).komacut || (((j.scenes || [])[j.scene || 0] || {}).extras || {}).komacut || {}).body, build = null;
+  try { if (typeof T === 'string') T = JSON.parse(T); } catch (e){ T = 0; }   // 読めない文字は、下で警告する
+  if (T !== undefined){
+    const ok = v => Array.isArray(v) && v.length === 2 && v.every(q => Array.isArray(q) && q.length === 3 && q.every(x => typeof x === 'number' && x >= .2 && x <= 5));
+    if (!T || typeof T !== 'object' || Array.isArray(T)) W('MODEL_BAD_BODY', '体型の表は {骨:[[x, y, z], [x, y, z]]} です');
+    else { build = {}; for (const [k, v] of Object.entries(T)) if (rest[k] && ok(v)) build[k] = v; else W('MODEL_BAD_BODY', `体型の表の ${k} が読めません（骨の名前・0.2〜5 の数3つを2組）`, k); }
+  }
+  stats.build = build ? Object.keys(build) : [];
+  // 末端（頭のてっぺん・指先・つま先）は部品の形から取る
+  const ext = (b, k, s) => { const p = parts.find(q => q.bone === b).pos; let at = 0; for (let q = 0; q < p.length; q += 3) if (s * p[q + k] > s * p[at + k]) at = q; return [...p.subarray(at, at + 3)]; };
+  const tips = { headTop:[rest.head[0], ext('head', 1, 1)[1], rest.head[2]], leftHandTip:ext('leftHand', 0, 1), rightHandTip:ext('rightHand', 0, -1), leftToe:ext('leftFoot', 2, 1), rightToe:ext('rightFoot', 2, 1) };
+  return done({ body:'model', parts, hairs, seamless:stats.seamless, build, tris:stats.tris, skeleton:{ body:'model', rest, tips } });
 }
 
-/** 骨組みの外接範囲（頭の半径単位、腰が原点）。外した部位は数えない */
-function figExtent(B, P){
-  const cut = P.cut || [], ps = [...B.torso];
-  if (!cut.includes('head')) ps.push([B.head[0] - 1, B.head[1] - 1], [B.head[0] + 1, B.head[1] + 1]);
-  [0, 1].forEach(i => {
-    const n = i ? 'Near' : 'Far';
-    if (!cut.includes('arm' + n)){ ps.push(B.E[i]); if (!cut.includes('fore' + n)) ps.push(B.W[i]); }
-    if (!cut.includes('leg' + n)) ps.push(B.K[i], B.A[i], B.T[i]);
-  });
-  const xs = ps.map(p => p[0]), ys = ps.map(p => p[1]);
-  return { minx:Math.min(...xs) - .6, maxx:Math.max(...xs) + .6, miny:Math.min(...ys) - .2, maxy:Math.max(...ys) + .25 };
+/* =========================================================================
+   人形の層（#76・3Dデッサン人形 docs/figure3d）
+   ポーズは上の節の Pose JSON で持ち、描くたびに3Dの人形の形から線画・陰影・シルエットを作る。
+   持ち物・漫符・椅子は、3Dの手首・頭・腰の位置を2Dに写して、そこに絵を描く（フェーズ1。investigation.md §5）。
+   ここは DOM に触れない。人形の形は figureBody（figure3dDrawParts）、持ち物などは figureExtras の部品で返し、描くのは画面側。
+   置き場所：層の x, y は「腰（基準の姿勢の hips の関節）」のページ上の位置で、コマの外接矩形の中心からのずれ（px）。
+   Pose JSON の root.position で腰を動かしても、x, y の点は動かない（跳ぶ・座るは root で上げ下げする）。
+   scale 100 で、身長 1.72m がコマの外接矩形の高さの 80%。左向き（facing:'left'）は、腰を通る縦の線で左右反転して描く
+   ========================================================================= */
+export const FIG_GROUPS = [['daily','日常'],['fight','戦う']];
+export const FIG_MARKS = [['sweat','汗'],['anger','怒り'],['surprise','驚き'],['blush','照れ'],['gloom','縦線']];
+export const FIG_PROPS = [['sword','剣'],['gun','銃'],['flower','花'],['book','本'],['bag','カバン'],['shield','盾']];
+/** 外す部位（左右は人形から見た左右） */
+export const FIG_PARTS = [['head','頭'],['leftArm','左腕'],['rightArm','右腕'],['leftFore','左の前腕'],['rightFore','右の前腕'],['leftLeg','左脚'],['rightLeg','右脚']];
+/** 表示モード（設計案 §2） */
+export const FIG_MODES = [['line','線画'],['shaded','陰影'],['silhouette','シルエット'],['toon','トゥーン'],['pencil','青鉛筆']];
+/** トゥーン・青鉛筆の見え方：陰影の明るい色・影の色・境目（0 は段を付けずになだらか）と、上に重ねる線画の色（無ければ墨） */
+export const FIG_LOOKS = { toon:{ step:.5, color:[.97, .97, .96], shade:[.62, .63, .66] }, pencil:{ step:0, color:[1, 1, 1], shade:[.8, .87, .98], ink:'#2E6BD9' } };
+export const FIG_SWORD_ANGLE_DEFAULT = -40;   // 剣の向きの既定（前腕に対する角度）
+/** 持ち物の向き（#167 の 2・PR9）。層の propAngles は {持ち物: {v, h, twist}}（度）。持つ手（盾は前腕）を基準にした向きで、
+    v は上下（前腕の面の中で回す。正で反時計回り。剣は前腕に対する角度、ほかは元の向きから回す角度）、
+    h は左右（その面から手前・奥へ倒す。±90 で面に垂直）、twist は軸まわりのひねり。省いた値は def（剣の v は -40、ほかは 0）。
+    base は元の向き（銃は前腕の向き、花は 150°、本は 90°、盾は前腕に沿う）、tip は先のつまみの位置（手元の座標 u,v。単位 FIG_UNIT）。
+    v の角度の約束は2Dの絵と同じ（0 = 画面の下、90 = 右）。カバンは真下に垂れるので向きを持たない */
+export const FIG_PROP_ANGLES = {
+  sword: { def:FIG_SWORD_ANGLE_DEFAULT, tip:[4.9, 0] },
+  gun:   { tip:[1.55, .36] },
+  flower:{ base:150, tip:[2.3, 0] },
+  book:  { base:90,  tip:[0, 1.05] },
+  shield:{ tip:[1.3, 0] },   // 盾は前腕の真ん中の外側が中心。つまみは長い方の端（長さ2.6の半分）
+};
+const FIG_ANGLE_PARTS = ['v', 'h', 'twist'];
+/** 持ち物の向き [上下, 左右, ひねり]（層の値。省いた値は既定） */
+export const figurePropAngle = (L, k) => { const a = (L.propAngles || {})[k] || {}, g = FIG_PROP_ANGLES[k] || {}; return [a.v ?? (g.def || 0), a.h || 0, a.twist || 0]; };
+/** 持つ手の初め（#167 の 3）。盾は前腕。層の propHands で持ち物ごとに 'left'／'right'／'both'（両手）に変えられる */
+export const FIG_PROP_HAND = { sword:'right', gun:'right', flower:'right', book:'left', bag:'left', shield:'left' };
+/** 持ち物の絵を元の向きのまま描く手（2Dの人形で初めに持っていた手。置き換えると手前は左手・奥は右手）。
+    もう片方の手では、前腕の線で鏡に映して描く（どちらの手でも、剣の先や本が体の内側へ向く） */
+const FIG_PROP_DRAWN = { sword:'left', gun:'left', flower:'left', book:'right', bag:'right', shield:'right' };
+/** 両手で持てる持ち物と、もう片方の手が握る所（持ち物の手元の座標 u,v。剣は柄・銃は手元の銃身・本はもう片方の端） */
+export const FIG_TWO_HANDED = { sword:[-.5, 0], gun:[.45, .4], book:[0, .85] };
+const FIG_PROP_ORDER = ['bag', 'book', 'shield', 'sword', 'gun', 'flower'];   // 同じ手の持ち物を描く順
+/* 人形の色の既定。accent は持ち物の差し色・怒りの漫符・つまみ */
+export const FIG_COLORS = { ink:'#1E2B4F', paper:'#FFFDF8', accent:'#E4533D' };
+export const FIG_SCALE_MIN = RANGES.figScale.min, FIG_SCALE_MAX = RANGES.figScale.max;
+const FIG_STAND_RATIO = .8;   // scale 100 で、身長がコマの外接矩形の高さの 80%
+const FIG_XY_LIMIT = 1e5;     // 人形の x・y（コマの中心からのずれ・px）の範囲
+const FIG_UNIT = .15;         // 持ち物・漫符・椅子の大きさの単位（m）。2Dの人形の頭の半径に当たり、体との比率を以前と同じにする
+
+const isPlainObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const fnorm = a => ((a + 180) % 360 + 360) % 360 - 180;
+const fclamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const frad = a => a * Math.PI / 180;
+const fdir = a => [Math.sin(frad(a)), Math.cos(frad(a))];   // 2Dの絵の向き（0 = 下・90 = 右）
+/** 骨の回転を角度で書く（度）。z、x、y の順に、親の骨の座標の軸のまわりに回す。
+    腕：z で上げ下げ（左腕は − で下げる）、x で前後（下ろした腕は − で前へ）。脚：x が − で前へ、z が + で左へ開く。
+    肘：y（左は −・右は + で曲がる）。膝：x が + で曲がる。胴・首・頭：x が + で前へ倒れ、y が + で人形の左を向く */
+const qEuler = ([x, y, z]) => qMul(quatAxisAngle([0, 1, 0], y), qMul(quatAxisAngle([1, 0, 0], x), quatAxisAngle([0, 0, 1], z)));
+const FIG_POSE_BONES = { h:'hips', s:'spine', c:'chest', n:'neck', hd:'head', lu:'leftUpperArm', ll:'leftLowerArm', lh:'leftHand', ru:'rightUpperArm', rl:'rightLowerArm', rh:'rightHand',
+  lt:'leftUpperLeg', ls:'leftLowerLeg', lf:'leftFoot', rt:'rightUpperLeg', rs:'rightLowerLeg', rf:'rightFoot' };
+
+/** ポーズの棚（2Dの棚と同じ19個・同じ名前）。b は骨の角度（qEuler・骨は FIG_POSE_BONES の略）、root は腰の位置のずれ（m）。
+    横向きのポーズは、2Dの棚と同じく画面の右を向く（腰を y で回す）。chair = 椅子の目安を描く */
+export const FIG_POSES = [
+  { id:'stand',  group:'daily', name:'立つ',     b:{ lu:[0,0,-75], ru:[0,0,75] } },
+  { id:'walk',   group:'daily', name:'歩く',     b:{ h:[0,60,0], s:[3,0,0], lu:[25,0,-80], ll:[0,-15,0], ru:[-25,0,80], rl:[0,20,0], lt:[-25,0,0], ls:[10,0,0], rt:[20,0,0], rs:[25,0,0] } },
+  { id:'run',    group:'daily', name:'走る',     b:{ h:[0,65,0], s:[15,0,0], lu:[45,0,-80], ll:[0,-90,0], ru:[-50,0,80], rl:[0,90,0], lt:[-60,0,0], ls:[70,0,0], rt:[30,0,0], rs:[80,0,0] }, root:[0,-.05,0] },
+  // 座る：右足がコマの下端から出ないよう、腰を2cm高くする（足元の見え方は据え置きの床で調整）
+  { id:'sit',    group:'daily', name:'座る',     b:{ h:[0,60,0], lu:[-30,0,-80], ll:[0,-50,0], ru:[-30,0,80], rl:[0,50,0], lt:[-90,0,3], ls:[90,0,0], rt:[-90,0,-3], rs:[90,0,0] }, root:[0,-.41,0], chair:true },
+  { id:'point',  group:'daily', name:'指差す',   b:{ h:[0,40,0], hd:[0,10,0], lu:[0,0,-75], ru:[-5,95,0], lt:[-5,0,0], rt:[5,0,0] } },
+  { id:'shock',  group:'daily', name:'驚く',     b:{ hd:[-15,0,0], lu:[0,0,60], ll:[0,-60,0], ru:[0,0,-60], rl:[0,60,0] }, marks:['surprise'] },
+  { id:'look',   group:'daily', name:'振り向く', b:{ h:[0,-120,0], s:[0,25,0], c:[0,25,0], n:[0,20,0], hd:[0,35,0], lu:[0,0,-75], ru:[0,0,75], lt:[-5,0,0], rt:[5,0,0] } },
+  { id:'crouch', group:'daily', name:'しゃがむ', b:{ h:[0,60,0], s:[30,0,0], lu:[-40,0,-80], ll:[0,-40,0], ru:[-40,0,80], rl:[0,40,0], lt:[-110,0,10], ls:[130,0,0], rt:[-110,0,-10], rs:[130,0,0] }, root:[0,-.5,0], marks:['gloom'] },
+  { id:'jump',   group:'daily', name:'跳ぶ',     b:{ lu:[0,0,70], ru:[0,0,-70], lt:[-30,0,0], ls:[60,0,0], rt:[-20,0,0], rs:[50,0,0] }, root:[0,.2,0], marks:['sweat'] },
+  { id:'supine', group:'daily', name:'あおむけ', b:{ h:[-90,90,0], lu:[0,0,-70], ru:[0,0,70] }, root:[0,-.85,0] },
+  { id:'prone',  group:'daily', name:'うつぶせ', b:{ h:[90,-90,0], lu:[0,0,60], ru:[0,0,-60] }, root:[0,-.85,0] },
+  { id:'ready',  group:'fight', name:'構える',   b:{ h:[0,45,0], lu:[-40,0,-80], ll:[0,-110,0], ru:[-60,0,80], rl:[0,110,0], lt:[-25,0,8], ls:[20,0,0], rt:[25,0,-8], rs:[15,0,0] }, root:[0,-.05,0] },
+  { id:'throw',  group:'fight', name:'投げる',   b:{ h:[0,55,0], s:[-5,-20,0], lu:[0,-70,-20], ru:[0,0,-20], rl:[0,100,0], lt:[-40,0,0], ls:[20,0,0], rt:[30,0,0], rs:[20,0,0] } },
+  { id:'slash',  group:'fight', name:'斬る',     b:{ h:[0,55,0], s:[20,0,0], lu:[-60,-30,-70], ll:[0,-50,0], ru:[-60,30,70], rl:[-90,50,0], lt:[-50,0,0], ls:[50,0,0], rt:[40,0,0], rs:[10,0,0] }, root:[0,-.1,0], props:['sword'], propAngles:{ sword:{ v:50 } } },
+  { id:'punch',  group:'fight', name:'殴る',     b:{ h:[0,55,0], lu:[-60,0,-80], ll:[0,-120,0], ru:[0,90,0], lt:[-30,0,0], ls:[20,0,0], rt:[25,0,0], rs:[10,0,0] }, root:[0,-.05,0] },
+  { id:'kick',   group:'fight', name:'蹴る',     b:{ h:[0,55,0], s:[-15,0,0], lu:[-20,0,-50], ru:[20,0,50], rt:[-90,0,0] } },
+  { id:'block',  group:'fight', name:'防御する', b:{ h:[0,45,0], lu:[-80,0,-70], ll:[0,-100,0], ru:[-60,0,75], rl:[0,100,0], lt:[-20,0,0], ls:[15,0,0], rt:[20,0,0], rs:[15,0,0] }, props:['shield'] },
+  { id:'aim',    group:'fight', name:'銃を構える',b:{ h:[0,60,0], lu:[0,-110,0], ll:[0,-25,0], ru:[0,110,0], rl:[0,25,0], lt:[-15,0,0], rt:[15,0,0] }, props:['gun'] },
+  { id:'down',   group:'fight', name:'倒れる',   b:{ h:[-90,90,0], hd:[0,40,0], lu:[0,0,20], ru:[0,0,-40], lt:[-30,0,10], ls:[40,0,0], rt:[0,0,-15] }, root:[0,-.85,0], marks:['sweat'] },
+];
+
+/** 棚のポーズの Pose JSON（カメラは正面） */
+function figPresetPose(p){
+  const P = poseDefault();
+  P.bones = Object.fromEntries(Object.entries(p.b).map(([k, e]) => [FIG_POSE_BONES[k], qStore(qEuler(e))]));
+  if (p.root) P.root.position = p.root;
+  return normalizePose(P).pose;
 }
 
-// 立ち姿の身長（頭の半径単位）。scale の基準
-const FIG_STAND_H = (() => { const e = figExtent(figBones(figPoseOf(figureFromPose('stand'))), { cut:[] }); return e.maxy - e.miny; })();
-
-/** 棚のポーズから、人形の層の値（位置と id を除く）を作る。base の体型・向き・縦軸の回転・外した部位・大きさは保つ */
-export function figureFromPose(id, base){
-  const p = FIG_POSES.find(x => x.id === id) || FIG_POSES[0];
-  const b = base || {};
+/** 棚のポーズから、人形の層の値を作る。base の人形・体型・向き・表示・外した部位・大きさ・位置・カメラ（縦軸の回転）・コマ撮りは保つ */
+export function figureFromPose(id, base = {}){
+  const p = FIG_POSES.find(x => x.id === id) || FIG_POSES[0], pose = figPresetPose(p);
+  if (base.pose && base.pose.camera) pose.camera = structuredClone(base.pose.camera);
   return {
-    kind:'figure', pose:p.id, body:b.body || 'male', facing:b.facing || 'right',
-    joints:structuredClone(p.joints), turn:p.turn || 0, bodyYaw:b.bodyYaw || 0, faceYaw:p.faceYaw || 0, facePitch:p.facePitch || 0, roll:p.roll || 0,
-    marks:[...(p.marks || [])], props:[...(p.props || [])], missing:[...(b.missing || [])],
-    chair:!!p.chair, swordAngle:p.swordAngle == null ? FIG_SWORD_ANGLE_DEFAULT : p.swordAngle,
-    gunAngle:0, flowerAngle:0, bookAngle:0, shieldAngle:0,
-    scale:b.scale == null ? 100 : b.scale, x:b.x || 0, y:b.y || 0,
-    opacity:b.opacity == null ? 100 : b.opacity, visible:b.visible !== false, clip:b.clip !== false,
-    ...(b.motion ? { motion:structuredClone(b.motion) } : {}),   // 棚のポーズを選び直しても、コマ撮りの記録は残す
+    ...(base.id !== undefined ? { id:base.id } : {}), kind:'figure', preset:p.id, pose, model:base.model || 'watari', build:base.build || 0,
+    facing:base.facing || 'right', mode:base.mode || 'line', face:base.face !== false, hair:base.hair !== false, jointLines:base.jointLines !== false,
+    marks:[...(p.marks || [])], props:[...(p.props || [])], missing:[...(base.missing || [])], chair:!!p.chair,
+    propAngles:structuredClone(p.propAngles || {}),
+    scale:base.scale ?? 100, x:base.x || 0, y:base.y || 0, opacity:base.opacity ?? 100, visible:base.visible !== false, clip:base.clip !== false,
+    ...(base.motion ? { motion:structuredClone(base.motion) } : {}),   // 棚のポーズを選び直しても、コマ撮りの記録は残す
+    ...(base.floor ? { floor:base.floor } : {}),
   };
 }
 
-/** 置き場所：コマの外接矩形 box={x,y,w,h} に対する、腰のページ座標と頭の半径（px） */
-export function figurePlacement(L, box){
-  const R = (L.scale / 100) * FIG_STAND_RATIO * box.h / FIG_STAND_H;
-  return { px:box.x + box.w / 2 + L.x, py:box.y + box.h / 2 + L.y, R };
-}
-/** 人形のページ上の外接矩形 */
-export function figureBounds(L, box){
-  const P = figPoseOf(L), e = figExtent(figBones(P), P), { px, py, R } = figurePlacement(L, box);
-  return { x:px + e.minx * R, y:py + e.miny * R, w:(e.maxx - e.minx) * R, h:(e.maxy - e.miny) * R };
-}
-/** 足元をコマの下端近くに置き、左右は中央にそろえる位置（x, y）。lift があれば浮かせる */
-export function figureGroundedOffset(L, box, lift){
-  const P = figPoseOf(L), e = figExtent(figBones(P), P), R = figurePlacement(L, box).R;
-  return { x:Math.round(-(e.minx + e.maxx) / 2 * R), y:Math.round(box.h / 2 - box.h * .04 - e.maxy * R - (lift || 0) * R) };
-}
-/** 形が変わっても、足元（外接矩形の下端）と左右の中心が動かない位置（x, y） */
-export function figureKeepFeet(prev, next, box){
-  const a = figureBounds(prev, box), b = figureBounds(next, box);
-  return { x:Math.round(next.x + (a.x + a.w / 2) - (b.x + b.w / 2)), y:Math.round(next.y + (a.y + a.h) - (b.y + b.h)) };
-}
-
-const FIG_KEYS = ['pose','body','facing','joints','turn','bodyYaw','faceYaw','facePitch','roll','marks','props','propHands','missing','chair','swordAngle','gunAngle','flowerAngle','bookAngle','shieldAngle','scale','x','y','opacity','visible','clip','motion'];
+const FIG_KEYS = ['preset','pose','model','build','facing','mode','face','hair','jointLines','marks','props','propHands','propAngles','missing','chair','floor','scale','x','y','opacity','visible','clip','motion'];
+/** 2Dの人形の項目（作業ファイルの版5まで）。命令で送られたら、3Dの書き方を添えて断る */
+const FIG_2D_KEYS = {
+  body:"model:'watari'|'dora'（人形）と build:0〜1（体型）", joints:'pose:{bones:{骨の名前:[x,y,z,w]}}（Pose JSON。骨は VRM 1.0 の17本）',
+  turn:'pose.camera.yaw（カメラの向き・度）か pose.bones.hips（体の向き）', bodyYaw:'pose.camera.yaw（カメラの向き・度）',
+  faceYaw:'pose.bones.head（頭の回転）', facePitch:'pose.bones.head（頭の回転）', roll:'pose.bones.hips（体全体の回転）と pose.root.position（腰の位置）',
+  ...Object.fromEntries(Object.keys(FIG_PROP_ANGLES).map(k => [k + 'Angle', `propAngles:{${k}:{v:上下の角度, h:左右の角度}}（持ち物の向き。前の ${k}Angle の値は v）`])),
+};
+const FIG_2D_EXAMPLE = "例: {preset:'walk'}・{pose:{camera:{yaw:90}}}（横から見る）・{pose:{bones:{head:[0,0.259,0,0.966]}}}（頭を左へ30度。渡した骨だけ変わる）・{ik:{rightHand:[0.4,1.2,0.3]}}（右手を位置で指定）・{hair:false}（髪を持つ人形の髪を消す）・{jointLines:false}（関節の区切り線を消す）。全身を立ちポーズに戻すときは {preset:'stand'}（カメラは保つ）";
 /** 人形の層の値を検証して、完全な形にする。base があれば渡した項目だけ上書きする。
-    返り値 {ok:true, layer} か {ok:false, code, message, hint}。検証だけで、何も書き換えない */
+    返り値 {ok:true, layer, warnings} か {ok:false, code, message, hint}。warnings は Pose JSON を直した点（normalizePose）。
+    2Dの人形の書き方（joints・bodyYaw・body など）は code FIGURE_2D で断り、hint に3Dの書き方を返す */
 export function normalizeFigure(raw, base){
-  const bad = (message, hint) => ({ ok:false, code:'BAD_FIGURE', message, hint:hint || 'describe の figure の args を確認してください' });
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return bad('人形の指定はオブジェクトです');
+  const bad = (message, hint, code = 'BAD_FIGURE') => ({ ok:false, code, message, hint:hint || 'describe の figure の args を確認してください' });
+  const old = (what, instead) => bad(`${what} は2Dの人形の書き方です。人形は3Dになりました`, `${instead}。${FIG_2D_EXAMPLE}`, 'FIGURE_2D');
+  if (!isPlainObj(raw)) return bad('人形の指定はオブジェクトです');
   const num = v => typeof v === 'number' && Number.isFinite(v);
-  let L;
-  if (raw.pose !== undefined){
-    if (typeof raw.pose !== 'string' || !(raw.pose === 'custom' || FIG_POSES.some(p => p.id === raw.pose)))
-      return bad(`不明なポーズ: ${raw.pose}`, `使えるのは ${FIG_POSES.map(p => p.id).join(', ')}`);
+  for (const k of Object.keys(raw)){
+    if (FIG_2D_KEYS[k]) return old(k, '代わりに ' + FIG_2D_KEYS[k]);
+    if (!['id','kind', ...FIG_KEYS].includes(k)) return bad(`不明な項目: ${k}`, `使えるのは ${FIG_KEYS.join(', ')}`);
   }
-  // 棚のポーズを指定したら、関節・向き・漫符・持ち物はそのポーズの値から始める（体型・向き・外した部位・大きさ・位置は保つ）
-  if (raw.pose !== undefined && raw.pose !== 'custom' && (!base || raw.pose !== base.pose || raw.joints === undefined))
-    L = figureFromPose(raw.pose, base);
-  else L = base ? structuredClone(base) : figureFromPose('stand');
-  if (raw.pose === 'custom') L.pose = 'custom';
-  for (const k of Object.keys(raw)) if (!['id','kind', ...FIG_KEYS].includes(k)) return bad(`不明な項目: ${k}`, `使えるのは ${FIG_KEYS.join(', ')}`);
   if (raw.kind !== undefined && raw.kind !== 'figure') return bad('kind は figure です');
-  if (raw.body !== undefined){ if (!FIG_BODIES.includes(raw.body)) return bad(`不明な体型: ${raw.body}`, 'male / female のどちらかです'); L.body = raw.body; }
-  if (raw.facing !== undefined){ if (!['right','left'].includes(raw.facing)) return bad(`不明な向き: ${raw.facing}`, 'right / left のどちらかです'); L.facing = raw.facing; }
-  if (raw.joints !== undefined){
-    const j = raw.joints;
-    if (!j || typeof j !== 'object' || Array.isArray(j)) return bad('joints はオブジェクトです', '例: {armNear:[90,0]}（渡した関節だけ変わる）');
-    const next = structuredClone(L.joints);
-    for (const k of Object.keys(j)){
-      if (k === 'torso' || k === 'neck'){ if (!num(j[k])) return bad(`joints.${k} は有限の数値（度）です`); next[k] = k === 'neck' ? fclamp(fnorm(j[k]), -70, 70) : fnorm(j[k]); }
-      else if (FIG_JOINT_KEYS.includes(k)){
-        if (!Array.isArray(j[k]) || j[k].length !== 2 || !j[k].every(num)) return bad(`joints.${k} は数値2つの配列（度）です`, '例: [90,0]');
-        next[k] = j[k].map(fnorm);
-      } else return bad(`不明な関節: ${k}`, `使えるのは torso, neck, ${FIG_JOINT_KEYS.join(', ')}`);
-    }
-    L.joints = next;
-    if (raw.pose === undefined) L.pose = 'custom';
+  const presets = FIG_POSES.map(p => p.id);
+  if (raw.preset !== undefined && !(raw.preset === 'custom' || presets.includes(raw.preset))) return bad(`不明なポーズ: ${raw.preset}`, `使えるのは ${presets.join(', ')}, custom`);
+  if (raw.pose !== undefined && !isPlainObj(raw.pose)){
+    if (typeof raw.pose === 'string') return old(`pose:'${raw.pose}'`, `pose は Pose JSON（オブジェクト）です。棚のポーズは preset で渡します（使えるのは ${presets.join(', ')}）`);
+    return bad('pose は Pose JSON（オブジェクト）です', FIG_2D_EXAMPLE);
   }
+  // 棚のポーズを指定したら、骨・漫符・持ち物・持つ手・持ち物の向き・椅子はそのポーズの値から始める（人形・体型・向き・表示・大きさ・位置・カメラは保つ）
+  let L = base ? structuredClone(base) : figureFromPose('stand');
+  if (raw.preset !== undefined && raw.preset !== 'custom') L = figureFromPose(raw.preset, L);
+  let warnings = [];
+  if (raw.pose !== undefined){
+    // 渡したものだけ変える：骨は渡した骨だけ（null で回転なしに戻す）、カメラは渡した値だけ（preset を渡すとその角度）、root・meta は入れ替え
+    const p = raw.pose, c0 = L.pose.camera, bones = { ...L.pose.bones };
+    if (isPlainObj(p.bones)) for (const [b, q] of Object.entries(p.bones)) if (q === null) delete bones[b]; else bones[b] = q;
+    const camera = !isPlainObj(p.camera) ? p.camera : p.camera.preset !== undefined ? { fov:c0.fov, ...p.camera } : { yaw:c0.yaw, pitch:c0.pitch, fov:c0.fov, ...p.camera };
+    const r = normalizePose({ ...L.pose, ...p, ...(isPlainObj(p.bones) ? { bones } : {}), ...(p.camera !== undefined ? { camera } : {}) });
+    L.pose = r.pose; warnings = r.warnings.map(w => ({ ...w, path:'pose' + (w.path ? '.' + w.path : '') }));
+    if (p.bones !== undefined || p.root !== undefined) L.preset = raw.preset !== undefined ? raw.preset : 'custom';   // カメラだけなら棚のポーズのまま
+  } else if (raw.preset === 'custom') L.preset = 'custom';
+  if (raw.model !== undefined){ if (!FIG3D_BODIES.includes(raw.model)) return bad(`不明な人形: ${raw.model}`, `${FIG3D_BODIES.join(' / ')} のどれかです`); L.model = raw.model; }
+  if (raw.facing !== undefined){ if (!['right','left'].includes(raw.facing)) return bad(`不明な向き: ${raw.facing}`, 'right / left のどちらかです'); L.facing = raw.facing; }
+  if (raw.mode !== undefined){ if (!FIG_MODES.some(m => m[0] === raw.mode)) return bad(`不明な表示: ${raw.mode}`, `${FIG_MODES.map(m => m[0]).join(' / ')} のどれかです`); L.mode = raw.mode; }
   const range = (k, lo, hi) => { if (raw[k] === undefined) return null; if (!num(raw[k])) return `${k} は有限の数値です`; L[k] = fclamp(raw[k], lo, hi); return null; };
   const R = (k, key) => [k, RANGES[key].min, RANGES[key].max];
-  for (const [k, lo, hi] of [R('turn','figTurn'),R('bodyYaw','figYaw'),R('faceYaw','figTurn'),R('facePitch','figTurn'),R('roll','figRoll'),R('scale','figScale'),R('opacity','opacity'),R('swordAngle','figRoll'),...FIG_PROP_FIELDS.map(k => R(k, 'figRoll')),['x',-1e5,1e5],['y',-1e5,1e5]]){
+  for (const [k, lo, hi] of [R('build','figBuild'), R('scale','figScale'), R('opacity','opacity'), ['x',-FIG_XY_LIMIT,FIG_XY_LIMIT], ['y',-FIG_XY_LIMIT,FIG_XY_LIMIT]]){
     const e = range(k, lo, hi); if (e) return bad(e);
   }
-  for (const k of ['visible','clip','chair']){ if (raw[k] === undefined) continue; if (typeof raw[k] !== 'boolean') return bad(`${k} は真偽値です`); L[k] = raw[k]; }
+  for (const k of ['visible','clip','chair','face','hair','jointLines']){ if (raw[k] === undefined) continue; if (typeof raw[k] !== 'boolean') return bad(`${k} は真偽値です`); L[k] = raw[k]; }
+  if (L.hair === undefined) L.hair = true;   // 古い作品・層は表示
+  // 床のグリッドと地平線：on（書き出しにも出す）・screen（画面だけ）。off は項目ごと消す（出さない層は保存の中身を変えない）
+  if (raw.floor !== undefined){ if (!['off','on','screen'].includes(raw.floor)) return bad(`不明な床: ${raw.floor}`, 'off / on / screen（画面だけ・書き出さない）のどれかです'); if (raw.floor === 'off') delete L.floor; else L.floor = raw.floor; }
+  if (L.jointLines === undefined) L.jointLines = true;
   for (const [k, list] of [['marks',FIG_MARKS],['props',FIG_PROPS],['missing',FIG_PARTS]]){
     if (raw[k] === undefined) continue;
     const ids = list.map(x => x[0]);
+    if (k === 'missing' && Array.isArray(raw[k]) && raw[k].some(v => /^(arm|fore|leg)(Far|Near)$/.test(v))) return old(`missing の ${raw[k].find(v => /(Far|Near)$/.test(v))}`, `外す部位は左右で書きます（${ids.join(' / ')}）`);
     if (!Array.isArray(raw[k]) || raw[k].some(v => !ids.includes(v))) return bad(`${k} は ${ids.join(' / ')} の配列です`);
     L[k] = ids.filter(id => raw[k].includes(id));   // 重複を除き、一覧の順にそろえる
   }
-  // 持つ手（#167 の 3）：{持ち物: 'near'|'far'|'both'}。渡した持ち物だけ変わり、null で初めの手に戻す（全部なら propHands:null）。
+  // 持つ手：{持ち物: 'left'|'right'|'both'}。渡した持ち物だけ変わり、null で初めの手に戻す（全部なら propHands:null）。
   // 初めの手と同じなら持たない。両手（both）は剣・銃・本だけ
   if (raw.propHands !== undefined){
     const v = raw.propHands;
     if (v === null) delete L.propHands;
     else {
-      const hint = `例: {sword:'both', book:'near'}。持ち物は ${Object.keys(FIG_PROP_HAND).join(' / ')}、手は near（手前）/ far（奥）/ both（両手。${Object.keys(FIG_TWO_HANDED).join(' / ')} だけ）`;
-      if (!v || typeof v !== 'object' || Array.isArray(v)) return bad('propHands は {持ち物: 手} のオブジェクトです', hint);
+      const hint = `例: {sword:'both', book:'right'}。持ち物は ${Object.keys(FIG_PROP_HAND).join(' / ')}、手は right（右手）/ left（左手）/ both（両手。${Object.keys(FIG_TWO_HANDED).join(' / ')} だけ）`;
+      if (!isPlainObj(v)) return bad('propHands は {持ち物: 手} のオブジェクトです', hint);
       const next = { ...(L.propHands || {}) };
       for (const [k, h] of Object.entries(v)){
         if (!Object.hasOwn(FIG_PROP_HAND, k)) return bad(`propHands の不明な持ち物: ${k}`, hint);
+        if (h === 'near' || h === 'far') return old(`propHands.${k}:'${h}'`, `持つ手は右手・左手で書きます。${hint}`);
         if (h === null){ delete next[k]; continue; }
-        if (!['near', 'far', 'both'].includes(h)) return bad(`propHands.${k} の不明な手: ${h}`, hint);
+        if (!['left', 'right', 'both'].includes(h)) return bad(`propHands.${k} の不明な手: ${h}`, hint);
         if (h === 'both' && !FIG_TWO_HANDED[k]) return bad(`${k} は両手で持てません`, hint);
-        if ((h === 'near' ? 1 : h === 'far' ? 0 : -1) === FIG_PROP_HAND[k]) delete next[k]; else next[k] = h;
+        if (h === FIG_PROP_HAND[k]) delete next[k]; else next[k] = h;
       }
       const keys = Object.keys(FIG_PROP_HAND).filter(k => next[k]);   // 持ち物の一覧の順にそろえる
       if (keys.length) L.propHands = Object.fromEntries(keys.map(k => [k, next[k]])); else delete L.propHands;
     }
   }
+  // 持ち物の向き：{持ち物: {v, h, twist}}（度）。渡した持ち物の、渡した値だけ変わる。null でその持ち物を既定に戻す（全部なら propAngles:null）
+  if (raw.propAngles !== undefined){
+    const v = raw.propAngles, hint = `{${Object.keys(FIG_PROP_ANGLES).join('|')}: {v:上下, h:左右, twist:ひねり}}（度。${RANGES.figRoll.min}〜${RANGES.figRoll.max}）`;
+    if (v !== null && !isPlainObj(v)) return bad('propAngles は {持ち物: {v, h, twist}} のオブジェクトです', hint);
+    const next = v === null ? {} : { ...(L.propAngles || {}) };
+    for (const [k, a] of Object.entries(v || {})){
+      if (!FIG_PROP_ANGLES[k]) return bad(`propAngles の不明な持ち物: ${k}`, hint);
+      if (a === null){ delete next[k]; continue; }
+      if (!isPlainObj(a) || Object.entries(a).some(([f, x]) => !FIG_ANGLE_PARTS.includes(f) || !num(x))) return bad(`propAngles.${k} は {v, h, twist} の数値です`, hint);
+      const o = { ...(next[k] || {}) };
+      for (const f of FIG_ANGLE_PARTS) if (a[f] !== undefined) o[f] = fclamp(a[f], RANGES.figRoll.min, RANGES.figRoll.max);
+      next[k] = o;
+    }
+    L.propAngles = next;
+  }
+  if (!isPlainObj(L.propAngles)) L.propAngles = {};
   if (raw.id !== undefined){ if (typeof raw.id !== 'string' || !raw.id) return bad('層のIDは空でない文字列です'); L.id = raw.id; }
-  else if (base && base.id !== undefined) L.id = base.id;   // 棚のポーズから作り直しても、層のIDは保つ
   L.kind = 'figure';
   if (raw.motion !== undefined){
     const { motion:_, ...still } = L;
@@ -4170,16 +5756,66 @@ export function normalizeFigure(raw, base){
     if (!m.ok) return m;
     if (m.motion) L.motion = m.motion; else delete L.motion;
   }
-  return { ok:true, layer:L };
+  return { ok:true, layer:L, warnings };
+}
+
+/** 2Dの人形（版5まで）の棚のポーズの足の裏（いちばん下に描いた点。外側の線まで）が、腰からどれだけ下にあったか（[男性, 女性]）。
+    単位は 0.8×コマの高さ（大きさ100%の2Dの人形の身長）。置き換える前の描き方で測った値で、2Dの計算は持たない */
+const FIG_2D_SOLE = { stand:[.5417,.5375], walk:[.5047,.4979], run:[.4333,.426], sit:[.3068,.3], point:[.5521,.5479], shock:[.5385,.5344], look:[.5313,.524], crouch:[.2125,.2057], jump:[.3906,.3703], supine:[.0016,.0078], prone:[.188,.1635], ready:[.5068,.5], throw:[.4646,.4573], slash:[.449,.4417], punch:[.4974,.4906], kick:[.5313,.524], block:[.5115,.5047], aim:[.513,.5057], down:[.0859,.0932] };
+/** 2Dの人形の足の裏の高さ（上の表。手で動かしたポーズは、その場で立ち上がったとして立つの値） */
+const fig2dPreset = old => isPlainObj(old) && typeof old.pose === 'string' && Object.hasOwn(FIG_2D_SOLE, old.pose) ? old.pose : null;
+export const figure2dSole = old => FIG_2D_SOLE[fig2dPreset(old) || 'stand'][isPlainObj(old) && old.body === 'female' ? 1 : 0];
+/** 置き換えた人形の足の裏（いちばん下に描く点。線画の外側の線まで）を、2Dの人形の足の裏の高さ sole（figure2dSole）にそろえる y。
+    2Dの人形の腰はコマの中心から (x, y) にあった（置き換えても x, y は同じ） */
+export function figureOnSole(L, box, sole){
+  const b = figureBounds(L, box), V = figurePlacement(L, box);
+  const y = L.y + (box.y + box.h / 2 + L.y + sole * FIG_STAND_RATIO * box.h * L.scale / 100) - (b.y + b.h + 1.3 * V.lw);
+  // 古い作品の極端な値で Infinity にしない（保存すると null になり、開き直せなくなる）。
+  // 人形の x・y と同じ範囲にそろえ、計算できないときは元の y を範囲内に戻す
+  if (!Number.isFinite(y)) return Number.isFinite(L.y) ? fclamp(L.y, -FIG_XY_LIMIT, FIG_XY_LIMIT) : 0;
+  return fclamp(Math.round(y), -FIG_XY_LIMIT, FIG_XY_LIMIT);
+}
+/** 作業ファイルの版5までの2Dの人形を、3Dの人形にする（investigation.md §7.2）。
+    引き継ぐ：位置・大きさ・透明度・表示・はみ出し・左右・体型（男性→Watari・女性→Dora）・外した部位・持ち物・持つ手・持ち物の向き・漫符・椅子。
+    ポーズは、棚のポーズのまま（pose が棚の id）なら同じ id の3Dのポーズにし、手で動かしたポーズ（custom）は立ちポーズにする（id を照らし合わせるだけ）。
+    体と顔の向き・縦軸の回転・体全体の回転とコマ撮りは引き継がない。
+    2Dの「手前」は左、「奥」は右にする（右向きの2Dの人形を正面から見た3Dの人形に置き換えると、同じ側に来る）。読めない値は既定にする。
+    足の裏の高さは、コマの大きさが分かってから figureOnSole でそろえる */
+export function figureFrom2d(old){
+  const o = isPlainObj(old) ? old : {}, num = v => typeof v === 'number' && Number.isFinite(v);
+  const side = s => s.replace(/(arm|fore|leg)(Far|Near)/, (_, p, n) => (n === 'Near' ? 'left' : 'right') + p[0].toUpperCase() + p.slice(1));
+  const list = (v, rows, f = x => x) => Array.isArray(v) ? rows.map(r => r[0]).filter(id => v.map(f).includes(id)) : [];
+  const L = figureFromPose(fig2dPreset(o) || 'stand', { model:o.body === 'female' ? 'dora' : 'watari', facing:o.facing === 'left' ? 'left' : 'right',
+    scale:num(o.scale) ? fclamp(o.scale, FIG_SCALE_MIN, FIG_SCALE_MAX) : 100,
+    x:num(o.x) ? fclamp(o.x, -FIG_XY_LIMIT, FIG_XY_LIMIT) : 0, y:num(o.y) ? fclamp(o.y, -FIG_XY_LIMIT, FIG_XY_LIMIT) : 0,
+    opacity:num(o.opacity) ? fclamp(o.opacity, 0, 100) : 100, visible:o.visible !== false, clip:o.clip !== false,
+    missing:list(o.missing, FIG_PARTS, v => typeof v === 'string' ? side(v) : v), ...(typeof o.id === 'string' && o.id ? { id:o.id } : {}) });
+  L.marks = list(o.marks, FIG_MARKS); L.props = list(o.props, FIG_PROPS); L.chair = o.chair === true;
+  // 2Dの斬るの剣の初めの値（-34）は、3Dの斬るの初めの値のままにする（どちらも同じ見た目の向き）
+  for (const k of Object.keys(FIG_PROP_ANGLES)){   // 角度1つだった頃の値（swordAngle など）は、上下の角度として読む
+    const x = o[k + 'Angle'];
+    if (num(x) && !(o.pose === 'slash' && k === 'sword' && x === -34)) L.propAngles[k] = { ...L.propAngles[k], v:fclamp(x, RANGES.figRoll.min, RANGES.figRoll.max) };
+  }
+  const hands = {};
+  if (isPlainObj(o.propHands)) for (const [k, h] of Object.entries(o.propHands)){
+    const v = h === 'near' ? 'left' : h === 'far' ? 'right' : h === 'both' && FIG_TWO_HANDED[k] ? 'both' : null;
+    if (v && Object.hasOwn(FIG_PROP_HAND, k)) hands[k] = v;
+  }
+  // 2Dの初めの手（剣・銃・花は手前・本・カバン・盾は奥）も、置き換えた側に持つ
+  for (const [k, v] of Object.entries(FIG_PROP_DRAWN)) if (!hands[k] && L.props.includes(k)) hands[k] = v;
+  // 最後に、組み立てた全体をもう一度 normalizeFigure に通す。古い作品の極端な値（位置・大きさ・向きなど）にも、
+  // 新しく置く人形と同じ範囲の制限をかけるため（base として渡すと raw の範囲検査を通らない）
+  const r = normalizeFigure({ ...L, propHands:hands });
+  return r.ok ? r.layer : L;
 }
 
 /* ---- コマ撮り（#76 第3段階） ----
    人形の姿勢を「1枚」ずつ記録して、つないで動かす。記録は人形の層の motion に持つ：
-   { keys:[姿勢…], smooth:true, step:500 }。姿勢は下の項目だけ（位置・大きさ・向き・関節・漫符など）。
+   { keys:[姿勢…], smooth:true, step:500 }。姿勢は下の項目だけ（Pose JSON・位置・大きさ・向き・漫符など）。
    2枚以上あると動く。1枚の長さは step ミリ秒で、最後の1枚から最初の1枚へ戻って繰り返す。
-   smooth は記録の間を補う（ゆっくり動き出して、ゆっくり止まる）。false なら1枚ずつ切り替える */
+   smooth は記録の間を補う（ゆっくり動き出して、ゆっくり止まる。骨は球面の補間＝poseLerp）。false なら1枚ずつ切り替える */
 export const FIG_MOTION_MAX = 20;
-const FIG_MOTION_FIELDS = ['pose','body','facing','joints','turn','bodyYaw','faceYaw','facePitch','roll','marks','props','propHands','missing','chair','swordAngle','gunAngle','flowerAngle','bookAngle','shieldAngle','scale','x','y','opacity'];
+const FIG_MOTION_FIELDS = ['preset','pose','model','build','facing','mode','face','marks','props','propHands','propAngles','missing','chair','scale','x','y','opacity'];
 /** 人形の今の姿勢を、コマ撮りの1枚にする */
 export function figureMotionKey(L){
   const k = {};
@@ -4188,9 +5824,9 @@ export function figureMotionKey(L){
 }
 /** コマ撮りの記録を検証して整える。null は「記録を消す」。各1枚は渡した項目だけ base（今の人形）から変わる */
 export function normalizeFigureMotion(raw, base){
-  const bad = (message, hint) => ({ ok:false, code:'BAD_FIGURE_MOTION', message, hint:hint || `{keys:[人形の値…], smooth:true, step:${RANGES.figMotionStep.def}} の形です。null で消します` });
+  const bad = (message, hint, code = 'BAD_FIGURE_MOTION') => ({ ok:false, code, message, hint:hint || `{keys:[人形の値…], smooth:true, step:${RANGES.figMotionStep.def}} の形です。null で消します` });
   if (raw === null) return { ok:true, motion:null };
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return bad('motion はオブジェクトか null です');
+  if (!isPlainObj(raw)) return bad('motion はオブジェクトか null です');
   for (const k of Object.keys(raw)) if (!['keys','smooth','step'].includes(k)) return bad(`motion の不明な項目: ${k}`);
   if (!Array.isArray(raw.keys)) return bad('motion.keys は配列です');
   if (raw.keys.length > FIG_MOTION_MAX) return bad(`記録は${FIG_MOTION_MAX}枚までです（${raw.keys.length}枚）`, '減らしてください');
@@ -4200,11 +5836,11 @@ export function normalizeFigureMotion(raw, base){
   const keys = [];
   for (let i = 0; i < raw.keys.length; i++){
     const k = raw.keys[i];
-    if (!k || typeof k !== 'object' || Array.isArray(k)) return bad(`motion.keys[${i}] はオブジェクトです`);
-    const extra = Object.keys(k).filter(f => !FIG_MOTION_FIELDS.includes(f));
+    if (!isPlainObj(k)) return bad(`motion.keys[${i}] はオブジェクトです`);
+    const extra = Object.keys(k).filter(f => !FIG_MOTION_FIELDS.includes(f) && !FIG_2D_KEYS[f]);
     if (extra.length) return bad(`motion.keys[${i}] に使えない項目: ${extra.join(', ')}`, `使えるのは ${FIG_MOTION_FIELDS.join(', ')}`);
     const r = normalizeFigure(k, base);
-    if (!r.ok) return bad(`motion.keys[${i}]: ${r.message}`, r.hint);
+    if (!r.ok) return bad(`motion.keys[${i}]: ${r.message}`, r.hint, r.code === 'FIGURE_2D' ? r.code : undefined);
     keys.push(figureMotionKey(r.layer));
   }
   if (!keys.length) return { ok:true, motion:null };
@@ -4215,10 +5851,8 @@ export function figureMotionTotal(L){
   const m = L && L.motion;
   return (m && Array.isArray(m.keys) && m.keys.length >= 2) ? m.keys.length * m.step : 0;
 }
-const lerp = (a, b, t) => a + (b - a) * t;
-const lerpAngle = (a, b, t) => a + fnorm(b - a) * t;   // 近い向きへ回る
-const FIG_ANGLE_FIELDS = ['roll','swordAngle', ...FIG_PROP_FIELDS];
-/** ms の時点の姿勢（人形の層の形で返す）。動かない人形はそのまま返す。描くだけに使い、層は書き換えない */
+/** ms の時点の姿勢（人形の層の形で返す）。動かない人形はそのまま返す。描くだけに使い、層は書き換えない。
+    カメラの向き（縦軸の回転）は近い向きへ回る。一周させるなら3枚以上に分けて記録する（例 0°・120°・240°） */
 export function figureAt(L, ms){
   const total = figureMotionTotal(L);
   if (!total) return L;
@@ -4229,382 +5863,333 @@ export function figureAt(L, ms){
   const t = smooth ? (1 - Math.cos(Math.PI * f)) / 2 : 0;
   const out = { ...L, ...structuredClone(A) };
   if (t > 0){
-    // 縦軸の回転は角度でも近い向きへ回さない（0→360 の記録で一周できるように）
-    for (const k of ['turn','bodyYaw','faceYaw','facePitch','scale','x','y','opacity']) if (typeof A[k] === 'number' && typeof B[k] === 'number') out[k] = lerp(A[k], B[k], t);
-    for (const k of FIG_ANGLE_FIELDS) if (typeof A[k] === 'number' && typeof B[k] === 'number') out[k] = lerpAngle(A[k], B[k], t);
-    if (A.joints && B.joints){
-      const j = {};
-      for (const k of Object.keys(A.joints)){
-        const a = A.joints[k], b = B.joints[k];
-        j[k] = Array.isArray(a) ? a.map((v, n) => lerpAngle(v, Array.isArray(b) ? b[n] : v, t)) : lerpAngle(a, typeof b === 'number' ? b : a, t);
-      }
-      out.joints = j;
-    }
-    // 向き・体型・漫符・持ち物などの切り替わりは、真ん中で次の1枚にする
-    if (t >= 0.5) for (const k of ['pose','body','facing','marks','props','propHands','missing','chair']) if (B[k] !== undefined) out[k] = structuredClone(B[k]);
+    for (const k of ['scale','x','y','opacity','build']) if (typeof A[k] === 'number' && typeof B[k] === 'number') out[k] = A[k] + (B[k] - A[k]) * t;
+    out.propAngles = Object.fromEntries(Object.keys(FIG_PROP_ANGLES).map(k => { const a = figurePropAngle(A, k), b = figurePropAngle(B, k); return [k, Object.fromEntries(FIG_ANGLE_PARTS.map((f, i) => [f, a[i] + fnorm(b[i] - a[i]) * t]))]; }));
+    if (A.pose && B.pose) out.pose = poseLerp(A.pose, B.pose, t);
+    // 人形・向き・表示・漫符・持ち物などの切り替わりは、真ん中で次の1枚にする
+    if (t >= .5) for (const k of ['preset','model','facing','mode','face','marks','props','propHands','missing','chair']) if (B[k] !== undefined) out[k] = structuredClone(B[k]);
   }
   return out;
 }
 
-/* ---- 描く部品 ----
-   {t:'stroke', d, w, c}            … 線（丸い端）。c は色の役割 'ink' / 'paper' / 'accent'
-   {t:'fill',   d, fill, c, w}      … 塗りと輪郭
-   {t:'clip',   d, parts:[…]}       … d の内側だけに描く（頭の中の線）
-   d は SVG のパス文字列。canvas では Path2D にそのまま渡せる */
-const fp = n => (Math.round(n * 10) / 10).toString();
-const fpt = p => fp(p[0]) + ' ' + fp(p[1]);
-const circlePath = (c, r) => `M${fp(c[0] - r)} ${fp(c[1])}A${fp(r)} ${fp(r)} 0 1 0 ${fp(c[0] + r)} ${fp(c[1])}A${fp(r)} ${fp(r)} 0 1 0 ${fp(c[0] - r)} ${fp(c[1])}Z`;
-const polyPath = pts => 'M' + pts.map(fpt).join('L') + 'Z';
-function smoothPath(pts){
-  const n = pts.length; let d = `M${fpt(pts[0])}`;
-  for (let i = 0; i < n; i++){
-    const p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n], p3 = pts[(i + 2) % n];
-    d += `C${fp(p1[0] + (p2[0] - p0[0]) / 6)} ${fp(p1[1] + (p2[1] - p0[1]) / 6)} ${fp(p2[0] - (p3[0] - p1[0]) / 6)} ${fp(p2[1] - (p3[1] - p1[1]) / 6)} ${fpt(p2)}`;
+/* ---- 置き場所と描く姿勢 ---- */
+/** 外した部位の骨（描かない骨） */
+export const figureHidden = L => (L.missing || []).flatMap(p => {
+  if (p === 'head') return ['head'];
+  const [, s, t] = /^(left|right)(\w+)$/.exec(p);
+  return { Arm:['UpperArm', 'LowerArm', 'Hand'], Fore:['LowerArm', 'Hand'], Leg:['UpperLeg', 'LowerLeg', 'Foot'] }[t].map(b => s + b);
+});
+const figPropAngle = (L, k, a = figurePropAngle(L, k)) => [(FIG_PROP_ANGLES[k].base || 0) + a[0], a[1], a[2]];   // 元の向きを足した [上下, 左右, ひねり]
+/** 持ち物を持つ手（'left'／'right'。両手のときは初めの手） */
+const figHandOf = (L, k) => { const h = (L.propHands || {})[k]; return h === 'left' || h === 'right' ? h : FIG_PROP_HAND[k]; };
+/** 持ち物の向き（3Dの持ち物は骨に固定、銃だけは2Dの絵でカメラを向く）。ang は [上下, 左右, ひねり]（度）。
+    u 軸 D は、前腕の向きを前腕の z 軸（T ポーズで前）のまわりに「上下」だけ回し、z 軸の側へ「左右」だけ倒した向き（本は v 軸を倒す）。
+    3Dの持ち物の v 軸は骨の面の中で D に直交する向き（盾は表 +W が胸から外側を向く側）を、軸のまわりに「ひねり」だけ回す */
+function figPropAxes(J, k, s, ang, fwd){
+  const m = s === FIG_PROP_DRAWN[k] ? 1 : -1, f = v3unit(v3sub(J.joints[s + 'Hand'], J.joints[s + 'LowerArm'])) || [0, -1, 0];
+  const z0 = qRot(J.rot[s + 'LowerArm'], [0, 0, m]), z = k === 'gun' ? z0 : v3unit(v3sub(z0, f.map(x => x * v3dot(z0, f)))) || z0;
+  const h = ang[1] * Math.PI / 180, D0 = qRot(quatAxisAngle(z, ang[0]), f), V0 = v3unit(v3cross(D0, z)) || v3cross(D0, f);
+  let D, V;
+  if (k === 'gun'){
+    D = D0.map((x, i) => x * Math.cos(h) + z[i] * Math.sin(h));
+    const b = v3unit(v3cross(D, fwd)); V = b ? b.map(x => -x * m) : V0;
+  } else if (k === 'book'){
+    D = D0; V = V0.map((x, i) => x * Math.cos(h) + z[i] * Math.sin(h));
+  } else {
+    D = D0.map((x, i) => x * Math.cos(h) + z[i] * Math.sin(h)); V = V0;
+    if (k === 'shield' && v3dot(v3cross(D, V), v3add(qRot(J.rot.chest, [0, 0, 1]), v3sub(J.joints[s + 'LowerArm'], J.joints.chest))) < 0)
+      V = V.map(x => -x);
   }
-  return d + 'Z';
+  if (ang[2]){ if (k === 'book') D = qRot(quatAxisAngle(V, ang[2]), D); else V = qRot(quatAxisAngle(D, ang[2]), V); }
+  return { D, V, W:v3cross(D, V), f, z };
 }
-function ellipsePts(c, rx, ry, rotDeg){
-  const a = frad(rotDeg), co = Math.cos(a), si = Math.sin(a), pts = [];
-  for (let i = 0; i < 48; i++){ const t = i / 48 * Math.PI * 2, x = Math.cos(t) * rx, y = Math.sin(t) * ry; pts.push([c[0] + x * co - y * si, c[1] + x * si + y * co]); }
-  return pts;
+/** 持ち物の点を、手元の座標 (u, v)（単位 FIG_UNIT）から3Dの点にする。at は中心（握る所。盾は前腕の真ん中） */
+const figPropAt = (at, A, u, v) => [0, 1, 2].map(i => at[i] + (A.D[i] * u + A.V[i] * v) * FIG_UNIT);
+/** 持つ手の握る所（手のひらの真ん中）と、前腕の真ん中（3D） */
+const figGrip = (J, s) => { const w = J.joints[s + 'Hand']; return { g:v3add(w, v3sub(J.tips[s + 'HandTip'], w).map(v => v * .35)), mid:v3add(w, v3sub(J.joints[s + 'LowerArm'], w).map(v => v / 2)) }; };
+/** 持ち物の3D基準点（盾は前腕の真ん中から外側へ半径分、ほかは手のひらの真ん中。描画と操作点で共有） */
+const figPropOrigin = (H, k, A) => k === 'shield' ? v3add(H.mid, A.W.map(x => x * .042)) : H.g;
+/** 1m を k px にして、腰（基準の姿勢の hips）を (ax, ay) に置く。注視点（写した原点）は (ox, oy)。flip は左向き、fwd はカメラの奥の向き。
+    lw は線画の細い線の太さ（px。外側の輪郭は 2.6 倍で、形の外へ 1.3 倍はみ出す） */
+export function figurePlacement(L, box, pose = L.pose){
+  const mesh = fig3dFigure(L.model), H = (mesh.skeleton.tips.headTop && mesh.skeleton.tips.headTop[1]) || 1.72;
+  const k = (L.scale / 100) * FIG_STAND_RATIO * box.h / H, a = poseProjector(pose.camera)(fig3dFigure(L.model).skeleton.rest.hips);
+  const ax = box.x + box.w / 2 + L.x, ay = box.y + box.h / 2 + L.y;
+  return { k, ax, ay, ox:ax - a.x * k, oy:ay - a.y * k, flip:L.facing === 'left', fwd:poseCamera(pose.camera).fwd, lw:Math.max(.6, k * .008) };
 }
-const ellipsePath = (c, rx, ry, rotDeg) => polyPath(ellipsePts(c, rx, ry, rotDeg));
+/** 描く姿勢：両手持ち（propHands の both）なら、もう片方の腕を持ち物の握る所へ伸ばす（2本の骨の逆算。肘は今の肘の側へ曲げる）。
+    届かなければ握る所へ向けて伸ばす。層の姿勢は書き換えない */
+export function figurePose(L){
+  const k = Object.keys(FIG_TWO_HANDED).find(p => (L.props || []).includes(p) && (L.propHands || {})[p] === 'both');
+  const pose = L.pose, m = k && FIG_PROP_HAND[k], o = m === 'left' ? 'right' : 'left';
+  if (!k || figureHidden(L).some(b => /LowerArm$/.test(b))) return pose;
+  const sk = fig3dFigure(L.model).skeleton, J = poseJoints(pose, sk), T = figPropAt(figGrip(J, m).g, figPropAxes(J, k, m, figPropAngle(L, k), poseCamera(pose.camera).fwd), ...FIG_TWO_HANDED[k]);
+  const R = sk.rest, S = J.joints[o + 'UpperArm'], E0 = J.joints[o + 'LowerArm'];
+  const la = Math.hypot(...v3sub(R[o + 'LowerArm'], R[o + 'UpperArm'])), lb = Math.hypot(...v3sub(R[o + 'Hand'], R[o + 'LowerArm'])) + .35 * Math.hypot(...v3sub(sk.tips[o + 'HandTip'], R[o + 'Hand']));
+  const dir = v3unit(v3sub(T, S));
+  if (!dir) return pose;
+  const dd = fclamp(Math.hypot(...v3sub(T, S)), Math.abs(la - lb) + 1e-4, la + lb - 1e-4), ca = (la * la + dd * dd - lb * lb) / (2 * la * dd);
+  const off = v3sub(E0, S), side = v3unit(v3sub(off, dir.map(x => x * v3dot(off, dir)))) || v3unit(v3cross(dir, [0, 1, 0])) || [0, 0, -1];
+  const E = v3add(S, v3add(dir.map(x => x * la * ca), side.map(x => x * la * Math.sqrt(Math.max(0, 1 - ca * ca))))), W = v3add(S, dir.map(x => x * dd));
+  // 骨の向きだけを変える（今の向きから最短の回転。骨の軸のまわりのねじりは保つ）
+  const ax = R[o + 'LowerArm'][0] > 0 ? [1, 0, 0] : [-1, 0, 0];
+  const RU = qMul(qFromTo(qRot(J.rot[o + 'UpperArm'], ax), v3unit(v3sub(E, S))), J.rot[o + 'UpperArm']);
+  const RL0 = qMul(RU, pose.bones[o + 'LowerArm'] || Q_ID), RL = qMul(qFromTo(qRot(RL0, ax), v3unit(v3sub(W, E)) || qRot(RL0, ax)), RL0);
+  return { ...pose, bones:{ ...pose.bones, [o + 'UpperArm']:qUnit(qMul(qConj(J.rot.chest), RU)), [o + 'LowerArm']:qUnit(qMul(qConj(RU), RL)) } };
+}
 
-/** 人形を描く部品（ページ座標）。box はコマの外接矩形 */
-export function figureParts(L, box){
-  const P = figPoseOf(L), B = figBones(P), { px, py, R: Rk } = figurePlacement(L, box);
-  const sc = Rk / 30, LW = 3 * sc;                 // 線の太さは試作（頭の半径30px）と同じ比率
-  const T = p => [px + p[0] * Rk, py + p[1] * Rk];
-  const m = P.marks || [], cut = P.cut || [], pr = P.prop || [], lim = B.b.lim, rot = P.rot || 0;
-  const out = [];
-  const cap = (a, b, wd) => { const d = `M${fpt(a)}L${fpt(b)}`; out.push({ t:'stroke', d, w:wd * Rk + LW * 2, c:'ink' }, { t:'stroke', d, w:wd * Rk, c:'paper' }); };
-  const hand = i => out.push({ t:'fill', d:circlePath(T(B.W[i]), Rk * .36 * lim), fill:'paper', c:'ink', w:LW });
-  const armOK = i => { const n = i ? 'Near' : 'Far'; return !cut.includes('arm' + n) && !cut.includes('fore' + n); };
-  const arm = i => {
-    const n = i ? 'Near' : 'Far'; if (cut.includes('arm' + n)) return;
-    cap(T(B.S[i]), T(B.E[i]), FIG_WID.ua * lim);
-    if (!cut.includes('fore' + n)){ cap(T(B.E[i]), T(B.W[i]), FIG_WID.fa * lim); hand(i); }
-  };
-  const leg = i => {
-    if (cut.includes(i ? 'legNear' : 'legFar')) return;
-    cap(T(B.K[i]), T(B.A[i]), FIG_WID.shin * lim); cap(T(B.A[i]), T(B.T[i]), FIG_WID.foot * lim);
-    cap(T(B.H[i]), T(B.K[i]), FIG_WID.th * lim * B.b.thigh);
-  };
-  const foreAbs = i => P.s + P.ua[i] + P.fa[i] + rot;
-  // 手元の座標系：u = 前腕の向き、v = それに直交。基準の姿勢（回す前）で置いてから、体と一緒に回して写す
-  // （回した後の前腕から向きを求めると、真横で前腕が点になって向きが飛ぶ。見本 komacut-site #10 の不具合と同じ）
-  const local = (i, a, pts) => { const d = fdir(P.s + P.ua[i] + P.fa[i] + a), n = [-d[1], d[0]], w = B.rawW[i];
-    return pts.map(([u, v]) => T(B.at([w[0] + d[0] * u + n[0] * v, w[1] + d[1] * u + n[1] * v], B.zOf(i)))); };
-  const poly = (pts, w, fill) => out.push({ t:'fill', d:polyPath(pts), fill:fill || 'paper', c:'ink', w:(w == null ? 2.4 : w) * sc });
-  if (P.seat){   // 椅子の目安（破線）。脚の先は足元まで
-    const hp = T(B.at([0, .5])), floor = py + Math.max(...[0, 1].map(i => Math.max(B.A[i][1], B.T[i][1]))) * Rk;
-    out.push({ t:'stroke', d:`M${fp(hp[0] - Rk * 2.2)} ${fp(hp[1])}h${fp(Rk * 4.4)}M${fp(hp[0] - Rk * 1.8)} ${fp(hp[1])}V${fp(floor)}M${fp(hp[0] + Rk * 1.8)} ${fp(hp[1])}V${fp(floor)}`, w:LW, c:'ink', dash:[7 * sc, 6 * sc], butt:true });
-  }
-  // 持ち物を持つ手 i（0=奥・1=手前）で描く（#167 の 3。以前は持ち物ごとに手が決まっていた）
-  const propFns = {
-    bag: i => {
-      const h = T(B.W[i]), bw = Rk * 1.7, bh = Rk * 1.25, top = h[1] + Rk * .75;   // カバンは常に画面の真下へ垂れる
-      out.push({ t:'stroke', d:`M${fp(h[0] - bw * .3)} ${fp(top)}L${fpt(h)}L${fp(h[0] + bw * .3)} ${fp(top)}`, w:2.4 * sc, c:'ink' });
-      out.push({ t:'fill', d:polyPath([[h[0] - bw / 2, top], [h[0] + bw / 2, top], [h[0] + bw / 2, top + bh], [h[0] - bw / 2, top + bh]]), fill:'paper', c:'ink', w:LW });
-      out.push({ t:'stroke', d:`M${fp(h[0] - bw / 2)} ${fp(top + bh * .38)}H${fp(h[0] + bw / 2)}`, w:1.6 * sc, c:'ink', butt:true });
-      hand(i);
-    },
-    book: i => {
-      const ba = figPropAngle(P, 'book');
-      poly(local(i, ba, [[-.75, -.2], [.75, -.2], [.75, 1.05], [-.75, 1.05]]), 3);
-      poly(local(i, ba, [[-.75, -.2], [-.55, -.2], [-.55, 1.05], [-.75, 1.05]]), 1.6, 'ink');
-      hand(i);
-    },
-    shield: i => {
-      if (!B.spun){
-        const c = T([(B.E[i][0] + B.W[i][0]) / 2, (B.E[i][1] + B.W[i][1]) / 2]), a = -(foreAbs(i) + P.shieldA);
-        out.push({ t:'fill', d:ellipsePath(c, Rk * 1.05, Rk * 1.5, a), fill:'paper', c:'ink', w:LW });
-        out.push({ t:'stroke', d:ellipsePath(c, Rk * .7, Rk * 1.1, a), w:1.5 * sc, c:'ink' });
-      } else {   // 回したときは、盾も基準の姿勢で形を作ってから写す（横から見ると細くなる）
-        const c0 = [(B.rawE[i][0] + B.rawW[i][0]) / 2, (B.rawE[i][1] + B.rawW[i][1]) / 2], a0 = -(P.s + P.ua[i] + P.fa[i] + P.shieldA);
-        const ring = (rx, ry) => polyPath(ellipsePts(c0, rx, ry, a0).map(q => T(B.at(q, B.zOf(i)))));
-        out.push({ t:'fill', d:ring(1.05, 1.5), fill:'paper', c:'ink', w:LW });
-        out.push({ t:'stroke', d:ring(.7, 1.1), w:1.5 * sc, c:'ink' });
+/** 手に持つ 3D 小物の部品と行列（剣・花・本・カバン・盾。銃は 2D の絵のまま）。カバンは世界の真下（-y）に垂らす */
+export function fig3dHeldProps(L, pose, sk){
+  if (!L || !(L.props || []).length) return [];
+  pose = pose || figurePose(L); sk = sk || fig3dFigure(L.model).skeleton;
+  const hide = figureHidden(L), J = poseJoints(pose, sk), fwd = poseCamera(pose.camera).fwd, out = [];
+  for (const s of ['left', 'right']){
+    if (hide.includes(s + 'LowerArm')) continue;
+    const H = figGrip(J, s);
+    for (const k of FIG_PROP_ORDER){
+      if (!(L.props || []).includes(k) || figHandOf(L, k) !== s) continue;
+      const M = fig3dProp(k); if (!M) continue;
+      let U, V, W, at = H.g;
+      if (k === 'bag'){
+        U = [0, -1, 0]; const hz = qRot(J.rot[s + 'LowerArm'], [0, 0, 1]);
+        W = v3unit([hz[0], 0, hz[2]]) || [0, 0, 1]; V = v3cross(W, U);
+      } else {
+        const A = figPropAxes(J, k, s, figPropAngle(L, k), fwd);
+        U = A.D; V = A.V; W = A.W; at = figPropOrigin(H, k, A);
       }
-    },
-    sword: i => {
-      const a = figPropAngle(P, 'sword');
-      poly(local(i, a, [[.7, .2], [4.2, .2], [4.9, 0], [4.2, -.2], [.7, -.2]]));
-      const g = local(i, a, [[-.6, 0], [.55, 0], [.6, .62], [.6, -.62]]);
-      out.push({ t:'stroke', d:`M${fpt(g[0])}L${fpt(g[1])}`, w:Rk * .24, c:'ink' }, { t:'stroke', d:`M${fpt(g[2])}L${fpt(g[3])}`, w:4 * sc, c:'ink' });
-      hand(i);
-    },
-    gun: i => {
-      const ga = figPropAngle(P, 'gun');
-      poly(local(i, ga, [[-.3, .1], [.2, .1], [.05, -.6], [-.42, -.6]]));
-      poly(local(i, ga, [[-.35, .1], [1.55, .1], [1.55, .62], [-.35, .62]]));
-      hand(i);
-    },
-    flower: i => {
-      const fa = figPropAngle(P, 'flower');
-      const st = local(i, fa, [[0, 0], [2.3, 0]]), c = st[1], r2 = Rk * .24;
-      out.push({ t:'stroke', d:`M${fpt(st[0])}L${fpt(c)}`, w:2.4 * sc, c:'ink' });
-      poly(local(i, fa, [[1.0, 0], [1.35, .45], [1.5, 0], [1.35, .12]]), 1.8);
-      for (let j = 0; j < 5; j++){ const a = frad(j * 72); out.push({ t:'fill', d:circlePath([c[0] + Math.cos(a) * r2 * 1.25, c[1] + Math.sin(a) * r2 * 1.25], r2), fill:'paper', c:'ink', w:2 * sc }); }
-      out.push({ t:'fill', d:circlePath(c, r2 * .7), fill:'accent', c:'ink', w:2 * sc });
-      hand(i);
-    },
-  };
-  // その手の持ち物をまとめて描く。奥の手の持ち物は体の前に見せる（以前と同じ）。手（腕か前腕）を外していれば描かない
-  const held = i => { if (armOK(i)) for (const k of FIG_PROP_ORDER) if (pr.includes(k) && P.hand[k] === i) propFns[k](i); };
-  const heldFar = () => held(0), heldNear = () => held(1);
-  // 描く順（奥から）。正面では 奥の脚→手前の脚→奥の腕→首・胴→奥の手の持ち物→頭→手前の腕と持ち物（以前と同じ）。
-  // 縦軸で回して手前の腕が背中側へ回ったら（near=0）、手足の奥と手前を入れ替え、手前の手の持ち物は胴の後ろにする
-  const fr = B.near, bk = 1 - fr;
-  leg(bk); leg(fr); arm(bk);
-  if (!fr) heldNear();
-  cap(T(B.chest), T(B.neckTop), B.b.neck);
-  const tp = B.torso.map(T);
-  out.push({ t:'fill', d:B.b.curve ? smoothPath(tp) : polyPath(tp), fill:'paper', c:'ink', w:LW });
-  // 胸の中心線（破線）。体の向き（turn）に合わせて前の側へずらし、正面・斜め・横と、どちらを向いているかを見せる。
-  // 以前は胴の真ん中に固定で、turn の正負で形が同じになり、向きを変えても違いが分からなかった。背中が見えているときは描かない
-  if (B.front){ const off = B.centerOffset, top = fadd(B.chest, B.side, off), bot = fadd(fadd(B.pel, B.up, FIG_LEN.spine * .08), B.side, off * .82);
-    out.push({ t:'stroke', d:`M${fpt(T(top))}L${fpt(T(bot))}`, w:1.4 * sc, c:'ink', dash:[3 * sc, 4 * sc], butt:true }); }
-  if (fr) heldFar();
-  if (!cut.includes('head')){
-    if (!B.spun) figHeadParts(out, T(B.head), P.s + P.n + rot, P, m, Rk, sc);
-    else {   // 顔の向き＝顔の左右（faceYaw）に体の縦軸の回転を足したもの。後ろを向いたら顔の線を描かない
-      const fa = Math.asin(fclamp(P.yaw, -1, 1)) + (P.flip ? -1 : 1) * frad(P.spin);
-      figHeadParts(out, T(B.head), fangTo(B.neckTop, B.head) - 180, { ...P, yaw:Math.sin(fa), back:Math.cos(fa) < 0 }, m, Rk, sc);
+      const mat = new Float32Array([U[0], U[1], U[2], 0, V[0], V[1], V[2], 0, W[0], W[1], W[2], 0, at[0], at[1], at[2], 1]);
+      for (const p of M.parts) out.push({ key:`prop:${k}:${p.name}`, prop:k, accent:p.name === 'accent', part:p, mat });
     }
   }
-  arm(fr);
-  if (fr) heldNear(); else heldFar();
   return out;
 }
-
-/** 頭（顔の向きの十字線と漫符）。tilt は頭の傾き（度） */
-function figHeadParts(out, c, tilt, P, marks, r, sc){
-  const a = frad(-tilt), co = Math.cos(a), si = Math.sin(a);
-  const H = (x, y) => [c[0] + x * co - y * si, c[1] + x * si + y * co];
-  const Hs = (x, y) => fpt(H(x, y));
-  const y = P.yaw, p = P.pitch, sx = y >= 0 ? 1 : -1, lw = Math.max(1.2 * sc, 1.8 * r / 30);
-  const y0 = p * r * .55, hx = Math.sqrt(Math.max(0, r * r - y0 * y0)) * .98, bulge = r * .2 * (1 - Math.abs(p) * .5);
-  const fx = y * r * .78, fy = y0 + bulge * .5;
-  out.push({ t:'fill', d:circlePath(c, r), fill:'paper', c:'ink', w:3 * sc });
-  const sweat = () => { if (!marks.includes('sweat')) return;
-    const x = -sx * r * 1.25, yy = -r * .45;
-    out.push({ t:'fill', d:`M${Hs(x, yy - r * .42)}C${Hs(x + r * .34, yy)} ${Hs(x + r * .24, yy + r * .34)} ${Hs(x, yy + r * .34)}C${Hs(x - r * .24, yy + r * .34)} ${Hs(x - r * .34, yy)} ${Hs(x, yy - r * .42)}Z`, fill:'paper', c:'ink', w:2 * sc });
-  };
-  const surprise = () => { if (marks.includes('surprise')) for (const ang of [-40, 0, 40]){ const d = fdir(180 + ang); out.push({ t:'stroke', d:`M${Hs(d[0] * r * 1.3, d[1] * r * 1.3)}L${Hs(d[0] * r * 1.8, d[1] * r * 1.8)}`, w:2.4 * sc, c:'ink' }); } };
-  // 後ろ姿（#167）：顔の十字線・鼻・照れ・縦線・怒りは描かない。頭の外に出る汗と驚きだけ描く
-  if (P.back){ sweat(); surprise(); return; }
-  const inner = [];
-  inner.push({ t:'stroke', d:`M${Hs(0, -r)}Q${Hs(fx * 2, y0)} ${Hs(0, r)}`, w:lw, c:'ink' });
-  inner.push({ t:'stroke', d:`M${Hs(-hx, y0)}Q${Hs(fx * .6, y0 + bulge * 2)} ${Hs(hx, y0)}`, w:lw, c:'ink' });
-  if (marks.includes('gloom')) for (let i = -2; i <= 2; i++) inner.push({ t:'stroke', d:`M${Hs(fx + i * r * .2, -r)}L${Hs(fx + i * r * .2, y0 - r * .12)}`, w:lw, c:'ink' });
-  if (marks.includes('blush')) for (let i = 0; i < 3; i++){ const bx = fx + sx * r * .18 + i * r * .13 - r * .18, by = fy + r * .32; inner.push({ t:'stroke', d:`M${Hs(bx, by + r * .1)}L${Hs(bx + r * .1, by - r * .1)}`, w:lw, c:'ink' }); }
-  out.push({ t:'clip', d:circlePath(c, r), parts:inner });
-  // 鼻（顔の向き）
-  out.push({ t:'stroke', d:`M${Hs(fx, fy)}L${Hs(fx + sx * r * .16 * Math.abs(y) + .1, fy + r * .12)}`, w:2 * sc, c:'ink' });
-  sweat();
-  if (marks.includes('anger')){
-    const ox = -sx * r * .55, oy = -r * .55, k = r * .2;
-    for (const [s1, s2] of [[1, 1], [1, -1], [-1, 1], [-1, -1]])
-      out.push({ t:'stroke', d:`M${Hs(ox + s1 * k * .25, oy + s2 * k)}Q${Hs(ox + s1 * k * .3, oy + s2 * k * .3)} ${Hs(ox + s1 * k, oy + s2 * k * .25)}`, w:2.4 * sc, c:'accent' });
+const FIG_BODY_CACHE = new Map();
+/** 人形の形の部品（figure3dDrawParts の返り値・写した座標）。同じ姿勢・人形・体型・外した部位・3Dの持ち物なら作り直さない */
+export function figureBody(L, pose = figurePose(L)){
+  const hide = figureHidden(L), hair = L.hair !== false, jointLines = L.jointLines !== false, held = (L.props || []).filter(k => fig3dProp(k));
+  const key = JSON.stringify([L.model, L.build, L.face !== false, hair, jointLines, hide, pose.root, pose.bones, pose.camera,
+    held, held.map(k => [figHandOf(L, k), FIG_PROP_ANGLES[k] ? figurePropAngle(L, k) : null])]);
+  let v = FIG_BODY_CACHE.get(key);
+  if (!v){
+    const mesh = fig3dFigure(L.model);
+    v = figure3dDrawParts(mesh, pose, mesh.skeleton, { hide, face:L.face !== false, build:L.build || 0, hair, jointLines, props:fig3dHeldProps(L, pose, mesh.skeleton) });
+    FIG_BODY_CACHE.set(key, v);
+    if (FIG_BODY_CACHE.size > 48) FIG_BODY_CACHE.delete(FIG_BODY_CACHE.keys().next().value);
   }
-  surprise();
+  return v;
 }
-
-/** 関節の点のページ座標。外した部位の点は出さない */
-export function figureHandles(L, box){
-  const P = figPoseOf(L), B = figBones(P), { px, py, R } = figurePlacement(L, box), T = p => [px + p[0] * R, py + p[1] * R], cut = P.cut || [];
-  // hip（紫の四角・体ごと動かす）は、回転の中心のへそに置く（#167。名前は以前のまま）
-  const out = { hip:T(B.belly), chest:T(B.chest) };
-  if (!cut.includes('head')) out.head = T(fadd(B.head, fdir(B.spun ? fangTo(B.neckTop, B.head) : 180 + P.s + P.n + (P.rot || 0)), 1.05));
-  [0, 1].forEach(i => {
-    const n = i ? 'Near' : 'Far';
-    // 両手持ちで自動で合わせる腕（B.ik）の肘と手首は出さない（#167 の 3）
-    if (!cut.includes('arm' + n) && B.ik !== i){ out['elbow' + n] = T(B.E[i]); if (!cut.includes('fore' + n)) out['hand' + n] = T(B.W[i]); }
-    if (!cut.includes('leg' + n)){ out['knee' + n] = T(B.K[i]); out['ankle' + n] = T(B.A[i]); }
-  });
-  // 持ち物の先のつまみ（#167 の 2。キーは持ち物の名前）。持つ手（盾は前腕）を外していれば出さない
-  for (const k of Object.keys(FIG_PROP_ANGLES)){
-    const n = P.hand[k] ? 'Near' : 'Far';
-    if ((P.prop || []).includes(k) && !cut.includes('arm' + n) && !cut.includes('fore' + n)) out[k] = T(figPropTip(P, B, k));
+/** 床のグリッドと地平線。人形のカメラで足元の平面（高さ 0）を写す。グリッドは 0.5m ごとで、足元から前後左右 30m まで。
+    返り値 {lines:[[x0, y0, x1, y1]…], horizon}（コマの上の px。左向きの反転は描く側でする）。horizon は地平線の y（平行投影では null）。
+    カメラが床より下なら、グリッドは描かない（床を裏から見ることになる） */
+export function figureFloor(L, box){
+  const V = figurePlacement(L, box), C = poseCamera(L.pose.camera), to = poseProjector(L.pose.camera), lines = [], z = p => v3dot(v3sub(p, C.eye), C.fwd) - .1;
+  const at = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), pt = p => { const q = to(p); return [V.ox + q.x * V.k, V.oy + q.y * V.k]; };
+  if (C.eye[1] > 0) for (let i = -60; i <= 60; i++) for (let [a, b] of [[[i / 2, 0, -30], [i / 2, 0, 30]], [[-30, 0, i / 2], [30, 0, i / 2]]]){
+    // 遠近のある投影では、カメラのすぐ前（0.1m）より手前を切る
+    const za = z(a), zb = z(b);
+    if (C.fov > 0){ if (za < 0 && zb < 0) continue; if (za < 0) a = at(a, b, za / (za - zb)); else if (zb < 0) b = at(b, a, zb / (zb - za)); }
+    lines.push([...pt(a), ...pt(b)]);
   }
-  return out;
+  return { lines, horizon:C.fov > 0 ? V.oy + C.dist * C.fwd[1] / C.up[1] * V.k : null };
 }
-
-// 持ち物の先（つまみの位置。頭の半径単位）。描くときと同じく、回す前の姿勢で置いてから体と一緒に写す
-function figPropTip(P, B, k){
-  const g = FIG_PROP_ANGLES[k], i = P.hand[k], fore = P.s + P.ua[i] + P.fa[i];
-  if (k === 'shield'){   // 盾は前腕の真ん中が中心。長い方の半径（1.5）の端
-    const c0 = [(B.rawE[i][0] + B.rawW[i][0]) / 2, (B.rawE[i][1] + B.rawW[i][1]) / 2];
-    return B.at(fadd(c0, fdir(fore + P.shieldA), 1.5), B.zOf(i));
+/** 人形のページ上の外接矩形（体の形。持ち物は数えない） */
+export function figureBounds(L, box){
+  const pose = figurePose(L), V = figurePlacement(L, box, pose);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of figureBody(L, pose)) if (!p.prop) for (let i = 0; i < p.fill.length; i += 2){
+    const x = p.fill[i], y = p.fill[i + 1];
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
   }
-  const a = figPropAngle(P, k);
-  const d = fdir(fore + a), n = [-d[1], d[0]], w = B.rawW[i], [u, v] = g.tip;
-  return B.at([w[0] + d[0] * u + n[0] * v, w[1] + d[1] * u + n[1] * v], B.zOf(i));
+  if (!(x1 >= x0)) return { x:V.ax, y:V.ay, w:0, h:0 };
+  let a = V.ox + x0 * V.k, b = V.ox + x1 * V.k;
+  if (V.flip) [a, b] = [2 * V.ax - b, 2 * V.ax - a];
+  return { x:a, y:V.oy + y0 * V.k, w:b - a, h:(y1 - y0) * V.k };
 }
-
-/** 持ち物の先のつまみを pt（ページ座標）へ動かしたときの、その持ち物の角度（層の値。小数第1位まで）。
-    1度ずつ試してから 0.1度で詰める（写したあとの点から逆算しにくい向きでも同じ方法。見本 komacut-site #10 と同じ）。
-    持つ手（盾は前腕の真ん中）の上では向きが決まらないので、今の値のまま */
-export function figureDragProp(L, key, pt, box){
-  const g = FIG_PROP_ANGLES[key];
-  if (!g || !Array.isArray(pt) || !pt.every(Number.isFinite)) return null;
-  const H = figureHandles(L, box);
-  if (!H[key]) return null;
-  // 回す中心（持つ手の手首。盾は前腕の真ん中）。両手持ちで自動の腕でも、骨組みから求める
-  const P = figPoseOf(L), B = figBones(P), { px, py, R } = figurePlacement(L, box), i = P.hand[key], T = p => [px + p[0] * R, py + p[1] * R];
-  const pivot = key === 'shield' ? T([(B.E[i][0] + B.W[i][0]) / 2, (B.E[i][1] + B.W[i][1]) / 2]) : T(B.W[i]);
-  const cur = typeof L[g.field] === 'number' ? L[g.field] : (key === 'sword' ? FIG_SWORD_ANGLE_DEFAULT : 0);
-  if (Math.hypot(pt[0] - pivot[0], pt[1] - pivot[1]) < 1) return cur;
-  const dist = a => { const h = figureHandles({ ...L, [g.field]:a }, box)[key]; return (h[0] - pt[0]) ** 2 + (h[1] - pt[1]) ** 2; };
-  let best = cur, err = dist(cur);
-  const tryA = a => { const e = dist(a); if (e < err - 1e-7 || (Math.abs(e - err) <= 1e-7 && Math.abs(fnorm(a - cur)) < Math.abs(fnorm(best - cur)))){ best = a; err = e; } };
-  for (let a = -179; a <= 180; a++) tryA(a);
-  const coarse = best;
-  for (let k = -10; k <= 10; k++) tryA(coarse + k * .1);
-  return Math.round(fnorm(best) * 10) / 10 || 0;
+// 床（腰の真下の y=0 の点）のページの y と、腰の y の差（px）
+const figFloorDrop = (L, box) => { const V = figurePlacement(L, box), f = poseProjector(L.pose.camera)([0, 0, 0]); return V.oy + f.y * V.k - V.ay; };
+/** 床をコマの下端近くに置き、左右は体の中心をコマの中央にそろえる位置（x, y）。跳ぶ・座るなどは、root で腰を上げ下げしたまま置く */
+export function figureGroundedOffset(L, box){
+  const b = figureBounds({ ...L, x:0, y:0 }, box);
+  return { x:Math.round(box.x + box.w / 2 - (b.x + b.w / 2)), y:Math.round(box.h / 2 - box.h * .04 - figFloorDrop(L, box)) };
 }
-
-/** 関節の点を pt（ページ座標）へ動かしたときの、新しい joints（右向きの値）。hip は扱わない（位置の移動） */
-export function figureDragJoint(L, key, pt, box){
-  const P = figPoseOf(L);
-  if (fnorm(P.spin || 0)) return figureFitJoint(L, key, pt, box);
-  const B = figBones(P, true), { px, py, R } = figurePlacement(L, box), c = B.belly;
-  // 体の回転（roll）はへそが中心なので、へそのまわりに戻してから角度を求める
-  const v = frot([(pt[0] - px) / R - c[0], (pt[1] - py) / R - c[1]], -(P.rot || 0)), q = [v[0] + c[0], v[1] + c[1]];
-  const i = /Near$/.test(key) ? 1 : 0;
-  const s = P.flip ? -1 : 1;   // 左向きは描くときに反転しているので、右向きの値へ戻す
-  const j = structuredClone(L.joints);
-  const arm = i ? 'armNear' : 'armFar', lg = i ? 'legNear' : 'legFar';
-  if (key === 'chest') j.torso = fnorm(fangTo(B.pel, q) - 180) * s;
-  else if (key === 'head') j.neck = fclamp(fnorm(fangTo(B.chest, q) - 180 - P.s), -70, 70) * s;
-  else if (key.startsWith('elbow')) j[arm] = [fnorm(fangTo(B.S[i], q) - P.s) * s, j[arm][1]];
-  else if (key.startsWith('hand')) j[arm] = [j[arm][0], fnorm(fangTo(B.E[i], q) - P.s - P.ua[i]) * s];
-  else if (key.startsWith('knee')) j[lg] = [fnorm(fangTo(B.H[i], q)) * s, j[lg][1]];
-  else if (key.startsWith('ankle')) j[lg] = [j[lg][0], fnorm(fangTo(B.K[i], q) - P.th[i]) * s];
-  else return null;
-  for (const k of Object.keys(j)) j[k] = Array.isArray(j[k]) ? j[k].map(v => Math.round(fnorm(v))) : Math.round(fnorm(j[k]));
-  return j;
+/** 大きさ・カメラ・人形が変わっても、床の位置が動かない位置（x, y） */
+export function figureKeepFeet(prev, next, box){
+  return { x:next.x, y:Math.round(next.y + figFloorDrop(prev, box) - figFloorDrop(next, box)) };
 }
-
-// 縦軸で回した姿では、写したあとの点から角度を逆算しにくい（真横では横の長さが 0 になる）。
-// 1度ずつ試して、点がいちばん近くなる角度を選ぶ（同じ近さなら今の角度に近い方）。見本 komacut-site #10 と同じ方法
-function figureFitJoint(L, key, pt, box){
-  const pair = /Near$/.test(key) ? 'Near' : 'Far';
-  const k = key === 'chest' ? 'torso' : key === 'head' ? 'neck' : /^(elbow|hand)/.test(key) ? 'arm' + pair : /^(knee|ankle)/.test(key) ? 'leg' + pair : null;
-  if (!k) return null;
-  const idx = /^(hand|ankle)/.test(key) ? 1 : 0, arr = Array.isArray(L.joints[k]);
-  const test = { ...L, joints:structuredClone(L.joints) };
-  const set = a => { if (arr) test.joints[k][idx] = a; else test.joints[k] = a; };
-  const cur = Math.round(fnorm(arr ? L.joints[k][idx] : L.joints[k]));
-  const dist = a => { set(a); const h = figureHandles(test, box)[key]; return h ? (h[0] - pt[0]) ** 2 + (h[1] - pt[1]) ** 2 : Infinity; };
-  let best = cur, err = dist(cur);
-  const lo = k === 'neck' ? -70 : -179, hi = k === 'neck' ? 70 : 180;
-  for (let a = lo; a <= hi; a++){
-    const e = dist(a);
-    if (e < err - 1e-6 || (Math.abs(e - err) <= 1e-6 && Math.abs(fnorm(a - cur)) < Math.abs(fnorm(best - cur)))){ best = a; err = e; }
-  }
-  const j = structuredClone(L.joints);
-  if (arr) j[k][idx] = best; else j[k] = best;
-  return j;
-}
-
-/** 両手持ち（#167 の 3）で、もう片方の手が握る所まで届かないとき、届くように曲げた持つ手の腕と、
-    持ち物の向きを返す（{joints, swordAngle などその持ち物の角度}。もう届く・両手で持てない持ち物なら null）。
-    画面の［両手］を押したときに使う（決定 2026-09-28）。持ち物の画面上の向きは変えない（腕を曲げた分だけ角度を戻す。
-    銃を構えたまま両手で持てる）。今の腕の角度からの変わり方がいちばん小さい角度を 2度ずつ探し、
-    少し曲がった腕で握れる所（腕の長さの 92%）まで寄せる */
-export function figureTwoHandPatch(L, k){
-  if (!FIG_TWO_HANDED[k]) return null;
-  const P = figPoseOf({ ...L, propHands:{} }), B = figBones(P, true), m = P.hand[k], o = 1 - m, sg = P.flip ? -1 : 1;
-  const Sm = B.rawS[m], So = B.rawS[o], [u, v] = FIG_TWO_HANDED[k], reach = (FIG_LEN.ua + FIG_LEN.fa) * .92;
-  const key = m ? 'armNear' : 'armFar', [ua0, fa0] = L.joints[key];
-  const d = fdir(P.s + P.ua[m] + P.fa[m] + figPropAngle(P, k)), n = [-d[1], d[0]];   // 持ち物の画面上の向き（変えない）
-  const gap = (ua, fa) => {   // ua・fa は層の値（右向き）。握る所ともう片方の肩の距離
-    const E = fadd(Sm, fdir(P.s + ua * sg), FIG_LEN.ua), W = fadd(E, fdir(P.s + (ua + fa) * sg), FIG_LEN.fa);
-    return Math.hypot(W[0] + d[0] * u + n[0] * v - So[0], W[1] + d[1] * u + n[1] * v - So[1]);
-  };
-  if (gap(ua0, fa0) <= reach) return null;
-  let best = null, cost = Infinity;
-  for (let du = -150; du <= 150; du += 2) for (let fa = -20; fa <= 150; fa += 2){
-    const c = Math.abs(du) + Math.abs(fa - fa0) * .7;
-    if (c < cost && gap(ua0 + du, fa) <= reach){ best = [Math.round(fnorm(ua0 + du)), Math.round(fnorm(fa))]; cost = c; }
-  }
-  if (!best) return null;
-  const field = FIG_PROP_ANGLES[k].field, cur = typeof L[field] === 'number' ? L[field] : (k === 'sword' ? FIG_SWORD_ANGLE_DEFAULT : 0);
-  const turned = (best[0] - ua0) + (best[1] - fa0);   // 前腕が回った分（層の値）
-  return { joints:{ ...structuredClone(L.joints), [key]:best }, [field]:Math.round(fnorm(cur - turned) * 10) / 10 || 0 };
-}
-
-/** 画面の「へそを中心に回転」の値（見た目のまま時計回りが正）。層の roll は右向きの値で、反時計回りが正（#167） */
-export const figureClockwise = L => fnorm(-(L.roll || 0) * (L.facing === 'left' ? -1 : 1)) || 0;
-/** 画面の値（時計回りが正）から、層の roll へ */
-export const figureRollFromClockwise = (L, cw) => fnorm(-cw * (L.facing === 'left' ? -1 : 1)) || 0;
-
-/** 作業ファイルの版 4 までの人形は、体の回転（roll）の中心が腰だった。今の描き方（へそが中心）で
-    同じ見た目になる位置 {x, y} を返す（回していなければ今のまま）。box はコマの外接矩形 */
-export function figureLegacyRollOffset(L, box){
-  const P = figPoseOf(L), r = P.rot || 0;
-  if (!r) return { x:L.x, y:L.y };
-  const b = fadd([0, 0], fdir(180 + P.s), FIG_LEN.spine * .4), q = frot(b, r), R = figurePlacement(L, box).R;
-  return { x:L.x + (q[0] - b[0]) * R, y:L.y + (q[1] - b[1]) * R };
-}
-
-/** pt（ページ座標）が人形の体に当たるか。tol は当たりの余裕（px） */
-// 点 p と線分 AB の距離（人形の当たり判定で共通。#139 の 6：以前は腕・脚用と胴の輪郭用に同じ式を2回書いていた）
+// 点 p と線分 AB の距離
 function segDist(p, A, B){
   const dx = B[0] - A[0], dy = B[1] - A[1], l2 = dx * dx + dy * dy;
   const t = l2 ? fclamp(((p[0] - A[0]) * dx + (p[1] - A[1]) * dy) / l2, 0, 1) : 0;
   return Math.hypot(p[0] - A[0] - dx * t, p[1] - A[1] - dy * t);
 }
-export function figureHit(L, box, pt, tol){
-  const P = figPoseOf(L), B = figBones(P), { px, py, R } = figurePlacement(L, box), cut = P.cut || [];
-  const T = p => [px + p[0] * R, py + p[1] * R], e = tol || 0;
-  const seg = (a, b, w) => segDist(pt, T(a), T(b)) <= w * R / 2 + e;
-  // 胴：内側か、輪郭から余裕 e 以内（胸の点は輪郭の上端にあるので、余裕が無いと1pxずれただけで外れる）
-  const tp = B.torso.map(T);
-  if (pointInPoly(pt, tp)) return true;
-  for (let i = 0; i < tp.length; i++){
-    if (segDist(pt, tp[i], tp[(i + 1) % tp.length]) <= e) return true;
+/** pt（ページ座標）にある人形の部品（骨）を返す。重なっているときは、いちばん手前（奥行き z が小さい）部品。
+    胸・腹・腰のように1つにまとめて描いている組は、クリックにいちばん近い関節の骨を返す。当たらなければ null */
+export function figure3dPartAt(L, box, pt){
+  const pose = figurePose(L), V = figurePlacement(L, box, pose);
+  const x = V.flip ? 2 * V.ax - pt[0] : pt[0], y = pt[1];
+  // 奥行きがほとんど同じとき（手と前腕など、部品が重なって面が並ぶ所）は、小さい部品を選ぶ。
+  // 大きくないと手・足・首のような小さい部品が、いつも親の部品に取られて選べなくなる
+  const area = part => { let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let i = 0; i < part.fill.length; i += 2){ const a = part.fill[i], b = part.fill[i + 1]; if (a < x0) x0 = a; if (a > x1) x1 = a; if (b < y0) y0 = b; if (b > y1) y1 = b; }
+    return (x1 - x0) * (y1 - y0); };
+  const nearer = (part, best) => !best || part.z < best.z - 1e-3 || (Math.abs(part.z - best.z) <= 1e-3 && area(part) < area(best));
+  let best = null;
+  for (const part of figureBody(L, pose)){
+    if (part.prop) continue;
+    const f = part.fill;
+    for (let i = 0; i < f.length; i += 6){
+      const ax = V.ox + f[i] * V.k, ay = V.oy + f[i + 1] * V.k, bx = V.ox + f[i + 2] * V.k, by = V.oy + f[i + 3] * V.k, cx = V.ox + f[i + 4] * V.k, cy = V.oy + f[i + 5] * V.k;
+      const s1 = (bx - ax) * (y - ay) - (by - ay) * (x - ax), s2 = (cx - bx) * (y - by) - (cy - by) * (x - bx), s3 = (ax - cx) * (y - cy) - (ay - cy) * (x - cx);
+      if (((s1 <= 0 && s2 <= 0 && s3 <= 0) || (s1 >= 0 && s2 >= 0 && s3 >= 0)) && nearer(part, best)){ best = part; break; }
+    }
   }
-  if (seg(B.chest, B.neckTop, B.b.neck)) return true;
-  if (!cut.includes('head') && Math.hypot(pt[0] - T(B.head)[0], pt[1] - T(B.head)[1]) <= R + e) return true;
-  const lim = B.b.lim;
-  for (const i of [0, 1]){
-    const n = i ? 'Near' : 'Far';
-    if (!cut.includes('arm' + n)){ if (seg(B.S[i], B.E[i], FIG_WID.ua * lim)) return true; if (!cut.includes('fore' + n) && seg(B.E[i], B.W[i], FIG_WID.fa * lim * 1.4)) return true; }
-    if (!cut.includes('leg' + n) && (seg(B.H[i], B.K[i], FIG_WID.th * lim) || seg(B.K[i], B.A[i], FIG_WID.shin * lim) || seg(B.A[i], B.T[i], FIG_WID.foot * lim))) return true;
+  if (!best) return null;
+  if (best.bones.length === 1) return best.bone;
+  const J = poseJoints(pose, fig3dFigure(L.model).skeleton), to = poseProjector(pose.camera);
+  let bone = best.bones[0], dist = Infinity;
+  for (const b of best.bones){
+    const q = to(J.joints[b]), d = Math.hypot(V.ox + q.x * V.k - x, V.oy + q.y * V.k - y);
+    if (d < dist){ dist = d; bone = b; }
+  }
+  return bone;
+}
+
+/** pt（ページ座標）が人形の体に当たるか。tol は当たりの余裕（px）。描いた三角形の上か、その縁から tol 以内 */
+export function figureHit(L, box, pt, tol){
+  const pose = figurePose(L), V = figurePlacement(L, box, pose);
+  const p = [((V.flip ? 2 * V.ax - pt[0] : pt[0]) - V.ox) / V.k, (pt[1] - V.oy) / V.k], e = (tol || 0) / V.k;
+  for (const part of figureBody(L, pose)){
+    const f = part.fill;
+    for (let i = 0; i < f.length; i += 6){
+      const A = [f[i], f[i + 1]], B = [f[i + 2], f[i + 3]], C = [f[i + 4], f[i + 5]];
+      const s1 = (B[0] - A[0]) * (p[1] - A[1]) - (B[1] - A[1]) * (p[0] - A[0]), s2 = (C[0] - B[0]) * (p[1] - B[1]) - (C[1] - B[1]) * (p[0] - B[0]), s3 = (A[0] - C[0]) * (p[1] - C[1]) - (A[1] - C[1]) * (p[0] - C[0]);
+      if ((s1 <= 0 && s2 <= 0 && s3 <= 0) || (s1 >= 0 && s2 >= 0 && s3 >= 0)) return true;
+      if (e > 0 && Math.min(segDist(p, A, B), segDist(p, B, C), segDist(p, C, A)) <= e) return true;
+    }
   }
   return false;
 }
 
-// 文字列から短い id を作る（FNV-1a 32bit を36進に）
-const svgIdHash = str => { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); };
-/** 部品を SVG の文字列にする（棚の見本など）。colors は色の役割の実際の色 */
-export function figurePartsSvg(parts, colors){
-  const col = k => (colors && colors[k]) || FIG_COLORS[k];
-  let n = 0;
-  const one = q => {
-    if (q.t === 'stroke') return `<path d="${q.d}" fill="none" stroke="${col(q.c)}" stroke-width="${fp(q.w)}" stroke-linecap="${q.butt ? 'butt' : 'round'}" stroke-linejoin="round"${q.dash ? ` stroke-dasharray="${q.dash.map(fp).join(' ')}"` : ''}/>`;
-    if (q.t === 'fill') return `<path d="${q.d}" fill="${col(q.fill)}" stroke="${col(q.c)}" stroke-width="${fp(q.w)}" stroke-linejoin="round"/>`;
-    // id は形から決める（同じ入力なら同じ出力。以前は乱数で毎回変わった。#139 の 6）。
-    // 同じページに並べても、形が違えば別の id になり、同じ形なら同じ切り抜きを指すので困らない
-    if (q.t === 'clip'){ const id = 'fc' + (++n) + '-' + svgIdHash(q.d); return `<clipPath id="${id}"><path d="${q.d}"/></clipPath><g clip-path="url(#${id})">${q.parts.map(one).join('')}</g>`; }
-    return '';
-  };
-  return parts.map(one).join('');
+/* ---- 持ち物・漫符・椅子の絵の部品 ----
+   {t:'stroke', d, w, c}            … 線（丸い端）。c は色の役割 'ink' / 'paper' / 'accent'
+   {t:'fill',   d, fill, c, w}      … 塗りと輪郭
+   {t:'clip',   d, parts:[…]}       … d の内側だけに描く（頭の中の線）
+   d は SVG のパス文字列（canvas では Path2D にそのまま渡せる）。座標はページ座標で、左右反転は描く側でかける */
+const fp = n => (Math.round(n * 10) / 10).toString();
+const fpt = p => fp(p[0]) + ' ' + fp(p[1]);
+const circlePath = (c, r) => `M${fp(c[0] - r)} ${fp(c[1])}A${fp(r)} ${fp(r)} 0 1 0 ${fp(c[0] + r)} ${fp(c[1])}A${fp(r)} ${fp(r)} 0 1 0 ${fp(c[0] - r)} ${fp(c[1])}Z`;
+const polyPath = pts => 'M' + pts.map(fpt).join('L') + 'Z';
+/** 人形に重ねる2D絵の部品。{ back:[…]（椅子。体より奥）, props:[{ z, parts }]（2Dの銃のみ。ほかの5種は figureBody の3D部品として描く）, front:[…]（漫符） }。
+    pose は描く姿勢（figurePose） */
+export function figureExtras(L, box, pose = figurePose(L)){
+  const V = figurePlacement(L, box, pose), sk = fig3dFigure(L.model).skeleton, to = poseProjector(pose.camera), J = poseJoints(pose, sk), C = poseCamera(pose.camera);
+  const P = q => [V.ox + q.x * V.k, V.oy + q.y * V.k], T = p => P(to(p));
+  const R = FIG_UNIT * V.k, sc = R / 30, LW = 3 * sc, hidden = figureHidden(L), back = [], front = [], props = [];
+  if (L.chair){   // 椅子の目安（破線）。座面は腰の少し下、脚の先は床（足の低い方）まで
+    const hp = T(v3add(J.joints.hips, [0, -.05, 0])), floor = Math.max(...['leftFoot', 'rightFoot'].map(b => T(J.joints[b])[1]), ...['leftToe', 'rightToe'].map(b => T(J.tips[b])[1]));
+    back.push({ t:'stroke', d:`M${fp(hp[0] - R * 2.2)} ${fp(hp[1])}h${fp(R * 4.4)}M${fp(hp[0] - R * 1.8)} ${fp(hp[1])}V${fp(floor)}M${fp(hp[0] + R * 1.8)} ${fp(hp[1])}V${fp(floor)}`, w:LW, c:'ink', dash:[7 * sc, 6 * sc], butt:true });
+  }
+  if ((L.props || []).includes('gun')){   // 銃だけは 2D の絵のまま（ほかの5種は 3D の部品として描く）
+    const s = figHandOf(L, 'gun');
+    if (!hidden.includes(s + 'LowerArm')){
+      const H = figGrip(J, s), c = T(H.g), A = figPropAxes(J, 'gun', s, figPropAngle(L, 'gun'), C.fwd), out = [];
+      const poly = pts => out.push({ t:'fill', d:polyPath(pts.map(([u, v]) => T(figPropAt(H.g, A, u, v)))), fill:'paper', c:'ink', w:2.4 * sc });
+      poly([[-.3, .1], [.2, .1], [.05, -.6], [-.42, -.6]]);
+      poly([[-.35, .1], [1.55, .1], [1.55, .62], [-.35, .62]]);
+      out.push({ t:'fill', d:circlePath(c, R * .3), fill:'paper', c:'ink', w:LW });
+      props.push({ z:to(H.g).z - .02, parts:out });
+    }
+  }
+  if (!hidden.includes('head') && (L.marks || []).length) figMarks(front, L.marks, J.rot.head, J.joints.head, to, C, P, sc);
+  return { back, props:props.sort((a, b) => b.z - a.z), front };
+}
+/** 漫符。頭の真ん中・半径・傾き・顔の向きを3Dの頭から写し、2Dの人形と同じ絵を描く。
+    後ろ姿では、頭の外に出る汗と驚きだけ描く */
+function figMarks(out, marks, q, head, to, C, P, sc){
+  const hc = v3add(head, qRot(q, [0, .1, .005])), c = P(to(hc)), r = Math.hypot(...[0, 1].map(i => P(to(v3add(hc, C.right.map(v => v * .1))))[i] - c[i]));
+  const up = P(to(v3add(hc, qRot(q, [0, .1, 0])))), fw = qRot(q, [0, 0, 1]);
+  const a = Math.atan2(up[0] - c[0], c[1] - up[1]), co = Math.cos(a), si = Math.sin(a);
+  const Hs = (x, y) => fpt([c[0] + x * co - y * si, c[1] + x * si + y * co]);
+  const yaw = v3dot(fw, C.right), sx = yaw >= 0 ? 1 : -1, p = -v3dot(fw, C.up), lw = Math.max(1.2 * sc, 1.8 * r / 30);
+  const y0 = p * r * .55, fx = yaw * r * .78, fy = y0 + r * .1 * (1 - Math.abs(p) * .5);
+  if (marks.includes('sweat')){
+    const x = -sx * r * 1.25, yy = -r * .45;
+    out.push({ t:'fill', d:`M${Hs(x, yy - r * .42)}C${Hs(x + r * .34, yy)} ${Hs(x + r * .24, yy + r * .34)} ${Hs(x, yy + r * .34)}C${Hs(x - r * .24, yy + r * .34)} ${Hs(x - r * .34, yy)} ${Hs(x, yy - r * .42)}Z`, fill:'paper', c:'ink', w:2 * sc });
+  }
+  if (marks.includes('surprise')) for (const ang of [-40, 0, 40]){ const d = fdir(180 + ang); out.push({ t:'stroke', d:`M${Hs(d[0] * r * 1.3, d[1] * r * 1.3)}L${Hs(d[0] * r * 1.8, d[1] * r * 1.8)}`, w:2.4 * sc, c:'ink' }); }
+  if (v3dot(fw, C.fwd) > 0) return;   // 後ろ姿：顔の側の漫符は描かない
+  const inner = [];
+  if (marks.includes('gloom')) for (let i = -2; i <= 2; i++) inner.push({ t:'stroke', d:`M${Hs(fx + i * r * .2, -r)}L${Hs(fx + i * r * .2, y0 - r * .12)}`, w:lw, c:'ink' });
+  if (marks.includes('blush')) for (let i = 0; i < 3; i++){ const bx = fx + sx * r * .18 + i * r * .13 - r * .18, by = fy + r * .32; inner.push({ t:'stroke', d:`M${Hs(bx, by + r * .1)}L${Hs(bx + r * .1, by - r * .1)}`, w:lw, c:'ink' }); }
+  if (inner.length) out.push({ t:'clip', d:circlePath(c, r), parts:inner });
+  if (marks.includes('anger')){
+    const ox = -sx * r * .55, oy = -r * .55, k = r * .2;
+    for (const [s1, s2] of [[1, 1], [1, -1], [-1, 1], [-1, -1]])
+      out.push({ t:'stroke', d:`M${Hs(ox + s1 * k * .25, oy + s2 * k)}Q${Hs(ox + s1 * k * .3, oy + s2 * k * .3)} ${Hs(ox + s1 * k, oy + s2 * k * .25)}`, w:2.4 * sc, c:'accent' });
+  }
 }
 
-/** 棚の見本：ポーズを1枚の SVG にする（高さ h px の枠に収める） */
-export function figurePoseSvg(id, base, colors){
-  const L = { ...figureFromPose(id, base), x:0, y:0, scale:100 };
-  const box = { x:0, y:0, w:100, h:100 };
-  const b = figureBounds(L, box), pad = b.h * .06, w = Math.max(b.w, b.h * .8) + pad * 2, h = b.h + pad * 2;
-  const vx = b.x + b.w / 2 - w / 2, vy = b.y - pad;
-  return `<svg viewBox="${fp(vx)} ${fp(vy)} ${fp(w)} ${fp(h)}" aria-hidden="true">${figurePartsSvg(figureParts(L, box), colors)}</svg>`;
+// 持ち物の先（つまみ）の3Dの位置と、中心（figPropOrigin で描画と同じ基準）・向きの軸。a は層の [上下, 左右, ひねり]
+function figPropTip3(L, k, J, fwd, a){
+  const s = figHandOf(L, k), H = figGrip(J, s), A = figPropAxes(J, k, s, figPropAngle(L, k, a), fwd), at = figPropOrigin(H, k, A);
+  return { at, A, tip:figPropAt(at, A, ...(FIG_PROP_ANGLES[k].tip || [1.5, 0])) };
+}
+// 持ち物の先（つまみ）を写したページ座標（左右反転の前）
+function figPropTip(L, k, J, to, V, a){
+  const q = to(figPropTip3(L, k, J, V.fwd, a).tip);
+  return [V.ox + q.x * V.k, V.oy + q.y * V.k];
+}
+/** 持ち物の先（つまみ）の3Dの位置（描く姿勢で） */
+export function figurePropWorld(L, k){
+  const pose = figurePose(L);
+  return figPropTip3(L, k, poseJoints(pose, fig3dFigure(L.model).skeleton), poseCamera(pose.camera).fwd, figurePropAngle(L, k)).tip;
+}
+/** 持ち物の先のつまみ（#167 の 2）のページ座標。キーは持ち物の名前。持っている持ち物だけで、持つ手（盾は前腕）を外していれば出さない */
+export function figureHandles(L, box){
+  const pose = figurePose(L), V = figurePlacement(L, box, pose), to = poseProjector(pose.camera), J = poseJoints(pose, fig3dFigure(L.model).skeleton), out = {};
+  for (const k of Object.keys(FIG_PROP_ANGLES)){
+    if (!(L.props || []).includes(k) || figureHidden(L).includes(figHandOf(L, k) + 'LowerArm')) continue;
+    const [x, y] = figPropTip(L, k, J, to, V, figurePropAngle(L, k));
+    out[k] = [V.flip ? 2 * V.ax - x : x, y];
+  }
+  return out;
+}
+/** 持ち物の先のつまみを pt（ページ座標）へ動かしたときの、その持ち物の向き {v, h, twist}（層の値。小数第1位まで）。
+    先は、持つ手（盾は前腕の真ん中）を中心とする球の上を動く：カーソルの視線と球の交点へ先を向ける。交点は2つあるので、
+    つまみ始めの向き from（[上下, 左右, ひねり]。省くと今の値）で先が手前にあれば手前、奥にあれば奥の側を選ぶ
+    （途中の動きに左右されない。奥へ向けるにはカメラを回す）。視線が球から外れたら、球の輪郭の上で一番近い向き。
+    先が軸から外れた持ち物（銃・本）は、絵の幅がカメラを向く分だけずれるので、写した先がカーソルに重なるよう数回詰める。
+    持つ手の上では向きが決まらないので from のまま。持っていない持ち物は null */
+export function figureDragProp(L, key, pt, box, from = figurePropAngle(L, key)){
+  const g = FIG_PROP_ANGLES[key];
+  if (!g || !Array.isArray(pt) || !pt.every(Number.isFinite) || !figureHandles(L, box)[key]) return null;
+  const pose = figurePose(L), V = figurePlacement(L, box, pose), cam = poseCamera(pose.camera), to = poseProjector(pose.camera), J = poseJoints(pose, fig3dFigure(L.model).skeleton);
+  const q = [V.flip ? 2 * V.ax - pt[0] : pt[0], pt[1]], T0 = figPropTip3(L, key, J, V.fwd, from), at = T0.at, c = to(at), [tu, tw] = g.tip || [1.5, 0];
+  const out = a => ({ v:Math.round(fnorm(a[0]) * 10) / 10 || 0, h:Math.round(fclamp(a[1], -90, 90) * 10) / 10 || 0, twist:from[2] });
+  if (Math.hypot(q[0] - (V.ox + c.x * V.k), q[1] - (V.oy + c.y * V.k)) < 1) return out(from);
+  // カーソルの視線（遠近のある投影では目から、平行投影では画面の点から奥へ）
+  const nx = (q[0] - V.ox) / V.k, ny = (q[1] - V.oy) / V.k, pers = cam.fov > 0, off = [0, 1, 2].map(i => cam.right[i] * nx - cam.up[i] * ny);
+  const o = pers ? cam.eye : v3add(cam.eye, off), dir = v3unit(pers ? v3add(cam.fwd, off.map(x => x / cam.dist)) : cam.fwd);
+  const R = Math.hypot(tu, tw) * FIG_UNIT, oc = v3sub(o, at), b = v3dot(oc, dir), disc = b * b - (v3dot(oc, oc) - R * R);
+  const front = v3dot(v3sub(T0.tip, at), dir) < 0, P = v3add(o, dir.map(x => x * (disc >= 0 ? -b + (front ? -1 : 1) * Math.sqrt(disc) : -b)));
+  // 先の向き e から、絵の u 軸 D（先が軸から外れていれば、今の絵の面の中で戻す）→ 上下・左右の角度
+  const e = v3unit(v3sub(P, at)) || T0.A.D, n = v3unit(v3cross(T0.A.D, T0.A.V)), al = Math.atan2(tw, tu) * 180 / Math.PI;
+  const D = key === 'book' ? e : al && n ? qRot(quatAxisAngle(n, -al), e) : e, { f, z } = T0.A, dz = fclamp(v3dot(D, z), -1, 1), D0 = v3unit(v3sub(D, z.map(x => x * dz)));
+  let a = [D0 ? Math.atan2(v3dot(v3cross(f, D0), z), v3dot(f, D0)) * 180 / Math.PI - (key === 'book' ? 0 : g.base || 0) : from[0], Math.asin(dz) * 180 / Math.PI, from[2]];
+  if (tw || key === 'shield'){
+    const res = x => { const t = figPropTip(L, key, J, to, V, x); return [t[0] - q[0], t[1] - q[1]]; }, sq = r => r[0] * r[0] + r[1] * r[1];
+    let r = res(a), lam = 1e-3;
+    for (let it = 0; it < 12 && sq(r) > .01; it++){
+      const d = .5, rv = res([a[0] + d, a[1], a[2]]), rh = res([a[0], a[1] + d, a[2]]), jv = [(rv[0] - r[0]) / d, (rv[1] - r[1]) / d], jh = [(rh[0] - r[0]) / d, (rh[1] - r[1]) / d];
+      const A11 = jv[0] * jv[0] + jv[1] * jv[1], A12 = jv[0] * jh[0] + jv[1] * jh[1], A22 = jh[0] * jh[0] + jh[1] * jh[1], g1 = -(jv[0] * r[0] + jv[1] * r[1]), g2 = -(jh[0] * r[0] + jh[1] * r[1]);
+      const m = lam * (A11 + A22) + 1e-9, det = (A11 + m) * (A22 + m) - A12 * A12, nx2 = [a[0] + ((A22 + m) * g1 - A12 * g2) / det, fclamp(a[1] + ((A11 + m) * g2 - A12 * g1) / det, -90, 90), a[2]], r2 = res(nx2);
+      if (sq(r2) < sq(r)){ a = nx2; r = r2; lam /= 3; } else lam *= 10;
+    }
+  }
+  return out(a);
 }
 
-/** 人形の層の値（状態・仕様の出力用）。id・kind を含み、配列と joints は複製する */
+/** 人形の層の値（状態・仕様の出力用）。id・kind を含み、配列と pose は複製する */
 export function figureFields(L){
   const o = { id:L.id, kind:'figure' };
   for (const k of FIG_KEYS) if (L[k] !== undefined) o[k] = structuredClone(L[k]);
@@ -4804,4 +6389,303 @@ export function mp4CodecCandidates(width, height, fps = MOTION_FPS){
   const lv = (levels.find(([, f, s]) => mbs <= f && mbs * fps <= s) || levels[levels.length - 1])[0];
   const hex = v => v.toString(16).padStart(2, '0');
   return ['6400', '4d00', '42e0', '4200'].map(p => `avc1.${p}${hex(lv)}`);
+}
+
+/* ===== シナリオ（ストーリーの文書とページ割り表）。仕様は docs/scenario/design.md。ここは検査・見出し・指紋・状態・段取りだけで、作品には触れない ===== */
+export const SCENARIO_LIMITS = { story:50000, summary:400, rows:200, panels:9 };
+const SCN_FP = /^[0-9a-f]{8}$/, SCN_KEYS = ['pageId', 'summary', 'panels', 'template', 'status', 'page', 'row'];   // 後ろの3つは state が返す読み取り専用（捨てる）
+const scnBad = (code, message, hint) => ({ ok:false, code, message, hint });
+
+/** ストーリーの見出し（行頭の # が1〜3個＋空白＋名前。全角の ＃ と全角の空白も同じ）を、上から順に返す。
+ *  返り値 [{level, title, under, nth, line(1始まり), start, end}]。under は上の段の見出しの名前（外側から）。nth は、同じ段・同じ名前・同じ under の中で何番目か（0始まり）。
+ *  start〜end は見出しの範囲（その行から、同じ段か上の段の次の見出しの直前まで。文字の位置）。# が4つ以上の行・名前の無い行は、ふつうの文 */
+export function scenarioToc(story){
+  const text = String(story || ''), out = [], seen = new Map(), up = [];   // up[段] は、今その段で開いている見出しの名前
+  let pos = 0;
+  text.split('\n').forEach((ln, i) => {
+    const m = /^([#＃]{1,3})[ 　]+(\S.*?)\s*$/.exec(ln);
+    if (m){
+      const level = m[1].length, under = up.slice(1, level).filter(x => x != null), key = JSON.stringify([level, under, m[2]]), nth = seen.get(key) || 0;
+      seen.set(key, nth + 1);
+      up.length = level; up[level] = m[2];
+      out.push({ level, title:m[2], under, nth, line:i + 1, start:pos, end:text.length });
+    }
+    pos += ln.length + 1;
+  });
+  // 後ろから見て、段ごとに「次に来る、その段以上の見出し」の位置を持つ
+  for (let k = out.length - 1, next = [0, text.length, text.length, text.length]; k >= 0; k--){
+    const h = out[k];
+    h.end = next[h.level];
+    for (let l = h.level; l <= 3; l++) next[l] = h.start;
+  }
+  return out;
+}
+
+/** 描く範囲（{level, title, under, nth}）が指す見出しの、目次での位置。見つからなければ -1。
+ *  上の段の見出しの名前（under）も比べるので、章ごとに「第1話」があっても取り違えない */
+export const scenarioScopeAt = (toc, scope) => toc.findIndex(h => h.level === scope.level && h.title === scope.title && h.nth === scope.nth && h.under.join('\n') === scope.under.join('\n'));
+/** 見出し（か、同じ形の入力）から、保存する形の描く範囲を作る */
+export const scenarioScopeOf = h => ({ level:h.level, title:h.title, under:h.under, nth:h.nth });
+
+/** ストーリーを書き換えたあとの描く範囲。見出しの数と段の並びが前と同じなら、同じ位置の見出しへ付いていく（その見出しや上の見出しの名前を書き換えても追える）。
+ *  数や並びが変わったときは、元の値のまま（同じ段・名前・上の見出し・番目の見出しがあればそれを指し、
+ *  無ければ見つからない扱い。黙って別の場所や文書全体を指さない） */
+export function scenarioScopeFollow(scope, before, after){
+  if (!scope) return null;
+  const a = scenarioToc(before), b = scenarioToc(after), k = scenarioScopeAt(a, scope);
+  if (k < 0 || a.length !== b.length || a.some((h, i) => h.level !== b[i].level)) return scope;
+  return scenarioScopeOf(b[k]);
+}
+
+/** 行を1つ上（by:-1）か下（by:1）へ動かす段取り。隣の行と入れ替え、両方にページがあれば、その2ページの位置も入れ替える（swap）。
+ *  返り値 {ok:true, pages:[行…], swap:[ページid, ページid]|null} */
+export function scenarioMovePlan(scn, pageIds, move){
+  const table = (scn && scn.pages) || [], m = move || {}, i = m.row - 1, j = i + m.by;
+  if (!Number.isInteger(m.row) || (m.by !== 1 && m.by !== -1) || !table[i] || !table[j])
+    return scnBad('BAD_MOVE', 'move は {row:行番号, by:-1 か 1} です（表の外へは動かせません）', 'applyPlan {action:"scenario", move:{row:2, by:-1}}（2行目を1つ上へ）');
+  const pages = table.slice(), has = r => pageIds.includes(r.pageId);
+  [pages[i], pages[j]] = [pages[j], pages[i]];
+  return { ok:true, pages, swap:has(table[i]) && has(table[j]) ? [table[i].pageId, table[j].pageId] : null };
+}
+
+/** そのページ形式・コマ数のコマ割り（id を省くと既定）。無ければ null */
+export function scenarioTemplate(shape, panels, id){
+  const list = templatesForShape(shape).filter(t => t.panels.length === panels);
+  return (id ? list.find(t => t.id === id) : list[0]) || null;
+}
+
+/* 1行の検査。seen は結び済みのページ。prev は指紋（madeFrom・madeContent）の出どころ（opt.marks なら行そのもの） */
+function scnRow(r, at, opt, ids, seen, prev){
+  const L = SCENARIO_LIMITS;
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return scnBad('BAD_SCENARIO', `${at} はオブジェクトです`);
+  const k = Object.keys(r).find(x => !SCN_KEYS.includes(x) && !(opt.marks && /^made(From|Content)$/.test(x)));
+  if (k) return scnBad('BAD_SCENARIO', `${at}: ${k} は指定できません`, 'pageId / summary / panels / template');
+  if (!Number.isInteger(r.panels) || r.panels < 1 || r.panels > L.panels) return scnBad('BAD_PANELS', `${at}: panels は 1〜${L.panels} の整数です`);
+  const row = { pageId:null, summary:r.summary === undefined ? '' : r.summary, panels:r.panels };
+  if (typeof row.summary !== 'string' || row.summary.length > L.summary) return scnBad('BAD_SUMMARY', `${at}: summary は ${L.summary} 文字までの文字列です`);
+  if (r.template != null && r.template !== ''){
+    const t = scenarioTemplate(opt.shape, r.panels, r.template);
+    if (!t) return scnBad('BAD_TEMPLATE', `${at}: ${r.panels} コマに使えないコマ割りです`, 'templates で確かめるか、template を省いてください');
+    row.template = t.id;
+  }
+  if (r.pageId != null){
+    if (seen.has(r.pageId)) return scnBad('DUP_PAGE', `${at}: 同じページを2つの行に結べません`);
+    if (!ids.has(r.pageId)) return scnBad('PAGE_NOT_FOUND', `${at}: ページが見つかりません`, 'state でページの id を確かめてください');
+    row.pageId = r.pageId;
+    const m = opt.marks ? r : prev.get(r.pageId);
+    if (m && (m.madeFrom !== undefined || m.madeContent !== undefined)){
+      if (!SCN_FP.test(m.madeFrom) || !SCN_FP.test(m.madeContent)) return scnBad('BAD_SCENARIO', `${at}: madeFrom・madeContent が不正です`);
+      row.madeFrom = m.madeFrom; row.madeContent = m.madeContent;
+    }
+  }
+  return { ok:true, row };
+}
+
+/** シナリオの検査と正規化。入力は書き換えない。返り値 {ok:true, scenario}（文章も行も無ければ null）／{ok:false, code, message, hint}
+ *  opt: shape／pageIds（今あるページ）／marks（指紋を入力から受け取る：保存データ・仕様）／prev（今のシナリオ。同じページの行から指紋を引き継ぐ）
+ *       ／lenient（保存データ用：長すぎる文章は切り、直せない行は捨て、無いページへの結びは外す。作品を開けなくしない） */
+export function normalizeScenario(input, opt = {}){
+  const L = SCENARIO_LIMITS, soft = !!opt.lenient;
+  if (input == null) return { ok:true, scenario:null };
+  const o = (typeof input === 'object' && !Array.isArray(input)) ? input : null;
+  let story = o && o.story !== undefined ? o.story : '', src = o && o.pages !== undefined ? o.pages : [];
+  if (soft){ story = typeof story === 'string' ? story.slice(0, L.story) : ''; src = Array.isArray(src) ? src.slice(0, L.rows) : []; }
+  else if (!o || !Array.isArray(src) || src.length > L.rows) return scnBad('BAD_SCENARIO', `scenario は {story, pages:[…]} です（${L.rows} 行まで）`);
+  else if (typeof story !== 'string' || story.length > L.story) return scnBad('BAD_STORY', `story は ${L.story} 文字までの文字列です`);
+  const ids = new Set(opt.pageIds || []), seen = new Set(), pages = [];
+  const prev = new Map(((opt.prev && opt.prev.pages) || []).map(r => [r.pageId, r]));
+  for (let i = 0; i < src.length; i++){
+    let r = scnRow(src[i], `pages[${i}]`, opt, ids, seen, prev);
+    if (!r.ok && soft && src[i] && src[i].pageId != null) r = scnRow({ ...src[i], pageId:null }, '', opt, ids, seen, prev);
+    if (!r.ok){ if (soft) continue; return r; }
+    if (r.row.pageId) seen.add(r.row.pageId);
+    pages.push(r.row);
+  }
+  // 描く範囲。形のおかしいものは、保存データなら外し、命令なら断る
+  let scope = o && o.scope != null ? o.scope : null;
+  if (scope && !(typeof scope === 'object' && [1, 2, 3].includes(scope.level) && typeof scope.title === 'string' && scope.title && Number.isInteger(scope.nth) && scope.nth >= 0 &&
+      Array.isArray(scope.under) && scope.under.length < scope.level && scope.under.every(x => typeof x === 'string' && x))){
+    if (!soft) return scnBad('BAD_SCOPE', 'scope は {level:1〜3, title, under:[上の見出しの名前], nth} です');
+    scope = null;
+  }
+  // あらすじ（S3）。保存データ・仕様からは受け取り（形が違えば、保存データなら外し、仕様なら断る）、命令では今のものを引き継ぐ。古いかは使うときに指紋で見る
+  let syn = opt.marks && o && o.synopsis !== undefined ? o.synopsis : opt.prev && opt.prev.synopsis;
+  if (syn != null && !(typeof syn === 'object' && typeof syn.text === 'string' && syn.text && syn.text.length <= SCENARIO_AI.synopsis && SCN_FP.test(syn.from))){
+    if (!soft && opt.marks && o && o.synopsis !== undefined) return scnBad('BAD_SCENARIO', `synopsis は {text（${SCENARIO_AI.synopsis} 文字まで）, from（指紋）} です`);
+    syn = null;
+  }
+  return { ok:true, scenario:(story || pages.length) ? { story, pages, ...(scope ? { scope:scenarioScopeOf(scope) } : {}), ...(syn ? { synopsis:{ text:syn.text, from:syn.from } } : {}) } : null };
+}
+
+/** 行（要約・コマ数・コマ割り）の指紋。作ったときと違えば「表を直した」 */
+export const scenarioRowKey = r => fingerprintStr(JSON.stringify([r.summary, r.panels, r.template || '']));
+
+/** ページの中身（コマ割り・ト書き・台詞）の指紋。作ったときと違えば「手で直した」。吹き出しの並び順には左右されない */
+export function scenarioContentKey(pg){
+  return fingerprintStr(JSON.stringify([pg.tpl, pg.panels.map(p => p.intent ? [p.prompt || '', p.intent] : p.prompt || ''),   // 演出意図を手で直しても「手で書いた」（docs/intent/design.md §8）
+    (pg.objects || []).map(o => JSON.stringify([o.panel == null ? -1 : o.panel, o.type, o.text || ''])).sort()]));
+}
+
+/** 中身が空のページか（どのコマにも層・ト書き・人物が無く、吹き出しもページの層も無い） */
+export function scenarioPageEmpty(pg){
+  return !((pg.objects || []).length || (pg.pageLayers || []).length ||
+    pg.panels.some(p => (p.layers || []).length || String(p.prompt || '').trim() || (p.cast || []).length));
+}
+
+/** 行の状態：none ト書き・台詞はまだ（ページが無い行もこれ）／made 組み立て済み／edited 表を直した／hand 手で書いた。pg は結んでいるページ（無ければ null） */
+export function scenarioRowStatus(row, pg){
+  if (!pg) return 'none';
+  if (!row.madeFrom) return scenarioPageEmpty(pg) ? 'none' : 'hand';   // 中身のあるページを結んだだけ
+  if (row.madeContent !== scenarioContentKey(pg)) return 'hand';
+  return row.madeFrom === scenarioRowKey(row) ? 'made' : 'edited';
+}
+
+/** 「表からページを作る」の段取り。rows は1始まりの行番号（省くと全部）。
+ *  空でまだ結んでいないページを前から順に行へ結び（bind）、足りなければ足す（add）。結んである空のページは行と違うときだけ当て直す（retpl／同じなら same）。
+ *  中身のあるページは変えない（keep）。
+ *  新しく結ぶページは、行の並びに合う位置に置く：足すページは、前にある行のうちページのあるいちばん近い行のページのすぐ後ろ（無ければ、後ろのいちばん近い行のページのすぐ前。
+ *  どちらも無ければ最後）。結ぶ空のページは、行の並びと食い違うときだけ同じ決まりの場所へ動かす。
+ *  返り値 {ok:true, ops:[{row(0始まり), kind, pageId?, template?}], kept:[結ばずに残したページの id], order:[ページの並び。足すページは '+行(0始まり)']} */
+export function scenarioLayoutPlan(scn, pages, shape, rows){
+  const table = (scn && scn.pages) || [];
+  if (!table.length) return scnBad('NO_SCENARIO', 'ページ割り表がありません', 'applyPlan {action:"scenario", pages:[{summary, panels}]}');
+  if (rows !== undefined && (!Array.isArray(rows) || !rows.length || rows.some(n => !Number.isInteger(n) || n < 1 || n > table.length) || new Set(rows).size !== rows.length))
+    return scnBad('BAD_ROWS', `rows は 1〜${table.length} の行番号の配列です（重複なし）`);
+  const byId = new Map(pages.map(pg => [pg.id, pg]));
+  const used = new Set(table.map(r => r.pageId).filter(id => byId.has(id)));
+  const pool = pages.filter(pg => !used.has(pg.id) && scenarioPageEmpty(pg));
+  const ops = [], missing = [];
+  table.forEach((r, i) => {
+    if (rows && !rows.includes(i + 1)) return;
+    const fits = q => q.panels.length === r.panels && (!r.template || q.tpl === r.template);
+    const pick = () => { const t = scenarioTemplate(shape, r.panels, r.template); if (!t) missing.push(i + 1); return t && t.id; };
+    const pg = byId.get(r.pageId), q = pg || pool.shift();
+    if (!q) ops.push({ row:i, kind:'add', template:pick() });
+    else if (!scenarioPageEmpty(q)) ops.push({ row:i, kind:'keep', pageId:q.id });
+    else ops.push({ row:i, kind:fits(q) ? (pg ? 'same' : 'bind') : (pg ? 'retpl' : 'bind'), pageId:q.id, ...(fits(q) ? {} : { template:pick() }) });
+    if (q) used.add(q.id);
+  });
+  if (missing.length) return scnBad('NO_TEMPLATE', `このページ形式に、そのコマ数のコマ割りがありません（行 ${missing.join(', ')}）`,
+    `使えるコマ数: ${[...new Set(templatesForShape(shape).map(t => t.panels.length))].sort((a, b) => a - b).join(' / ')}`);
+  const order = pages.map(pg => pg.id), at = table.map(r => (byId.has(r.pageId) ? r.pageId : null));
+  for (const o of ops){
+    if (o.kind !== 'add' && o.kind !== 'bind') continue;
+    const id = o.pageId || '+' + o.row;
+    const near = step => { for (let i = o.row + step; i >= 0 && i < at.length; i += step) if (at[i]) return at[i]; return null; };
+    const prev = near(-1), next = near(1), p = order.indexOf(id), lo = prev ? order.indexOf(prev) : -1, hi = next ? order.indexOf(next) : Infinity;
+    if (p < 0 || p < lo || (p > hi && hi > lo)){
+      if (p >= 0) order.splice(p, 1);
+      order.splice(prev ? order.indexOf(prev) + 1 : next ? order.indexOf(next) : order.length, 0, id);
+    }
+    at[o.row] = id;
+  }
+  return { ok:true, ops, kept:pages.filter(pg => !used.has(pg.id)).map(pg => pg.id), order };
+}
+
+/* ===== シナリオの AI（S3。docs/scenario/design.md §10）。ここは文の切り出し・検査・指示文だけで、AI は呼ばない ===== */
+/** chunk：描く範囲と、1回で渡す背景の上限（文字）。synopsis：あらすじの上限（文字） */
+export const SCENARIO_AI = { chunk:20000, synopsis:2000 };
+
+/** 描く範囲の文と、その外の文（前・後）。範囲が無ければ文書全体が範囲。
+ *  返り値 {ok:true, text, before, after}／{ok:false, code:SCOPE_NOT_FOUND|SCOPE_TOO_LONG} */
+export function scenarioScopeText(scn){
+  const story = (scn && scn.story) || '';
+  let a = 0, b = story.length;
+  if (scn && scn.scope){
+    const h = scenarioToc(story)[scenarioScopeAt(scenarioToc(story), scn.scope)];
+    if (!h) return scnBad('SCOPE_NOT_FOUND', `描く範囲の見出し「${scn.scope.title}」が見つかりません`, 'applyPlan {action:"scenario", scope:目次の番号} で選び直してください');
+    a = h.start; b = h.end;
+  }
+  if (b - a > SCENARIO_AI.chunk) return scnBad('SCOPE_TOO_LONG', `描く範囲が長すぎます（${b - a} 文字。${SCENARIO_AI.chunk} 文字まで）`, '見出しで区切って、範囲を狭めてください');
+  return { ok:true, text:story.slice(a, b), before:story.slice(0, a), after:story.slice(b) };
+}
+
+/** 文を limit 文字以内のかたまりに分ける。見出しの区切りでまとめ、1つの見出しの中が長すぎれば行で、1行が長すぎれば文字で分ける */
+export function scenarioChunks(text, limit = SCENARIO_AI.chunk){
+  const out = [], secs = String(text || '').split(/\n(?=[#＃]{1,3}[ 　])/).map((x, i, a) => i < a.length - 1 ? x + '\n' : x);
+  let cur = '';
+  const push = piece => { if (cur.length + piece.length > limit && cur){ out.push(cur); cur = ''; } cur += piece; };
+  for (const sec of secs){
+    if (sec.length <= limit){ push(sec); continue; }
+    for (const ln of sec.split(/(?<=\n)/)) for (let i = 0; i < ln.length; i += limit) push(ln.slice(i, i + limit));
+  }
+  if (cur.trim()) out.push(cur);
+  return out;
+}
+
+/** あらすじの指紋（ストーリーと描く範囲）。違えばあらすじを作り直す */
+export const scenarioSynopsisKey = scn => fingerprintStr(JSON.stringify([(scn && scn.story) || '', (scn && scn.scope) || null]));
+
+/** AI が返した表の案の検査。途中で切らない（形が違えば案ごと断る。2026-11-22 の決定）。
+ *  返り値 {ok:true, pages:[{summary, panels}], synopsis}／{ok:false, problems:[{row?, field, why}]}。
+ *  コマ数がそのページ形式で使えないのは形の違いではない（取り込んで表で目立たせる） */
+export function scenarioOutlineCheck(raw){
+  const L = SCENARIO_LIMITS, problems = [], o = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : null;
+  const pages = o && Array.isArray(o.pages) ? o.pages : null;
+  if (!pages || !pages.length || pages.length > L.rows) problems.push({ field:'pages', why:'count' });
+  (pages || []).forEach((r, i) => {
+    if (!r || typeof r !== 'object' || Array.isArray(r)) return problems.push({ row:i + 1, field:'row', why:'type' });
+    if (typeof r.summary !== 'string' || r.summary.length > L.summary) problems.push({ row:i + 1, field:'summary', why:typeof r.summary === 'string' ? 'long' : 'type' });
+    if (!Number.isInteger(r.panels) || r.panels < 1 || r.panels > L.panels) problems.push({ row:i + 1, field:'panels', why:'range' });
+  });
+  const syn = o && o.synopsis;
+  if (typeof syn !== 'string' || !syn.trim() || syn.length > SCENARIO_AI.synopsis) problems.push({ field:'synopsis', why:typeof syn === 'string' && syn.trim() ? 'long' : 'type' });
+  if (problems.length) return { ok:false, problems };
+  return { ok:true, pages:pages.map(r => ({ summary:r.summary, panels:r.panels })), synopsis:syn.trim() };
+}
+/** 表の案の問題を、AI への作り直しの依頼（英語）と、命令の理由（日本語）の文にする */
+export function scenarioOutlineProblemText(problems, en){
+  const L = SCENARIO_LIMITS;
+  const say = en
+    ? { count:`"pages" must have 1 to ${L.rows} rows`, type:'is missing or has the wrong type', long:p => p.field === 'summary' ? `is longer than ${L.summary} characters` : `is longer than ${SCENARIO_AI.synopsis} characters`, range:`must be an integer from 1 to ${L.panels}` }
+    : { count:`pages は 1〜${L.rows} 行です`, type:'が無いか、型が違います', long:p => `が ${p.field === 'summary' ? L.summary : SCENARIO_AI.synopsis} 文字を超えています`, range:`は 1〜${L.panels} の整数です` };
+  return problems.map(p => p.why === 'count' ? say.count : `${p.row ? (en ? `row ${p.row} ` : `${p.row}行目の `) : ''}${p.field} ${typeof say[p.why] === 'function' ? say[p.why](p) : say[p.why]}`).join(en ? '\n' : '／');
+}
+
+/* AI への指示文（R1：新しく書く指示文は英語だけ。出力の言語は lang で指定する） */
+const SCN_TEXT = (lang, what) => `Write ${what} in ${lang}.`;
+/** 背景の1かたまりを要約させる指示文 */
+export const scenarioSummaryPrompt = lang => `You summarize part of a comic writer's story notes so it can be used as background.
+Keep characters (names, relationships, traits), the world and its rules, and the order of events. Drop wording and minor detail.
+Answer in plain text, at most 3000 characters. ${SCN_TEXT(lang, 'the summary')}`;
+/** あらすじだけを作らせる指示文（表を手で書いたとき・ストーリーか範囲を直したとき） */
+export const scenarioSynopsisPrompt = lang => `You write the synopsis of the episode that a comic writer is about to draw.
+You get the text of the episode ("Episode") and background notes ("Background"). Summarize the episode in about 800 characters,
+using the background only to explain characters and context. Answer in plain text only. ${SCN_TEXT(lang, 'the synopsis')}`;
+/** 表の案を作らせる指示文。counts はそのページ形式で使えるコマ数 */
+export function scenarioOutlinePrompt(lang, counts){
+  const L = SCENARIO_LIMITS;
+  return `You are an editor who splits one episode of a Japanese-style comic into pages.
+You get the text of the episode ("Episode") and background notes ("Background").
+Split ONLY the episode into pages. Use the background to understand characters and context, but do not make pages from it.
+
+Output ONLY this JSON. No preface, no explanation, no code fence.
+{ "pages": [ { "summary": "<what happens on this page, 1-2 sentences, at most ${L.summary} characters>", "panels": <number of panels> } ],
+  "synopsis": "<synopsis of the episode using the background, about 800 characters>" }
+
+Rules:
+- pages: 1 to ${L.rows} items in reading order.
+- panels: choose from ${counts.join(', ')}. Use more panels for busy pages and fewer for big moments.
+- ${SCN_TEXT(lang, 'every summary and the synopsis')}`;
+}
+/** 範囲と背景を渡す文。fix は前の答えの問題（作り直しのとき） */
+export const scenarioStoryMessage = (text, background, fix) => `Episode:\n<<<\n${text}\n>>>\n\nBackground:\n<<<\n${background || '(none)'}\n>>>`
+  + (fix ? `\n\nYour previous answer had these problems. Fix them and answer again:\n${fix}` : '');
+/** 1ページを組み立てさせる文（構成 AI の指示文に、あらすじ・前後の要約・演出意図の選択肢を足す）。prev・next は前後の行（無ければ null）。lang は出力の言語。
+ *  R1 の実物の確かめ（2026-11-23）で、次のページの出来事まで書く・要約を地の文に切り分ける・注記が英語で名前がローマ字、が出たので、そこを指定する */
+export function scenarioPageMessage({ synopsis, row, prev, next, panels, fix, lang = 'Japanese' }){
+  const pick = f => INTENT_CHOICES[f].map(([v, ja, en, , def]) => `${v} (${en} / ${ja}: ${def})`).join('; ');
+  return `Synopsis of the episode: ${synopsis || '(none)'}
+Previous page: ${prev ? prev.summary || '(no summary)' : '(this is the first page)'}
+THIS PAGE (write this one): ${row.summary || '(no summary)'}
+Next page: ${next ? next.summary || '(no summary)' : '(this is the last page)'}
+Write exactly ${panels} panels for this page, continuing from the previous page and leading into the next.
+Show ONLY what happens on THIS PAGE; leave the events of the next page to the next page.
+Turn it into a scene: "lines" are mainly what the characters say. Do not retell the summary as narration.
+Give each panel an "intent" object for how it is shown, with at least kind and size; omit other fields you are unsure of:
+kind: ${pick('kind')}
+size: ${pick('size')}
+angle: ${pick('angle')}
+who: names of the characters in the panel, spelled as in the synopsis (up to ${INTENT_WHO_MAX}); note: a short note in ${lang} on how to show it (up to ${INTENT_NOTE_MAX} characters)`
+    + (fix ? `\n\nYour previous answer had this problem. Fix it and answer again: ${fix}` : '');
 }

@@ -1,0 +1,145 @@
+{
+ "sword": {
+  "source": "prop_sword_20261208.glb",
+  "tris": {
+   "body": 300
+  },
+  "closed": {
+   "body": true
+  },
+  "odd_edges": {
+   "body": 0
+  },
+  "bytes": 4364,
+  "embedded": 5820,
+  "extent_units": {
+   "u": [
+    -1.026,
+    4.924
+   ],
+   "v": [
+    -0.593,
+    0.596
+   ],
+   "w": [
+    -0.206,
+    0.221
+   ]
+  }
+ },
+ "flower": {
+  "source": "prop_rose_20261208.glb",
+  "tris": {
+   "body": 168,
+   "accent": 432
+  },
+  "closed": {
+   "body": true,
+   "accent": false
+  },
+  "odd_edges": {
+   "body": 0,
+   "accent": 8
+  },
+  "bytes": 8428,
+  "embedded": 11240,
+  "extent_units": {
+   "u": [
+    -0.473,
+    2.696
+   ],
+   "v": [
+    -0.773,
+    0.821
+   ],
+   "w": [
+    -0.353,
+    0.385
+   ]
+  }
+ },
+ "book": {
+  "source": "prop_book_20261208.glb",
+  "tris": {
+   "body": 222
+  },
+  "closed": {
+   "body": true
+  },
+  "odd_edges": {
+   "body": 0
+  },
+  "bytes": 3432,
+  "embedded": 4576,
+  "extent_units": {
+   "u": [
+    -0.442,
+    0.441
+   ],
+   "v": [
+    -0.201,
+    1.051
+   ],
+   "w": [
+    -0.114,
+    0.114
+   ]
+  }
+ },
+ "bag": {
+  "source": "prop_schoolbag_20261208.glb",
+  "tris": {
+   "body": 300
+  },
+  "closed": {
+   "body": false
+  },
+  "odd_edges": {
+   "body": 8
+  },
+  "bytes": 4244,
+  "embedded": 5660,
+  "extent_units": {
+   "u": [
+    -0.007,
+    1.521
+   ],
+   "v": [
+    -0.851,
+    0.853
+   ],
+   "w": [
+    -0.175,
+    0.174
+   ]
+  }
+ },
+ "shield": {
+  "source": "prop_shield_20261208.glb",
+  "tris": {
+   "body": 298
+  },
+  "closed": {
+   "body": true
+  },
+  "odd_edges": {
+   "body": 0
+  },
+  "bytes": 4340,
+  "embedded": 5788,
+  "extent_units": {
+   "u": [
+    -1.3,
+    1.3
+   ],
+   "v": [
+    -1.299,
+    1.3
+   ],
+   "w": [
+    0.001,
+    0.409
+   ]
+  }
+ }
+}

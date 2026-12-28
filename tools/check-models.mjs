@@ -7,11 +7,10 @@
  * - 鍵の無い提供元は飛ばす
  * - 固定の名前が一覧に無ければ失敗（終了コード 1）。別名（alias）は一覧に出ない提供元があるので注意として出す
  *
- * 使い方（鍵は repo の外のファイルに置き、コマンド履歴に残さない）:
- *   set -a; . ~/.config/komacut/ai-keys.env; set +a
- *   node tools/check-models.mjs
- * ai-keys.env の中身（使う分だけ）:
- *   ANTHROPIC_API_KEY=…  OPENAI_API_KEY=…  GEMINI_API_KEY=…  XAI_API_KEY=…
+ * 使い方：鍵は repo の外のファイル（~/.config/komacut/ai-keys.env）に「名前=値」の形で1行ずつ置き、コマンド履歴に残さない。
+ *   ai-keys.env の中身（使う分だけ）: ANTHROPIC_API_KEY=…  OPENAI_API_KEY=…  GEMINI_API_KEY=…  XAI_API_KEY=…
+ *   読み込む前に「名前=値」でない行が無いかを値を出さずに確かめ、あれば読み込まずに止める。. （source）では読み込まない
+ *   （名前= の無い行は値がコマンドとして実行され、エラーの文に鍵が出る）。手順は tools/README.md の「AI設定」
  * 使い終わったら、鍵のファイルは消すか、読めるのを自分だけにしておく（chmod 600）。
  */
 import { pathToFileURL } from 'node:url';

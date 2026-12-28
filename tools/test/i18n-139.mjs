@@ -8,6 +8,10 @@
  * F. 書き出しのファイル名は komacut- で始まる（決定⑦）
  * G. AI の既定モデル（決定②）：core の AI_DEFAULTS が正本。見つからないと返ったら、その場で一覧を取って候補を出す
  * H. 公開前の確認スクリプト tools/check-models.mjs（鍵は伏せる・別名は注意・鍵の無い提供元は飛ばす）
+ * I. ネーム列（見出しのコマ数とページ数・カードの絵の有無・ページの区切り・まとめて生成の一覧）が画面の言語になる。
+ *    途中で言語を変えても、コマ割りの選択肢とまとめて生成の一覧が組み直される（Komacut #88 の公開前の直し③）
+ * J. ツールチップ（title）が7言語で訳される（ネーム列・コマの形の調整・層の一覧・素材の窓・書き出しの窓。層の不透明度は数入り）。
+ *    文言は見出しを1回だけ書く形・短い訳（2026-11-26 決定）。日本語に戻すと日本語
  * 使い方: KOMA_CHROMIUM=<chromeのパス> node tools/test/i18n-139.mjs
  */
 import fs from 'node:fs';
@@ -165,6 +169,15 @@ try {
     check(/dialogue in Korean/.test(r.ko.sys) && /Write all dialogue and fx text in Korean/.test(r.ko.sys), '韓国語の画面は台詞も擬音も韓国語で書かせる');
     check(/dialogue in French/.test(r.fr.sys) && !/like "BAM"/.test(r.fr.sys), 'フランス語の画面はフランス語（英語の擬音の例を出さない）');
     check(/dialogue in Portuguese/.test(r['pt-free']) && /panels\)/.test(r['pt-free']) && !/コマ\)/.test(r['pt-free']), 'テンプレートを選ばせるときも画面の言語。一覧に日本語の単位を混ぜない', r['pt-free'].slice(0, 80));
+    // 台詞に話し手の名前を書かせない・吹き出し1つに1人。コマ割りを保つ型・選ばせる型・シナリオのページの組み立て（fix）の全部に入る
+    const rule = await page.evaluate(() => {
+      const o = [];
+      for (const l of ['ja', 'en', 'ko']) for (const keep of [true, false]) { setLang(l); AI.cfg.keepTpl = keep; o.push([l, keep, planSystemPrompt().includes(PLAN_LINE_RULE[l === 'ja' ? 'ja' : 'en'])]); }
+      for (const l of ['ja', 'en']) { setLang(l); o.push([l, 'fix', planSystemPrompt({ tpl: state.tpl, n: state.panels.length }).includes(PLAN_LINE_RULE[l])]); }
+      AI.cfg.keepTpl = true; setLang('ja');
+      return { o, ja: /話し手の名前を書かず/.test(PLAN_LINE_RULE.ja) && /1人のセリフだけ/.test(PLAN_LINE_RULE.ja), en: /speaker's name/.test(PLAN_LINE_RULE.en) && /one speaker's words only/.test(PLAN_LINE_RULE.en) && !/[\u3040-\u30ff\u4e00-\u9fff]/.test(PLAN_LINE_RULE.en) };
+    });
+    check(rule.o.every(x => x[2]) && rule.ja && rule.en, '構成AIの指示に「台詞に話し手の名前を書かない（話し手は speaker）・吹き出し1つに1人」（全部の型。英語の型に日本語を混ぜない）', JSON.stringify(rule));
     // API の action:plan も画面と同じ前置きを使う
     let sent = null;
     await page.route('https://ai.test/v1/chat/completions', async route => {
@@ -262,7 +275,7 @@ try {
                    image: Object.fromEntries(Object.entries(AI_DEFAULTS.image).map(([k, v]) => [k, v.model])) };
     check(JSON.stringify({ text: d.text, image: d.image }) === JSON.stringify(want), '画面の既定モデルは core の AI_DEFAULTS', JSON.stringify(d));
     check(want.text.xai === 'grok-latest' && want.text.google === 'gemini-flash-latest' && want.image.xai === 'grok-imagine-image', '別名のあるところは別名');
-    check(want.text.anthropic === 'claude-sonnet-5' && want.text.openai === 'gpt-6-astra' && want.image.openai === 'gpt-image-2.5-flare' && want.image.google === 'gemini-3.1-flash-image', '別名の無いところは決めた固定の名前');
+    check(want.text.anthropic === 'claude-sonnet-5' && want.text.openai === 'gpt-6-astra' && want.image.openai === 'gpt-image-2.5-flare' && want.image.google === 'gemini-nano-banana-3', '別名の無いところは決めた固定の名前');
 
     // 見つからないと返ったら、その場で一覧を取り、候補を出す
     let listCalls = 0;
@@ -291,6 +304,83 @@ try {
     const before = listCalls;
     const r3 = await page.evaluate(async () => { let msg = ''; try { await callText('s', 'u'); } catch (e) { msg = e.message; } return msg; });
     check(/^401/.test(r3) && listCalls === before, '鍵の誤りなどでは一覧を取りに行かない', r3);
+    check(errs.length === 0, 'ページエラーなし', errs.join(' / '));
+    await ctx.close();
+  }
+  console.log('--- I. ネーム列の文言 ---');
+  {
+    const { ctx, page, errs } = await open();
+    const look = () => page.evaluate(() => {
+      const sec = document.getElementById('ai-namelist'), jp = [];
+      const w = document.createTreeWalker(sec, NodeFilter.SHOW_TEXT); let n;
+      while ((n = w.nextNode())) { const v = n.nodeValue.trim(); if (v && /[ぁ-ゖァ-ヺ一-龠]/.test(v) && !n.parentElement.closest('textarea')) jp.push(v); }
+      return { count: document.getElementById('ai-name-count').textContent, status: [...document.querySelectorAll('#ai-cards .ai-status')].map(e => e.textContent),
+        pages: [...document.querySelectorAll('#ai-cards .aipagediv > span:first-child')].map(e => e.textContent),
+        batch: [...document.querySelectorAll('#batch-list div')].map(e => e.textContent), keep: document.getElementById('ai-keeptpl').textContent, jp };
+    });
+    const png = await tiny(page);
+    await page.evaluate(async png => {
+      await KomaAPI.call('project', { action: 'ui', names: true });
+      await KomaAPI.call('pages', { action: 'add' });
+      await KomaAPI.call('pages', { action: 'goto', index: 1 });
+      await KomaAPI.call('setPanel', { panelId: state.panels[0].id, imageDataUrl: png });
+      await KomaAPI.call('setPanel', { panelId: state.panels[1].id, prompt: 'a cat' });
+      render();
+    }, png);
+    await page.waitForTimeout(200);
+    await page.evaluate(() => setLang('en'));   // カードを日本語で組んだあとに変える（組み直されること）
+    await page.waitForTimeout(200);
+    const en = await look();
+    check(en.count === 'Panels 8 / Pages 2', '見出しのコマ数とページ数', en.count);
+    check(en.status[0] === 'Has art' && en.status.slice(1).every(x => x === 'No art'), 'カードの絵の有無', en.status.join(','));
+    check(en.pages.join(',') === 'Page 1,Page 2', 'ページの区切り', en.pages.join(','));
+    check(en.batch.join(',') === 'Panel 1 (has art),Panel 2,Panel 3 (no prompt),Panel 4 (no prompt)', 'まとめて生成の一覧', en.batch.join(','));
+    check(/^Keep the current layout \(4-panel vertical, even \/ 4 panels\)$/.test(en.keep), '途中で変えても、コマ割りの選択肢は組み直す', en.keep);
+    check(en.jp.length === 0, 'ネーム列に日本語の文字が残らない', en.jp.join(' / '));
+    const gen = await page.evaluate(() => {
+      const g = [GEN.panel, GEN.panelId], b = { ...batchGen }, out = [];
+      GEN.panel = true; GEN.panelId = 1; out.push(aiStatusText(0, 1).txt); GEN.panel = g[0]; GEN.panelId = g[1];
+      Object.assign(batchGen, { running: true, currentId: state.panels[2].id, pageId: state.pages[0].id, current: 2, total: 3 }); out.push(aiStatusText(0, 2).txt); Object.assign(batchGen, b);
+      setLang('fr'); out.push(aiStatusText(0, 1).txt, document.getElementById('ai-name-count').textContent); return out;
+    });
+    check(gen.join(',') === 'Generating…,Generating 2/3,Sans image,Cases 8 / Pages 2', '生成中の表示とほかの言語', gen.join(','));
+    await page.evaluate(() => setLang('ja'));
+    const ja = await look();
+    check(ja.count === '8コマ / 2ページ' && ja.status[0] === '絵あり' && ja.status[1] === '絵なし' && ja.pages[0] === 'ページ 1' && ja.batch[0] === 'コマ 1（画像あり）', '日本語に戻すと日本語', JSON.stringify([ja.count, ja.status[1], ja.pages[0], ja.batch[0]]));
+    check(errs.length === 0, 'ページエラーなし', errs.join(' / '));
+    await ctx.close();
+  }
+  console.log('--- J. ツールチップ ---');
+  {
+    const J = JSON.stringify;
+    const { ctx, page, errs } = await open();
+    const png = await tiny(page);
+    // ツールチップの出る状態を作る：ネーム列・コマの絵の層・素材ストック・素材の選び窓・書き出しの窓
+    await page.evaluate(async png => {
+      await KomaAPI.call('project', { action: 'ui', names: true });
+      await KomaAPI.call('setPanel', { panelId: state.panels[0].id, imageDataUrl: png });
+      await KomaAPI.call('assets', { action: 'add', src: png });
+      state.sel = { kind: 'panel', i: 0 }; syncInspector(); render(); renderStock(); openStockPicker(); openExportModal();
+    }, png);
+    const titles = re => page.evaluate(re => [...new Set([...document.querySelectorAll('[title]')].map(e => e.getAttribute('title')).filter(v => new RegExp(re).test(v)))], re);
+    const ja = await titles('[ぁ-ゖァ-ヺ一-龠]');
+    const keys = ['書き出しを開きます', '戻す (Esc)', '読み順を自動／手動で切り替える（§9-1）', '下へ', '表示/非表示', '不透明度 100%', '1%上げる', 'このコマに足します', '選択中のコマに入れます'];
+    check(keys.every(k => ja.includes(k)), '日本語の画面：ツールチップの出る状態を作れた', J(keys.filter(k => !ja.includes(k))));
+    const left = {};
+    for (const l of ['en', 'zh-TW', 'zh-CN', 'ko', 'fr', 'es', 'pt']) {
+      await page.evaluate(l => setLang(l), l);
+      await page.waitForTimeout(150);   // 動的に描いた所は、DOM の見張りが次の描画で訳す
+      left[l] = await titles(l.startsWith('zh') ? '[ぁ-ゖァ-ヺ]' : '[ぁ-ゖァ-ヺ一-龠]');
+    }
+    check(Object.values(left).every(a => !a.length), '7言語で、日本語のまま残るツールチップが無い', J(left));
+    const en = await page.evaluate(() => { setLang('en'); return [...document.querySelectorAll('[title]')].map(e => e.getAttribute('title')); });
+    check(en.includes('Opacity 100%') && en.includes('Open export') && en.includes('Snap on/off'), '英語の例（数入りの不透明度も）', J(en.filter(v => /Opacity|export|Snap/.test(v))));
+    await page.evaluate(() => setLang('ja'));
+    await page.waitForTimeout(150);
+    const back = await titles('[ぁ-ゖァ-ヺ一-龠]');
+    check(keys.every(k => back.includes(k)), '日本語に戻すと日本語', J(keys.filter(k => !back.includes(k))));
+    const rows = await page.evaluate(ks => I18N_ROWS.filter(r => ks.includes(r.split('|')[0])).map(r => r.split('|').length), [...keys.filter(k => k !== '不透明度 100%'), '不透明度 {n}%']);
+    check(rows.length === keys.length && rows.every(n => n === 8), '文言は見出しを1回だけ書く形（8つに分かれる）', J(rows));
     check(errs.length === 0, 'ページエラーなし', errs.join(' / '));
     await ctx.close();
   }

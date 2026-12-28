@@ -157,7 +157,7 @@ setPanel / reshapePanel / balloon / figure / applyPlan / applySpec /
 export / undo / project / aiStatus / assets / log）。一覧の正本は `tools/test/lib/verbs.mjs`。
 以前は20個で上限に達していたため、同じ対象を扱う命令を統合して枠を空けた
 （`addBalloon` / `setBalloon` / `deleteBalloon` → `balloon` の action、`aiModels` → `aiStatus` の action:"models"）。
-空いた枠の1つを人形の `figure`（#76）に使った。
+空いた枠の1つを人形の `figure` に使った。
 新設は、このように統合で枠を空けた場合に限る。ふだんは既存の動詞に action や任意引数を足すこと。
 旧名で呼ぶと `RENAMED_COMMAND` が返り、`error.renamedTo` に新しい名前と渡し方が入る。
 

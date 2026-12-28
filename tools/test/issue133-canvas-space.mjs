@@ -1,4 +1,5 @@
-/** Issue #133: compact edit controls and optional page strip auto-hide. */
+/** Issue #133: compact edit controls and optional page strip auto-hide.
+ * 証跡：KOMA_ISSUE133_EVIDENCE=<フォルダ> のときだけ、そのフォルダに画面写真（expanded.png・collapsed.png）を書く（作業コピーのファイルは書き換えない）。 */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -7,6 +8,8 @@ import { collectPageErrors } from './lib/page-errors.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 const studio=process.env.KOMA_STUDIO || path.join(root,'studio.html');
+const EVID=process.env.KOMA_ISSUE133_EVIDENCE || '';
+if(EVID) fs.mkdirSync(EVID,{recursive:true});
 const chrome=[process.env.KOMA_CHROMIUM,'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',chromium.executablePath()]
   .filter(Boolean).find(file=>fs.existsSync(file));
 if(!chrome) throw new Error('Chromium is unavailable');
@@ -68,16 +71,16 @@ try{
   check(enabled.ok && enabled.pagesAutoHide && enabled.pagesVisible &&
     await page.locator('#pagestrip-auto').isChecked(),
     'API enables the same auto-hide setting as the checkbox');
-  if(process.env.KOMA_ISSUE133_EVIDENCE)
-    await page.screenshot({path:path.join(root,'docs/evidence/issue133/expanded.png')});
+  if(EVID)
+    await page.screenshot({path:path.join(EVID,'expanded.png')});
   await page.mouse.move(960,400);
   await page.waitForTimeout(4300);
   const hidden=await layout();
   check(hidden.strip.h===24 && hidden.stage.h>before.stage.h+80 &&
     await page.locator('#pagestrip-reveal').isVisible(),
     'after four seconds the strip shrinks and the canvas gains height',JSON.stringify(hidden.strip));
-  if(process.env.KOMA_ISSUE133_EVIDENCE)
-    await page.screenshot({path:path.join(root,'docs/evidence/issue133/collapsed.png')});
+  if(EVID)
+    await page.screenshot({path:path.join(EVID,'collapsed.png')});
   await page.evaluate(()=>setPagesPos('top'));
   const top=await layout();
   check(top.strip.h===24 && top.strip.y<top.main.y,

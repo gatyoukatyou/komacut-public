@@ -34,7 +34,7 @@ const pxAt = (px, x, y) => [px[(y * W + x) * 4], px[(y * W + x) * 4 + 1], px[(y 
 const ink = (px) => { let n = 0; for (let i = 3; i < px.length; i += 4) if (px[i] > 0) n++; return n; };
 const line = (tool, tip, extra = {}) => ({ tool, points: [[10, 10], [80, 80]], color: '#ff0000', widthPx: 10, tip, ...extra });
 
-// 変更前（PR #56 時点）のラスタライザ。round/flat/erase/fill の画素が一致することを直接確かめる
+// 変更前（ペン先・道具を足す前）のラスタライザ。round/flat/erase/fill の画素が一致することを直接確かめる
 function oldRaster(pixels, w, h, ops){
   const hex2 = s => parseInt(s, 16);
   const stamp = (cx, cy, wd, tip, apply) => {

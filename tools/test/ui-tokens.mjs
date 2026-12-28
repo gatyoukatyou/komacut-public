@@ -54,12 +54,12 @@ console.log('--- A. ソース静的検査 ---');
     .map(m => m[1] || m[2] || m[3]).filter(rawColor);
   check(jsStyle.length === 0, 'JS が要素に付ける色も直書きしない（CSS の変数かクラスを使う）', jsStyle.slice(0, 3).join(' / '));
   // キャンバスには CSS の変数が効かない。画面の目印の色は CANVAS_UI にまとめ、直書きは作品の絵を描く関数だけに許す
-  const ART = ['drawBg', 'drawPdfNomble', 'framesZipBlob'];
+  const ART = ['drawBg', 'drawPdfNomble', 'framesZipBlob', 'colorKitZip'];   // colorKitZip：彩色用のコマの形のマスク（白黒）
   const fnAt = pos => { let name = ''; for (const m of tpl.slice(0, pos).matchAll(/^(?:async )?function (\w+)/gm)) name = m[1]; return name; };
   const canvasRaw = [...tpl.matchAll(/(?:fillStyle|strokeStyle|shadowColor)\s*=\s*([^;\n]+)/g)]
     .filter(m => rawColor(m[1])).map(m => ({ fn: fnAt(m.index), v: m[1].trim() }));
   const badCanvas = canvasRaw.filter(x => !ART.includes(x.fn));
-  check(badCanvas.length === 0 && canvasRaw.length > 0, 'キャンバスの色の直書きは作品の絵（トーン・ノンブル・枠の型抜き）だけ。画面の目印は CANVAS_UI',
+  check(badCanvas.length === 0 && canvasRaw.length > 0, 'キャンバスの色の直書きは作品の絵（トーン・ノンブル・枠の型抜き・彩色用のマスク）だけ。画面の目印は CANVAS_UI',
     badCanvas.map(x => `${x.fn}: ${x.v}`).slice(0, 5).join(' / '));
 }
 

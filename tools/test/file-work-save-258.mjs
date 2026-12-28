@@ -193,10 +193,15 @@ try {
     check(opened.ok && opened.texts.includes('B-1回目') && f1 === s1.doc, '書いた中身は、そのまま作品として開ける（project save と同じ）', JSON.stringify(opened));
     await chk.close();
     // 以後の変更は、そのファイルへ自動で書く（保存先は聞き直さない）
+    // 変更の直後の表示は、自動保存（1.5秒後）が済むと「保存済み」に変わる。直後に1回だけ見ると、通しの途中で動きが1.5秒止まったときに落ちる。
+    // 状態の帯の文字と「保存」の点の移り変わりを記録しておき、自動保存が済んでから見る
+    await page.evaluate(() => { const sb = document.getElementById('sb-save'), hd = document.getElementById('hd-save'); const seen = window.__saveUI = { sb: [], dot: [] };
+      window.__saveObs = new MutationObserver(rs => { for (const r of rs) { if (r.target === hd) seen.dot.push(r.oldValue || ''); else for (const n of r.addedNodes) seen.sb.push(n.textContent); } });
+      window.__saveObs.observe(sb, { childList: true }); window.__saveObs.observe(hd, { attributes: true, attributeFilter: ['class'], attributeOldValue: true }); });
     await addText(page, 'B-2回目');
-    const mid = await ui(page);
-    check(mid.sb === '自動保存中：' + name1 && !mid.dot, '変更の直後は「自動保存中：ファイル名」（点は出さない）', mid.sb);
     await waitFor(page, () => __fs.writes === 2);
+    const mid = await page.evaluate(() => { window.__saveObs.disconnect(); const s = window.__saveUI; s.dot.push(document.getElementById('hd-save').className); return s; });
+    check(mid.sb[0] === '自動保存中：' + name1 && !mid.dot.some(c => /(^|\s)unsaved(\s|$)/.test(c)), '変更の直後は「自動保存中：ファイル名」（点は出さない）', JSON.stringify(mid));
     const r2 = await page.evaluate(n => ({ picks: __fs.picks.length, has: /B-2回目/.test(__fs.files[n]) }), name1);
     await waitFor(page, () => /^保存済み/.test(document.getElementById('sb-save').textContent));
     check(r2.picks === 1 && r2.has, '以後の自動保存（1.5秒のまとめ書き）は、選んだファイルへ上書きする', JSON.stringify(r2));

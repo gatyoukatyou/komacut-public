@@ -1,8 +1,10 @@
 name: test
 
-# 全試験を回す。push と pull request のたびに動く
+# 全試験を回す。main への push と、pull request のたびに動く
+# （外の人の pull request でも秘密の情報は渡らない：pull_request で動き、鍵は読むだけ）
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -15,10 +17,12 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false   # 試験は push しないので、鍵を作業コピーに残さない
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
 
       - uses: actions/setup-python@v5
         with:
@@ -75,6 +79,9 @@ jobs:
           # 各試験は KOMA_CHROMIUM か /opt/pw-browsers/... を見る。Playwright の実体を渡す
           export KOMA_CHROMIUM="$(node -e "console.log(require('playwright').chromium.executablePath())")"
           echo "chromium: $KOMA_CHROMIUM"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            printf '### 時間の目安（NOTE）\n\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
           pass=0; skip=0; fail=0; failed=""
           for f in test/*.mjs; do
             case "$f" in */make-evidence.mjs) continue;; esac   # 試験ではなく画像生成
@@ -89,4 +96,7 @@ jobs:
           done
           echo "======================="
           echo "PASS=$pass SKIP=$skip FAIL=$fail $failed"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            printf '\n### 集計\n\n`PASS=%s SKIP=%s FAIL=%s%s`\n' "$pass" "$skip" "$fail" "$failed" >> "$GITHUB_STEP_SUMMARY"
+          fi
           [ $fail -eq 0 ]

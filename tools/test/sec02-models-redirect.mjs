@@ -1,4 +1,4 @@
-/** SEC-02（監査 PR #171）：モデル一覧の取得（core の listModels）は、鍵を持ったまま転送先へ付いていかない。
+/** SEC-02（セキュリティ監査）：モデル一覧の取得（core の listModels）は、鍵を持ったまま転送先へ付いていかない。
  *  A. 接続先が別の場所へ転送（302）しても、転送先へは1回も届かず、鍵も届かない。失敗は ok:false で返る
  *     （Anthropic の x-api-key・OpenAI 互換の authorization・Google の URL の key の3形式）
  *  B. 応答が返らない・本文が終わらない接続先は、決めた時間で打ち切って TIMEOUT を返す
