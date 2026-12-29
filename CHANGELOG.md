@@ -4,7 +4,7 @@ Komacut の利用者に届けた版の記録です。新しい版が上にあり
 
 [English](#english)
 
-## 1.2.0（公開日：2026年12月28日）
+## 1.2.0（公開日：2026年12月29日）
 
 Komacut 1.2.0 を公開しました。これまでの β 版（0.1.0-beta.27）の次の版で、ここから正式版になります（画面の「β」の札は出なくなります）。
 
@@ -70,7 +70,7 @@ AI を使う機能（シナリオの表の案と組み立て、構成AI、画像
 
 A record of the versions delivered to Komacut users. The newest version is at the top.
 
-## 1.2.0 (release date: December 28, 2026)
+## 1.2.0 (release date: December 29, 2026)
 
 Komacut 1.2.0 is here. It follows the beta (0.1.0-beta.27) and is the first official release (the "β" badge no longer appears).
 
