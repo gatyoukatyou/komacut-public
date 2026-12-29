@@ -27,7 +27,7 @@ const check = (ok, name, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
 // ---- A. core tables (Node) ----
 {
   check(TONES.some((t) => t[0] === 'gradT'), 'TONES has gradT');
-  check(TONES.length === 18, 'TONES count 18', String(TONES.length));
+  check(TONES.length === 19, 'TONES count 19', String(TONES.length));
   const base = TONE_GROUPS.find((g) => g[0] === '地色');
   check(!!base && base[1].join(',').includes('grad,gradT'), 'gradT next to grad in base group', base && base[1].join(','));
   check(TONES.find((t) => t[0] === 'gradT')[1] === 'グラデ（上が濃い）', 'gradT label');

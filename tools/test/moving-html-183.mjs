@@ -91,7 +91,7 @@ try {
     await KomaAPI.call('setPanel', { panelId:ids[5], bg:'dotM' });
     await KomaAPI.call('setPanel', { panelId:ids[5], imageDataUrl:mk(900, 900, '#c6f'), clipImage:false, scale:115 });   // 枠からはみ出す絵（動かす所から離れたコマ）
     const bl = await KomaAPI.call('balloon', { action:'add', panelId:ids[0], type:'bubble', text:'見えた？' });
-    await KomaAPI.call('figure', { action:'add', panelId:ids[3], pose:'walk' });
+    await KomaAPI.call('figure', { action:'add', panelId:ids[3], preset:'walk' });
     await KomaAPI.call('setPage', { title:'動くコマ', showTitle:true, frameStyle:fs2, radius:rad });
     return { ids, balloon:bl.balloonId };
   }, [frameStyle, radius]);

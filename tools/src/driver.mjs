@@ -9,7 +9,7 @@ import { chromium } from 'playwright';
 import path from 'node:path';
 import fs from 'node:fs';
 import url from 'node:url';
-import { checkInputSize, IMAGE_LIMITS, INPUT_LIMITS } from '../../src/core.mjs';
+import { checkInputSize, IMAGE_LIMITS, INPUT_LIMITS, POSE_PACK_LIMITS } from '../../src/core.mjs';
 import { checkOutPath, writeOut } from './outpath.mjs';
 
 /** 起きるはずのない失敗を黙って捨てない（#139 の7）。MCP では標準出力が通信路なので、標準エラーに出す */
@@ -143,6 +143,12 @@ export class StudioDriver {
   }
 
   async call(verb, args, opts) {
+    // ポーズパックのファイル（figure packs の packPath）。読んで中身を渡す（MCP・CLI 共通）
+    if (verb === 'figure' && args && args.packPath !== undefined) {
+      const { packPath, ...rest } = args, r = posePackFile(packPath);
+      if (!r.ok) return r;
+      args = { ...rest, pack: r.pack };
+    }
     // 大きすぎる入力は、ブラウザへ渡す前に断る（MCP・CLI 共通の入口。#26 H-9）
     const size = checkInputSize(args);
     if (!size.ok) return size;
@@ -168,29 +174,39 @@ export class StudioDriver {
 
   /** ローカルの画像ファイルをコマに入れる（data URL を会話に載せずに済む） */
   async setPanelImageFile(panelId, filePath, extra = {}) {
-    const abs = path.resolve(filePath);
-    if (!fs.existsSync(abs)) return err('FILE_NOT_FOUND', `ファイルがありません: ${abs}`, '相対パスは実行時のカレントディレクトリから解決されます');
-    const ext = path.extname(abs).slice(1).toLowerCase();
-    const mime = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', apng: 'image/apng' }[ext];
-    if (!mime) return err('BAD_FORMAT', `対応していない形式です: .${ext}`, 'png / jpg / gif / webp / apng が使えます');
-    // 丸ごと読む前に大きさで断る（SEC-03。中身の形式・幅と高さ・画素数は、画面の側の共通の検査が見る）
-    const bytes = fs.statSync(abs).size;
-    if (bytes > IMAGE_LIMITS.maxBytes)
-      return err('IMAGE_TOO_LARGE', `画像のファイルが大きすぎます（${(bytes/1024/1024).toFixed(1)}MB。上限 ${(IMAGE_LIMITS.maxBytes/1024/1024).toFixed(1)}MB）`, '画像を縮小するか圧縮してから入れてください');
-    const dataUrl = `data:${mime};base64,` + fs.readFileSync(abs).toString('base64');
-    return this.call('setPanel', { panelId, imageDataUrl: dataUrl, ...extra });
+    const r = imageFileDataUrl(filePath);
+    if (!r.ok) return r;
+    return this.call('setPanel', { panelId, imageDataUrl: r.dataUrl, ...extra });
+  }
+
+  /** 塗った絵のファイルを戻す（彩色の往復。setPanel の colorKit）。guide は札のオブジェクトか guide.json のパス */
+  async colorKitFile(imagePath, guide, { panelId, blend, fit } = {}) {
+    const r = imageFileDataUrl(imagePath);
+    if (!r.ok) return r;
+    if (typeof guide === 'string' && !guide.trim().startsWith('{')) {
+      // 札は操作層に文字列で渡すので、文字列1つの上限（INPUT_LIMITS.strChars）を超えるファイルは読まずに断る
+      const g = readFileBounded(guide, INPUT_LIMITS.strChars, b => err('GUIDE_TOO_LARGE',
+        `guide.json が大きすぎます（${Math.ceil(b / 1024)}KiB。上限 ${Math.floor(INPUT_LIMITS.strChars / 1024)}KiB）`, '彩色用に書き出した ZIP の guide.json を、そのまま渡してください'));
+      if (!g.ok) return g;
+      guide = g.buf.toString('utf8');
+    }
+    return this.call('setPanel', { ...(panelId !== undefined ? { panelId } : {}), colorKit: { guide, imageDataUrl: r.dataUrl,
+      ...(blend !== undefined ? { blend } : {}), ...(fit !== undefined ? { fit } : {}) } });
   }
 
   /** 書き出してファイルに保存する（全 what 対応。inline の data URL を落とす） */
   async exportTo(what, outPath, pages, nomble) {
     const extra = {};
     let overwrite = false;
-    // 3つ目に {pages, nomble, moving, motion, overwrite} をまとめて渡せる（キーがあればこの形。値が undefined のものは渡さない）
-    if (pages && typeof pages === 'object' && !Array.isArray(pages) && ['pages', 'nomble', 'moving', 'motion', 'overwrite'].some(k => k in pages)) {
+    // 3つ目に {pages, nomble, moving, motion, panelId, scale, aspect, overwrite} をまとめて渡せる（キーがあればこの形。値が undefined のものは渡さない）
+    if (pages && typeof pages === 'object' && !Array.isArray(pages) && ['pages', 'nomble', 'moving', 'motion', 'panelId', 'scale', 'aspect', 'overwrite'].some(k => k in pages)) {
       if (pages.pages !== undefined) extra.pages = pages.pages;
       if (pages.nomble !== undefined) extra.nomble = pages.nomble;
       if (pages.moving !== undefined) extra.moving = pages.moving;
       if (pages.motion !== undefined) extra.motion = pages.motion;
+      if (pages.panelId !== undefined) extra.panelId = pages.panelId;   // colorkit（彩色の往復）
+      if (pages.scale !== undefined) extra.scale = pages.scale;
+      if (pages.aspect !== undefined) extra.aspect = pages.aspect;
       overwrite = pages.overwrite === true;
     } else {
       if (pages !== undefined) extra.pages = pages;
@@ -207,7 +223,7 @@ export class StudioDriver {
     const changed = writeOut(outPath, Buffer.from(res.dataUrl.slice(comma + 1), 'base64'), { overwrite });
     if (changed) return changed;
     return { ok: true, what, bytes: res.bytes, mime: res.mime, file: path.resolve(outPath),
-             ...(res.count !== undefined ? { count: res.count } : {}) };
+             ...(res.count !== undefined ? { count: res.count } : {}), ...(res.guide ? { guide: res.guide } : {}) };
   }
 
   /** 素材ストック全体をZIPで保存する（会話に載せない。assets zip の outPath 相当） */
@@ -311,11 +327,66 @@ export const MUTATING = new Set([
 const READONLY_ASSETS = new Set(['list', 'export', 'refs', 'zip']);
 
 /** 保存が必要な呼び出しか（動詞＋引数の粒度で判定） */
+/** 画像ファイルを data URL にする。丸ごと読む前に大きさで断る（SEC-03。中身の形式・幅と高さ・画素数は、画面の側の共通の検査が見る） */
+/** ポーズパックの JSON ファイルを読む。大きさは読む前に見る。文字列のまま渡すと文字列1つの上限に当たるので、オブジェクトにして渡す */
+function posePackFile(filePath) {
+  if (typeof filePath !== 'string' || !filePath) return err('BAD_POSE_PACK', 'packPath はファイルのパスです', '');
+  const f = readFileBounded(filePath, POSE_PACK_LIMITS.bytes, b => err('POSE_PACK_TOO_LARGE',
+    `ポーズパックが大きすぎます（${Math.ceil(b / 1024)}KiB。上限 ${POSE_PACK_LIMITS.bytes / 1024}KiB）`, 'パックを分けてください'));
+  if (!f.ok) return f;
+  try { return { ok: true, pack: JSON.parse(f.buf.toString('utf8')) }; }
+  catch (_) { return err('BAD_POSE_PACK', 'JSON として読めません', 'ポーズパックの JSON ファイルを渡してください'); }
+}
+
+function imageFileDataUrl(filePath) {
+  const abs = path.resolve(filePath);
+  if (!fs.existsSync(abs)) return err('FILE_NOT_FOUND', `ファイルがありません: ${abs}`, '相対パスは実行時のカレントディレクトリから解決されます');
+  const ext = path.extname(abs).slice(1).toLowerCase();
+  const mime = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', apng: 'image/apng' }[ext];
+  if (!mime) return err('BAD_FORMAT', `対応していない形式です: .${ext}`, 'png / jpg / gif / webp / apng が使えます');
+  const f = readFileBounded(abs, IMAGE_LIMITS.maxBytes, b => err('IMAGE_TOO_LARGE',
+    `画像のファイルが大きすぎます（${(b/1024/1024).toFixed(1)}MB。上限 ${(IMAGE_LIMITS.maxBytes/1024/1024).toFixed(1)}MB）`, '画像を縮小するか圧縮してから入れてください'));
+  if (!f.ok) return f;
+  return { ok: true, dataUrl: `data:${mime};base64,` + f.buf.toString('base64') };
+}
+
+/** パスで渡されたファイルを、上限までしか読まない（画像・ポーズパック・彩色の札で共通）。
+ * 読む前に、ふつうのファイルか（フォルダ・FIFO などは NOT_A_FILE）と大きさ（tooLarge(バイト数) の返すエラー）を見る。
+ * 開いたあとも、ふつうのファイルかを見直し、読んだ量が上限を超えたらそこで止める（見てから読むまでに差し替えられても、上限より多くは読まない）。
+ * 断ったときは何も読んでいないので、作品は変わらない */
+function readFileBounded(filePath, maxBytes, tooLarge) {
+  if (typeof filePath !== 'string' || !filePath) return err('FILE_NOT_FOUND', 'ファイルのパスがありません', 'ファイルのパスを渡してください');
+  const abs = path.resolve(filePath);
+  const notFile = () => err('NOT_A_FILE', `ふつうのファイルではありません: ${abs}`, 'フォルダや特殊なファイルは読めません。ファイルのパスを渡してください');
+  let st;
+  try { st = fs.statSync(abs); } catch (_) { return err('FILE_NOT_FOUND', `ファイルがありません: ${abs}`, '相対パスは実行時のカレントディレクトリから解決されます'); }
+  if (!st.isFile()) return notFile();
+  if (st.size > maxBytes) return tooLarge(st.size);
+  let fd;
+  try {
+    fd = fs.openSync(abs, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));   // FIFO に差し替えられても待ち続けない
+    if (!fs.fstatSync(fd).isFile()) return notFile();
+    const chunk = Buffer.alloc(64 * 1024), parts = [];
+    let n = 0, k;
+    while ((k = fs.readSync(fd, chunk, 0, chunk.length, null)) > 0) {
+      n += k;
+      if (n > maxBytes) return tooLarge(n);
+      parts.push(Buffer.from(chunk.subarray(0, k)));
+    }
+    return { ok: true, abs, buf: Buffer.concat(parts, n) };
+  } catch (e) {
+    return err('READ_FAILED', `ファイルを読めません: ${abs}`, String((e && e.message) || e));
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
 export function isMutating(verb, args) {
   if (!MUTATING.has(verb)) return false;
   if (verb === 'project' && args?.action === 'ui') return false;
   // Round 3-A: assets は list/export/refs を読むだけ。generate/add/delete 等は dirty
   if (verb === 'assets' && READONLY_ASSETS.has(args?.action || 'list')) return false;
+  if (verb === 'figure' && args?.action === 'packs' && (args.op || 'list') === 'list') return false;   // ポーズパックの一覧は読むだけ
   return true;
 }
 

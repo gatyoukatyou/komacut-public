@@ -53,6 +53,21 @@ function mockUpstream(){
   return { srv, hits };
 }
 
+// 1コマ目に吹き出しを足して選び、ネームの列を開いて、そのカードの部品が見えているかを返す
+async function nameCard(page){
+  return page.evaluate(async () => {
+    await KomaAPI.call('balloon', { action: 'add', panelId: state.panels[0].id, type: 'bubble', text: 'お母さん' });
+    state.sel = { kind: 'panel', i: 0 };
+    if (!document.body.classList.contains('names-open')) document.getElementById('btn-names').click();
+    syncInspector(); render();
+    await new Promise(r => setTimeout(r, 300));
+    const c = document.querySelector('#ai-cards .aicard.on'), seen = q => { const e = c && c.querySelector(q); return !!e && e.getClientRects().length > 0; };
+    const spk = c.querySelector('.ai-spk'), line = c.querySelector('.ai-line'), bg = e => getComputedStyle(e).backgroundColor;
+    return { gen: seen('[data-act="gen"]'), stock: seen('[data-act="stock"]'), pick: seen('[data-act="pick"]'),
+      spkBg: bg(spk), lineBg: bg(line), spkW: Math.round(spk.offsetWidth), lineW: Math.round(line.offsetWidth) };
+  });
+}
+
 const browser = await chromium.launch({ executablePath: CHROME });
 let staticSrv = null, relaySrv = null, mock = null;
 try {
@@ -92,6 +107,15 @@ try {
       aiOnly: [...document.querySelectorAll('[data-ai-only]')].filter(e => getComputedStyle(e).display !== 'none').map(e => e.id || e.tagName),
       aiOnlyCount: document.querySelectorAll('[data-ai-only]').length }));
     check(env.noRelay && env.aiOnlyCount > 0 && env.aiOnly.length === 0, '配布サイト版はAIのUIと入口を出さない', JSON.stringify(env));
+
+    // スマホのメニューの案内は、公開サイト版でもそのまま出る。「PC の画面なら AI の生成を使える」と読める文にしない
+    const phoneNote = await page.evaluate(() => { const e = [...document.querySelectorAll('#phone-menu .hint')], o = ['ja', 'en', 'zh-TW', 'zh-CN', 'ko', 'fr', 'es', 'pt'].map(l => { setLang(l); return e.map(x => x.textContent).join(' '); }); setLang('ja'); return o; });
+    check(new Set(phoneNote).size === 8 && phoneNote.every(x => x.trim() && !/AI|IA(?![a-z])/.test(x)), 'スマホの案内に、公開サイト版で使えない AI の生成を書かない（8言語）', JSON.stringify(phoneNote.map(x => x.slice(0, 40))));
+
+    // ネームのカードは選んだコマごとに作り直す部品なので、選んだ状態で見る
+    const card = await nameCard(page);
+    check(card.gen === false && card.stock && card.pick, 'ネームのカードにも「AIで生成」を出さない（素材・画像のボタンは出す）', JSON.stringify(card));
+    check(card.spkBg === card.lineBg && card.spkW < card.lineW, '話し手の欄は台詞の欄と同じ地の色で、台詞の欄より狭い', JSON.stringify(card));
 
     const r = await page.evaluate(async () => {
       const a = await KomaAPI.call('aiStatus', { action: 'models' });
@@ -160,6 +184,8 @@ try {
     await page.waitForTimeout(300);
     const env = await page.evaluate(() => ({ noRelay: document.body.classList.contains('no-relay') }));
     check(!env.noRelay, 'file:// は配布サイト版ではない（AI UIを出す）', JSON.stringify(env));
+    const card = await nameCard(page);
+    check(card.gen === true, 'file:// ではネームのカードに「AIで生成」を出す', JSON.stringify(card));
     const r = await page.evaluate(async (base) => {
       await KomaAPI.call('aiStatus', { action: 'set', which: 'text', provider: 'compatible', apiKey: 'sk-file-test', base, model: 'm' });
       const a = await KomaAPI.call('aiStatus', { action: 'models' });

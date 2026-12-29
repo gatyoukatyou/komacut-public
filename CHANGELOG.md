@@ -1,0 +1,131 @@
+# 変更の記録 / Changelog
+
+Komacut の利用者に届けた版の記録です。新しい版が上にあります。
+
+[English](#english)
+
+## 1.2.0（公開日：2026年12月30日）
+
+Komacut 1.2.0 を公開しました。これまでの β 版（0.1.0-beta.27）の次の版で、ここから正式版になります（画面の「β」の札は出なくなります）。
+
+### 新しくできること
+
+- **3D デッサン人形**：Watari と Dora の2体の 3D の人形をコマに置けます。手足や頭をつまんで動かす「かんたん」と、関節ごとに決める「くわしい」でポーズを作り、カメラの角度や体型も変えられます。
+- **シナリオ**：1話のストーリーを見出し付きの文章で書き、ページごとの要約とコマ数の表（ページ割り表）にまとめられます。AI を設定してあれば、ストーリーから表の案を作り、表からページを組み立てられます。
+- **演出意図**：コマごとに、種別・ショットの大きさ・アングル・登場人物・注記を書き残せます。
+- **注記つきの書き出し**：演出意図を添えたページの画像（PNG）、全ページの注記（Markdown）、注記つきの PDF を書き出せます。ふだんの書き出し（PNG・PDF など）には、演出意図は入りません。
+- **台詞の話し手**：吹き出しごとに、誰の台詞かを設定できます。
+- **彩色の往復**：線画とコマの形を「彩色用の一式」として書き出し、ほかのツールや画像AIで塗った絵を、同じコマの同じ位置に戻せます。
+- **ポーズパック**：名前・出典・ライセンスを付けたポーズの一覧を1つのファイルで読み込み、ポーズの棚から選べます。
+- **コマ枠の種類**：実線・二重線・破線・点線・波線・ギザギザ・角丸・ぼかし・雲形・枠なしの10種類から、コマごとに選べます。ページごとに、コマの外（ページの地）を黒にもできます。
+- **白黒の描き文字**：描き文字に、白抜き（白い字に黒い縁）と筆書きの2種類を足しました。どちらも黒と白だけで描き、字を少し前に傾けます。
+- **書体「アンチゴチ」**：仮名は明朝、漢字・英数字・記号はゴシックで描く、漫画の台詞によく使う組み方です。お使いの端末の明朝とゴシックで描くので、外部へは接続しません（明朝が無い端末では、仮名もゴシックになります）。
+- **極細の網点**：トーンの網点に「ドット極細」を足しました。「ドット細」より粒が小さく、間隔も狭い網点です。
+- **人形の表示「トゥーン」「青鉛筆」**：3D の人形の表示に2つ足しました。トゥーンは、はっきりした2段の陰影に黒い線を重ねます。青鉛筆は、淡い青の陰影に青い線を重ね、下描きのように描きます。WebGL が使えない環境では線画で描きます（青鉛筆は青い線画）。
+- **人形の床のグリッドと地平線**：人形の欄の「床と地平線」で、人形のカメラに合わせた床のグリッドと地平線を、薄い青で描けます。床は人形の後ろに描き、そのコマのほかの人形にも重なりません。「書き出さない」を選ぶと、画面だけに出して書き出しには出しません。カメラが床より下（下から見上げる）ときは、グリッドは出ません。
+- **段間と多段のテンプレート**：ページ設定の「段間を広くする」で、段と段のあいだ（横向きのミゾ）を、コマのあいだより広くできます（初めはコマ間の2倍で、「段間」で変えられます）。外枠の余白は変わりません。多段のテンプレート「3段 斜め断ち切り」「3段 大小5コマ」「4段 大小6コマ」を足しました。これらを選ぶと、段間を決めていない作品では段間がコマ間の2倍になります。今のテンプレートと今の作品の見た目は変わりません。
+- **見出しの揃え**：ページの情報の「横の揃え」で、見出しを左・中央・右に寄せられます。作者名は、見出しが左なら左、中央・右なら右に出ます。今の作品の見た目は変わりません（中央のまま）。
+- **ChatGPT のプランで構成AI**：`koma serve`（CLI・MCP と一緒に公開リポジトリで配る道具）で開いたときは、構成AIを ChatGPT のプラン（Plus・Pro）の利用枠で動かせます。API キーは要りません。**`koma serve` は、リポジトリの公開後に使えます。**
+
+AI を使う機能（シナリオの表の案と組み立て、構成AI、画像AI）は、ダウンロード版で使えます。ダウンロード版は、komacut.ink の「ファイルを保存」で保存した HTML ファイルを、ブラウザで開いたものです（AI の提供元の API キーは自分で用意します）。公開サイト版（komacut.ink/app/）には AI 機能はありません。リポジトリの公開後は、`koma serve` でも使えます。
+
+### 使いやすさと速さ
+
+- GIF の書き出しが速くなりました（写真調の動くコマ1ページで約7倍）。
+- 線をたくさん描き込んでも、手描きが重くならないようにしました。画像のドラッグも軽くなりました。
+- 英語などの画面で日本語のまま残っていた文字を訳しました（7言語）。
+- 縦長のタブレット（幅 761〜1100px）でネーム列を開くと、紙面とネーム列を上下に分けて出します。
+- コマや画像を選んだときに、メニューバーが2段に折り返して紙面が動くことがあったのを直しました。
+- 吹き出しのしっぽを、本体の枠と1本の線でつながる形で描くようにしました。これまでは、四角い吹き出しでは枠がしっぽの付け根を横切っていました。線種が手描き・もくもく・Gペンのときは、丸い吹き出しでも、しっぽが本体と別の形に見えていました。β 版で作った作品も、開くとこの形で描きます。
+- 心の声の吹き出しを、外まわりだけの1本の線の雲の形で描き、中を紙の色で塗るようにしました。これまでは、小さな円の重なりの線と短い線が中に残り、中から背景が透けていました。β 版で作った作品も、開くとこの形で描きます。
+- 縦書きの約物を、縦書きの決まりどおりに置くようにしました。括弧・「ー」・「…」・「〜」・ダッシュは縦の向きに回し、「、」「。」は字の右上に、小書きの仮名（「っ」「ゃ」など）は少し右上に置きます。縦に並ぶ描き文字も同じです。これまでは、横書きと同じ向きと位置のままでした。β 版で作った作品も、開くとこの形で描きます。
+- トゲの吹き出し（爆発）のトゲに長さの強弱を付け、向きも少し揺らしました。文字の周りには余白を取ります。トゲの形は吹き出しごとに決まり、保存して開き直しても変わりません。β 版で作った作品も、開くとこの形で描きます（吹き出しの大きさは変わりません）。
+- 集中線を、同じコマの人形・吹き出し・描き文字より下に描くようにしました。層の一覧の集中線の行には、そのことを添えます。人形と集中線の間に画像を置いたときは、人形は画像の下のままです。これまでは、集中線を絵の上に重ねると、吹き出しや描き文字の上にも線が引かれました。画像の無いコマでは、吹き出しや描き文字が白で隠れていました。β 版で作った作品も、開くとこの形で描きます（作品の中の層の並びは変わりません）。
+- 断ち切りのコマや斜めの大ゴマが、紙面の見出し・作者名・クレジットに重なるときは、その文字を紙の色で縁取って、コマの上に描くようにしました。これまでは、コマの下に隠れて見えませんでした。β 版で作った作品も、開くとこの形で描きます（コマに重ならない文字は、今のままです）。
+- 人形の持ち物のうち、剣・花・本・カバン・盾を 3D の形で描くようにしました（銃はこれまでの 2D の絵のままです）。人形の表示（線画・陰影・トゥーン・青鉛筆・シルエット）やカメラの角度に合わせて描かれ、体の陰に入ると隠れます。花はバラの花びらに差し色が付き、カバンは真下に垂れます。保存した作品の中身は変わらず、これまでの作品も開くと 3D の持ち物で描きます。
+- 紙面の見出しと作者名の間が詰まりすぎる・重なることがあったのを直しました。大きな字で間隔を狭くした場合は、紙面の帯に収まるよう字を少し小さく描きます。β 版で作った作品も、開くとこの形で描きます（コマの位置は変わりません）。
+- 動画（WebM）の書き出しで、描くのに時間がかかる端末だと、中身の無い動画ができても「保存しました」と出ることがあったのを直しました。動画にコマが入らなかったときは、保存せずにお知らせします。
+- 画像AIで「Google（Gemini画像）」を選んだときの既定のモデルを `gemini-nano-banana-3` に変えました（モデル名を自分で入力している設定は変わりません）。
+
+### 作品ファイル
+
+- 作品ファイルに、保存した Komacut の版を書くようにしました。
+- この版より新しい版で保存された作品を開くと、「この版で上書きすると、一部が消えるかもしれません」と知らせます。
+- 作品ファイルの一番上の段の項目のうち、この版が知らない項目（新しい版が足した項目）は、消さずにそのまま保存し直します。
+
+### β 版（0.1.0-beta.27）から移るときの注意
+
+- β 版で作った作品は、1.2.0 でそのまま開けます。
+- **1.2.0 で保存した作品の原本を、β 版で上書き保存しないでください。** β 版は新しい作品の形を知らないため、上書きすると、シナリオ（ストーリーとページ割り表）・ポーズパック・ページの地の黒が消えます。
+- 3D デッサン人形を置いた作品と、作品全体のコマ枠を実線以外にした作品は、β 版では開けません。
+- ダウンロード版（保存した HTML ファイル）は、自動では新しくなりません。β 版を保存して使っている方は、komacut.ink の「ファイルを保存」から新しい版を保存し直してください。公開サイト版は、開けば 1.2.0 になります。
+
+## 0.1.0-beta（β 版）
+
+2026-09-28 から、komacut.ink で β 版として公開していた版です（最後の版は 0.1.0-beta.27）。コマ割り・画像・吹き出し・手描き・人形（マネキン）を1枚の紙面で組み、PNG・PDF・GIF・動画・動くコマの HTML に書き出せました。AI 機能（自分の API キーで使う方式）も、この期間に入りました。
+
+---
+
+## English
+
+A record of the versions delivered to Komacut users. The newest version is at the top.
+
+## 1.2.0 (release date: December 30, 2026)
+
+Komacut 1.2.0 is here. It follows the beta (0.1.0-beta.27) and is the first official release (the "β" badge no longer appears).
+
+### What's new
+
+- **3D mannequins:** Place two 3D mannequins, Watari and Dora, in your panels. Pose them in "Easy" mode by dragging hands, feet, and the head, or set each joint in "Detailed" mode. You can also change the camera angle and build.
+- **Scenario:** Write an episode's story as a document with headings and organize it into a page breakdown (a summary and panel count for each page). With AI set up, you can draft the breakdown from the story and build pages from it.
+- **Staging:** Record each panel's type, shot size, angle, characters, and notes.
+- **Annotated exports:** Export a page image with its staging notes (PNG), notes for all pages (Markdown), or an annotated PDF. Regular exports (PNG, PDF, and so on) do not include staging.
+- **Speakers:** Set who says each speech bubble.
+- **Coloring round trip:** Export the line art and panel shapes as a "coloring kit", color them in another tool or an image AI, and bring the colored art back to the same position in the same panel.
+- **Pose packs:** Load a list of named poses, with source and license, from a single file and pick them from the pose shelf.
+- **Panel frame styles:** Choose from ten styles for each panel: solid, double, dashed, dotted, wavy, jagged, rounded, soft fade, cloud, and none. You can also make the background outside the panels black, page by page.
+- **Black-and-white sound effects:** Two new sound-effect text styles: Outlined (white letters with a black border) and Brush strokes. Both use only black and white, with the letters leaning slightly forward.
+- **Manga dialogue typeface:** A new typeface that sets Japanese kana in Mincho and kanji, Latin letters, digits and symbols in Gothic, as is common in manga dialogue. It uses the Mincho and Gothic fonts on your device, so it does not connect to external servers (on devices without a Mincho font, kana are also drawn in Gothic).
+- **Extra-fine dots:** A new dot tone, “Dots extra fine”, with smaller dots set closer together than “Dots fine”.
+- **Toon and Blue pencil figure styles:** Two new display styles for 3D figures. Toon draws two-tone shading with black lines on top. Blue pencil draws pale blue shading with blue lines, like an underdrawing. Where WebGL is not available, they are drawn as line art (blue line art for Blue pencil).
+- **Floor grid and horizon for figures:** Turn on "Floor and horizon" in the figure panel to draw a pale blue floor grid and horizon that match the figure's camera. The floor is drawn behind the figure and does not overlap other figures in the panel. Choose "Don't export" to show it on screen only. When the camera is below the floor (looking up), no grid is drawn.
+- **Tier gaps and multi-tier templates:** Turn on "Wider tier gaps" in the page settings to make the gaps between tiers (the horizontal gutters) wider than the gaps between panels (twice the panel gutter at first; adjust it with "Tier gap"). The outer margins stay the same. New multi-tier templates: "3 tiers, diagonal bleed", "3 tiers, 5 mixed panels" and "4 tiers, 6 mixed panels". Choosing one of them sets the tier gap to twice the panel gutter if the work has no tier gap yet. Existing templates and existing works look the same as before.
+- **Title alignment:** Use "Horizontal align" in the page info to place the page title on the left, center, or right. The author name goes on the left when the title is on the left, and on the right otherwise. Existing works look the same as before (centered).
+- **Story AI with a ChatGPT plan:** When opened through `koma serve` (a tool distributed with the CLI and MCP in the public repository), the Story AI can run on your ChatGPT plan (Plus or Pro). No API key is needed. **`koma serve` will be available once the repository is published.**
+
+Features that use AI (drafting the breakdown and building pages, the Story AI, and the Image AI) are available in the downloaded app: the HTML file saved with "Save the file" on komacut.ink and opened in your browser (bring your own AI provider API key). The hosted app (komacut.ink/app/) has no AI features. Once the repository is published, they also work through `koma serve`.
+
+### Usability and speed
+
+- GIF export is faster (about 7 times faster for one page of photo-like moving panels).
+- Drawing by hand no longer slows down as you add more strokes. Dragging images is lighter too.
+- Text that remained in Japanese on English and other language screens is now translated (7 languages).
+- On portrait tablets (761–1100 px wide), opening the storyboard column splits the screen into the page above and the storyboard below.
+- Fixed the menu bar sometimes wrapping to two rows and moving the page when you selected a panel or an image.
+- Speech bubble tails are now drawn as one continuous outline with the bubble. Previously, the border of rectangular bubbles crossed the base of the tail, and with the Hand-drawn, Cloud, and G-pen line styles the tail looked like a separate shape even on round bubbles. Works made in the beta are drawn this way too when you open them.
+- Thought bubbles are now drawn as a cloud with a single outer outline, filled with the paper color. Previously, the overlapping lines of the small circles and short stray lines showed inside, and the background showed through the middle. Works made in the beta are drawn this way too when you open them.
+- Punctuation in vertical text now follows vertical typesetting rules. Brackets, the long vowel mark (ー), ellipses (…), wave dashes (〜), and dashes are rotated to run vertically; the Japanese comma and period (、。) sit at the upper right of their space; and small kana (such as っ and ゃ) shift slightly toward the upper right. Sound effects stacked vertically follow the same rules. Previously, these kept the same orientation and position as in horizontal text. Works made in the beta are drawn this way too when you open them.
+- Burst bubbles now have spikes of varying length with slightly varied directions, and leave more room around the text. Each bubble keeps its own spike shape, which stays the same when you save and reopen the work. Works made in the beta are drawn this way too when you open them (bubble sizes do not change).
+- Focus lines are now drawn below the 3D figures, speech bubbles, and sound effects in the same panel, and the layer list notes this on the focus lines row. If you place an image between a figure and the focus lines, the figure stays under the image. Previously, focus lines placed over the art were also drawn over bubbles and sound effects, and in panels without an image, bubbles and sound effects were hidden under white. Works made in the beta are drawn this way too when you open them (the layer order saved in the work does not change).
+- When a bleed panel or a large diagonal panel overlaps the page title, author name, or credit, that text is now drawn on top of the panel with a paper-colored outline. Previously it was hidden under the panel. Works made in the beta are drawn this way too when you open them (text that does not overlap a panel stays as before).
+- Five held props for figures—the sword, flower, book, bag, and shield—are now drawn as 3D shapes (the gun stays as its 2D drawing). They follow the figure's display style (line art, shaded, toon, blue pencil, or silhouette) and camera angle, and are hidden when they pass behind the body; the flower is drawn as a rose with accent-colored petals, and the bag hangs straight down. Saved work data does not change, and existing works are drawn with the 3D props when you open them.
+- Fixed the page title and author name sometimes sitting too close together or overlapping. When large text sizes are combined with a narrow gap, the text is drawn slightly smaller so it fits within the title band. Works made in the beta are drawn this way too when you open them (panel positions do not change).
+- Fixed video (WebM) export sometimes reporting success with an empty video on devices that take a long time to draw each frame. If no frames were captured, the video is not saved and a notice is shown.
+- Changed the default model for "Google (Gemini image)" in the Image AI settings to `gemini-nano-banana-3` (any model name you entered yourself stays as it is).
+
+### Work files
+
+- Work files now record the Komacut version that saved them.
+- Opening a work saved by a newer version shows a notice that saving over it with this version may lose some content.
+- Top-level items in a work file that this version does not know (items added by newer versions) are kept and written back when you save.
+
+### Moving from the beta (0.1.0-beta.27)
+
+- Works made in the beta open in 1.2.0 as they are.
+- **Do not save over an original work saved in 1.2.0 with the beta.** The beta does not know the new work format, so saving over it removes the scenario (story and page breakdown), pose packs, and black backgrounds outside the panels.
+- Works with a 3D mannequin, or with a non-solid frame style set for the whole work, cannot be opened in the beta.
+- The downloaded app (a saved HTML file) does not update itself. If you saved the beta, save the new version again with "Save the file" on komacut.ink. The hosted app becomes 1.2.0 when you open it.
+
+## 0.1.0-beta (beta)
+
+The versions published as a beta on komacut.ink from 2026-09-28 (the last was 0.1.0-beta.27). You could lay out panels, images, speech bubbles, hand-drawn art, and a mannequin on one page and export to PNG, PDF, GIF, video, and HTML with moving panels. AI features (with your own API key) arrived during this period.

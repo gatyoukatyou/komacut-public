@@ -142,7 +142,7 @@ console.log('\n--- 1. 対象は「画像なし・promptあり」だけ ---');
 
   await page.evaluate(() => renderBatchPanel(planBatch(false)));
   const b = await batchState(page);
-  check(/コマ1/.test(b.list) && /画像あり/.test(b.list), '一覧に「画像あり」を出す', b.list);
+  check(/コマ 1/.test(b.list) && /画像あり/.test(b.list), '一覧に「画像あり」を出す', b.list);
   check(/対象3コマ・呼出3回/.test(b.msg), '開始前にコマ数と回数を出す', b.msg);
 }
 

@@ -15,6 +15,7 @@ import path from 'node:path';
 import url from 'node:url';
 import { chromium } from 'playwright';
 import { collectPageErrors } from './lib/page-errors.mjs';
+import { nextFrames } from './lib/wait.mjs';
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
@@ -31,9 +32,22 @@ const CHROME = [process.env.KOMA_CHROMIUM, '/opt/pw-browsers/chromium-1194/chrom
 if (!CHROME) { console.error('Chromium が見つかりません。KOMA_CHROMIUM で指定してください'); process.exit(1); }
 
 const browser = await chromium.launch({ executablePath: CHROME });
-const page = await browser.newPage({ locale:'ja-JP', viewportSize: { width: 1440, height: 900 } });
+const page = await browser.newPage({ locale:'ja-JP', viewport: { width: 1440, height: 900 } });
 const errs = [];
 collectPageErrors(page, errs);
+// 1280px はシナリオボタン追加後、起動中だけヘッダーが2行になる境界。
+// 起動後に1行へ収まったら、操作を足さなくても紙面の倍率が現在の寸法に合うこと。
+{
+  const narrow = await browser.newPage({ locale:'ja-JP', viewport:{ width:1280, height:720 } });
+  collectPageErrors(narrow, errs);
+  await narrow.goto('file://' + STUDIO);
+  await narrow.evaluate(() => KOMA_READY);
+  await nextFrames(narrow);
+  const scale = await narrow.evaluate(() => ({ actual:VIEW.k, expected:baseScale()*VIEW.zoom, width:innerWidth }));
+  check(scale.width === 1280 && Math.abs(scale.actual-scale.expected) < 1e-6,
+        '1280px の起動後、紙面の倍率は今の入れ物の寸法に合う', JSON.stringify(scale));
+  await narrow.close();
+}
 await page.goto('file://' + STUDIO);
 await page.evaluate(() => localStorage.clear());
 await page.reload();
@@ -122,6 +136,8 @@ console.log('\n--- 4. 入口とヘッダ（#158: 制作モードの切り替え�
 
 console.log('\n--- 5. 原稿の表示（拡大・回転・移動） ---');
 {
+  // 列の開け閉めとヘッダーの配置変更に ResizeObserver が追従してから比較する。
+  await nextFrames(page);
   const v = () => page.evaluate(() => ({ zoom: +VIEW.zoom.toFixed(4), rot: VIEW.rot, px: Math.round(VIEW.px), py: Math.round(VIEW.py), k: VIEW.k }));
   const base = await v();
   check(base.zoom === 1 && base.rot === 0, '既定は等倍・回転なし', JSON.stringify(base));

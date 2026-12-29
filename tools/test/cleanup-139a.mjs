@@ -34,8 +34,8 @@ console.log('--- A. index.html ---');
 
 console.log('--- F. core ---');
 {
-  const id = core.FIG_POSES[0].id;
-  check(core.figurePoseSvg(id) === core.figurePoseSvg(id) && !/Math\.random\(/.test(coreSrc), '人形の SVG は同じ入力なら同じ出力（乱数を使わない）');
+  const F = core.normalizeFigure({ preset:'slash', marks:['blush'], props:['sword', 'book'] }).layer, box = { x:0, y:0, w:300, h:400 };
+  check(JSON.stringify(core.figureExtras(F, box)) === JSON.stringify(core.figureExtras(F, box)) && !/Math\.random\(/.test(coreSrc), '人形の持ち物・漫符の部品は同じ入力なら同じ出力（乱数を使わない）');
   check(typeof core.hasAlpha === 'undefined' && typeof core.assetPromptParts === 'undefined', '使われていない export（hasAlpha・assetPromptParts）は消した');
   check(core.svgFromShapes([[[0, 0], [10, 0], [10, 10]]], 20, 20, 'a -- b').includes('<!-- a - - b'), 'SVG の説明に -- があってもコメントを閉じない');
   const L = { scale: 150, sx: 3, sy: -2, rot: 10 };
@@ -77,12 +77,13 @@ try {
     notInDock: [...document.querySelectorAll('.palette')].filter(p => !['dock-left', 'dock-right'].includes(p.parentElement.id)).map(p => p.id),
     mainKids: [...document.querySelector('main').children].map(c => c.id || c.className),
     exportHas: !!document.querySelector('#export-modal-body h3') && [...document.querySelectorAll('#export-modal-body h3')].some(h => h.textContent.includes('書き出し')),
-    pageinfo: [...document.querySelectorAll('#pal-pageinfo-body h3')].map(h => h.textContent.trim().slice(0, 6)),
+    pageinfo: [...document.querySelectorAll('#pal-pageinfo-body h3')].map(h => h.textContent.trim().replace(/\?$/, '')),   // 見出しの後ろの「?」（説明のボタン）は外す
   }));
   check(b.tabpanes === 0, '仮置きの入れ物は無い');
   check(b.notInDock.length === 0, 'パレットはどれもドックの直下', b.notInDock.join(','));
   check(!b.mainKids.includes('tabpane') && b.mainKids.includes('dock-right'), 'main の直下にパレットや入れ物がこぼれていない', JSON.stringify(b.mainKids));
-  check(b.exportHas && b.pageinfo.length === 3, '書き出しはモーダル、見出し・クレジット・ページ設定はページの情報に入っている', JSON.stringify(b.pageinfo));
+  check(b.exportHas && JSON.stringify(b.pageinfo) === JSON.stringify(['このページの見出し', 'このページの地', 'クレジット（作品ぜんぶ）', 'ページ設定']),
+    '書き出しはモーダル、見出し・ページの地・クレジット・ページ設定はページの情報に入っている', JSON.stringify(b.pageinfo));
 
   console.log('--- C. 画像・文字のパレットの中身 ---');
   const c = await page.evaluate(async () => {

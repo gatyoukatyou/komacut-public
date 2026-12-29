@@ -1,0 +1,15 @@
+{
+  "format": "komacut-pose-pack",
+  "version": 1,
+  "title": "Komacut の見本のポーズ",
+  "author": "Komacut",
+  "license": "CC0-1.0",
+  "poses": [
+    {"id":"wave","name":"手を振る","names":{"en":"Wave"},"tags":["日常"],"pose":{"format":"komacut-pose","version":1,"skeleton":"vrm1-humanoid","restPose":"T","root":{"position":[0,0,0]},"bones":{"head":[0,0.087156,0,0.996195],"leftUpperArm":[0,0,-0.608761,0.793353],"rightUpperArm":[0,0,-0.173648,0.984808],"rightLowerArm":[0,0,-0.642788,0.766044]}}},
+    {"id":"bow","name":"お辞儀","names":{"en":"Bow"},"tags":["日常"],"pose":{"format":"komacut-pose","version":1,"skeleton":"vrm1-humanoid","restPose":"T","root":{"position":[0,0,0]},"bones":{"hips":[0,0.5,0,0.866025],"spine":[0.258819,0,0,0.965926],"chest":[0.173648,0,0,0.984808],"neck":[0.087156,0,0,0.996195],"leftUpperArm":[0,0,-0.67559,0.737277],"rightUpperArm":[0,0,0.67559,0.737277]}}},
+    {"id":"banzai","name":"万歳","names":{"en":"Hooray"},"tags":["日常"],"pose":{"format":"komacut-pose","version":1,"skeleton":"vrm1-humanoid","restPose":"T","root":{"position":[0,0,0]},"bones":{"head":[-0.087156,0,0,0.996195],"leftUpperArm":[0,0,0.642788,0.766044],"rightUpperArm":[0,0,-0.642788,0.766044]}}},
+    {"id":"offer","name":"手を差し出す","names":{"en":"Offer a hand"},"tags":["日常"],"pose":{"format":"komacut-pose","version":1,"skeleton":"vrm1-humanoid","restPose":"T","root":{"position":[0,0,0]},"bones":{"hips":[0,0.5,0,0.866025],"spine":[0.043619,0,0,0.999048],"head":[0.043619,0,0,0.999048],"leftUpperArm":[0,0,-0.608761,0.793353],"rightUpperArm":[0.183013,0.683013,0.183013,0.683013],"rightLowerArm":[0,0.130526,0,0.991445]}}},
+    {"id":"look-up","name":"見上げる","names":{"en":"Look up"},"tags":["日常"],"pose":{"format":"komacut-pose","version":1,"skeleton":"vrm1-humanoid","restPose":"T","root":{"position":[0,0,0]},"bones":{"spine":[-0.043619,0,0,0.999048],"neck":[-0.130526,0,0,0.991445],"head":[-0.300706,0,0,0.953717],"leftUpperArm":[0,0,-0.608761,0.793353],"rightUpperArm":[0,0,0.608761,0.793353]}}},
+    {"id":"kneel","name":"片膝をつく","names":{"en":"Kneel"},"tags":["日常"],"pose":{"format":"komacut-pose","version":1,"skeleton":"vrm1-humanoid","restPose":"T","root":{"position":[0,-0.42,0]},"bones":{"leftUpperArm":[0,0,-0.608761,0.793353],"rightUpperArm":[0,0,0.608761,0.793353],"leftUpperLeg":[-0.707107,0,0,0.707107],"leftLowerLeg":[0.707107,0,0,0.707107],"rightUpperLeg":[0,0,0,1],"rightLowerLeg":[0.707107,0,0,0.707107]}}}
+  ]
+}

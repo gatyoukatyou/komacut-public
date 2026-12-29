@@ -65,8 +65,9 @@ try {
       });
       const at = id => r.order.indexOf(id);
       const tag = `${width}px/${m}`;
-      check(r.order[0] === 'brand' && r.order[1] === 'hsep' && r.order[2] === 'btn-names' && r.order[3] === 'hsep',
-        `${tag}: 「ネーム」はロゴの隣（区切り線で挟む）`, r.order.slice(0, 5).join(','));
+      // 「シナリオ」（ストーリーとページ割り表の画面）は「ネーム」の右に並べる（docs/scenario/design.md §4.1）
+      check(r.order[0] === 'brand' && r.order[1] === 'hsep' && r.order[2] === 'btn-names' && r.order[3] === 'btn-scn' && r.order[4] === 'hsep',
+        `${tag}: 「ネーム」「シナリオ」はロゴの隣（区切り線で挟む）`, r.order.slice(0, 5).join(','));
       check(r.order.at(-1) === 'hd-export' && r.order.at(-2) === 'hd-save' && r.order.at(-3) === 'hsep',
         `${tag}: 保存・書き出しが右端のまとまり`, r.order.slice(-3).join(','));
       const view = 'btn-swap', cfg = 'btn-ai-cfg';   // 画面は1つ。左右の入れ替えも AI設定（file:// は AI を使える版）も常に出る
@@ -113,12 +114,12 @@ try {
     await names(page, true); await page.waitForTimeout(150);
     const fold = () => page.evaluate(() => {
       const f = document.getElementById('ai-theme-fold'), list = document.getElementById('ai-namelist');
-      return { open: !!f?.open, first: list.firstElementChild === f, box: !!f?.querySelector('#ai-box'),
+      return { open: !!f?.open, first: list.firstElementChild?.id === 'scn-strip' && list.firstElementChild.nextElementSibling === f, box: !!f?.querySelector('#ai-box'),
         foot: !!document.getElementById('ai-name-foot'), h3: getComputedStyle(document.querySelector('#ai-box h3')).display,
         summary: f?.querySelector('summary')?.textContent.trim(), nameW: Math.round(list.getBoundingClientRect().width) };
     });
     let f = await fold();
-    check(f.first && f.box && !f.foot, 'テーマ欄はネーム列の一番上にあり、下部の欄はない', JSON.stringify(f));
+    check(f.first && f.box && !f.foot, 'テーマ欄はネーム列の上（シナリオの帯のすぐ下）にあり、下部の欄はない', JSON.stringify(f));
     check(/テーマから全部組み立てる/.test(f.summary) && f.h3 === 'none', '見出しはたたむ欄の見出しが兼ねる（中の見出しは出さない）', JSON.stringify(f));
     check(f.open, '作品が空なら、テーマ欄は開いて始まる');
     check(f.nameW === 320, 'ネーム列は320px（#158 で左の列と並ぶため、以前の380pxより細い）', String(f.nameW));

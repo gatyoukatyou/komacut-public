@@ -1,0 +1,46 @@
+Komacut
+Copyright 2026 gatyoukatyou
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+--------------------------------------------------------------------------
+3D figure and prop data (Watari, Dora and the held props)
+3D デッサン人形と持ち物のデータ（Watari・Dora・持ち物）
+--------------------------------------------------------------------------
+
+The figure data for Watari and Dora, and the 3D shapes of the held props
+(sword, flower, book, bag and shield: prop-*.glb), in docs/figure3d/models/
+and the copies embedded in studio.html, were created by gatyoukatyou with
+Meshy Pro (a paid plan) and are distributed as part of this project under
+the Apache License, Version 2.0.
+Watari・Dora の人形データと、持ち物（剣・花・本・カバン・盾。prop-*.glb）の
+3D の形（docs/figure3d/models/ の GLB と、studio.html に埋め込んだもの）は、
+gatyoukatyou が Meshy Pro（有料プラン）で作成し、このプロジェクトの一部として
+Apache License 2.0 で配布します。
+
+--------------------------------------------------------------------------
+Vocabulary references for the panel "direction" fields (intent)
+コマの演出意図（intent）の語彙について
+--------------------------------------------------------------------------
+
+Komacut does not include code, text, images, data or models from the works
+below. Only the names of categories were used as a reference.
+以下の資料のコード・文章・画像・データ・モデルは、Komacut に含めていません。
+参考にしたのは、分類の名前（分け方）だけです。
+
+1. Nyamuru Data Model (NDM), sa-san10/nyamuru-manga-name-studio
+   MIT License, Copyright (c) 2026 sa-san10
+   The seven shot-size values (full, waist-up, bust-up, face, hand, foot,
+   part) are used as the same identifiers so that data can be exchanged
+   without a translation table. Komacut adds "wide".
+   ショットの大きさの7つの値を、同じ文字列の識別子として使っています。
+   「wide（引き）」は Komacut で足した値です。
+
+2. Camera-angle categories of the anime camera annotation dataset
+   (cinescale.github.io/anime; Gualandris et al., ICIAP 2022 Workshops)
+   and CineScale2 by the same research group
+   Komacut uses the commonly used angle categories (eye level, low, high,
+   dutch; "overhead" is treated as "high"). No data, models or text from
+   these works are included.
+   カメラアングルの分け方（水平・見上げる・見下ろす・傾ける。真上からは
+   「見下ろす」に含める）を参考にしました。データ・モデル・文章は含めていません。

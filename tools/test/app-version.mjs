@@ -106,16 +106,18 @@ try {
   const afterReload = await page.evaluate(() => document.getElementById('app-version').textContent);
   check(afterReload === 'v' + APP_VERSION, 'reload keeps version', String(afterReload));
 
-  // Opening an existing work file does not change the app version (it is not read from data).
+  // From 1.2.0 the saved work records the version that saved it (appVersion). Opening a work saved
+  // with another version never changes the running app version (header and describe).
   const saved = await page.evaluate(async () => (await KomaAPI.call('project', { action: 'save' })).data);
-  check(typeof saved === 'string' && !saved.includes('appVersion'), 'saved work carries no appVersion');
+  check(typeof saved === 'string' && JSON.parse(saved).appVersion === APP_VERSION, 'saved work records the version that saved it (appVersion)');
+  const other = JSON.stringify({ ...JSON.parse(saved), appVersion: '9.0.0' });
   const loaded = await page.evaluate(async (data) => {
     const r = await KomaAPI.call('project', { action: 'load', data });
     const d = await KomaAPI.call('describe');
     return { ok: r.ok, appVersion: d.appVersion, header: document.getElementById('app-version').textContent };
-  }, saved);
+  }, other);
   check(loaded.ok && loaded.appVersion === APP_VERSION && loaded.header === 'v' + APP_VERSION,
-    'old work load keeps app version');
+    'loading a work saved with another version keeps the running app version');
 
   // Screenshots for review (wide + narrow).
   await page.setViewportSize({ width: 1440, height: 1000 });

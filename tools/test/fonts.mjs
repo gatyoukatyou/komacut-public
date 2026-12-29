@@ -1,10 +1,10 @@
 /*
- * フォント12種（#20 項目2）の試験。
+ * フォント13種（#20 項目2 の12種＋アンチゴチ）の試験。
  * 使い方: KOMA_CHROMIUM=<chromeのパス> node tools/test/fonts.mjs
- * - core: FONTS 12種・id/label一意・FONTMAP対応・旧6種のid不変
+ * - core: FONTS 13種・id/label一意・FONTMAP対応・旧6種のid不変
  * - 検証: 見出し・作者・吹き出しfontで新idが通る、旧idも変わらず有効
  * - 描画: 新書体が見出し・作者・描き文字で実際に使われる（measure差で確認）
- * - GUI: 3つのselectが12 option、選択→undo→復元
+ * - GUI: 3つのselectが13 option、選択→undo→復元
  * - 往復: state spec / 保存→読込 / MCP で新idが落ちない
  *
  * 外部には接続しない。Chromium はオフラインにし、Google Fonts への要求には偽の応答を返す
@@ -46,9 +46,9 @@ const OLD6 = ['sans', 'mincho', 'maru', 'pop', 'heavy', 'hand'];
 const NEW6 = ['serifD', 'gothicB', 'mono', 'popB', 'brush', 'slim'];
 
 // ---- A. core ----
-check(core.FONTS.length === 12, 'FONTS has 12 entries', String(core.FONTS.length));
-check(new Set(core.FONTS.map(f => f[0])).size === 12, 'font ids unique');
-check(new Set(core.FONTS.map(f => f[1])).size === 12, 'font labels unique');
+check(core.FONTS.length === 13, 'FONTS has 13 entries', String(core.FONTS.length));
+check(new Set(core.FONTS.map(f => f[0])).size === 13, 'font ids unique');
+check(new Set(core.FONTS.map(f => f[1])).size === 13, 'font labels unique');
 check(OLD6.every(id => core.FONTS.some(f => f[0] === id)), 'old 6 ids unchanged');
 check(NEW6.every(id => core.FONTS.some(f => f[0] === id)), 'new 6 ids present');
 check(NEW6.every(id => typeof core.FONTMAP[id] === 'string' && core.FONTMAP[id].includes('"')), 'FONTMAP covers new ids');
@@ -99,13 +99,13 @@ try {
   await page.goto(pathToFileURL(process.env.KOMA_STUDIO || path.join(root, 'studio.html')).href);
   await page.evaluate(() => window.KOMA_READY);
 
-  // GUI: 3つの書体selectが12 option
+  // GUI: 3つの書体selectが13 option
   const opts = await page.evaluate(() => ({
     title: document.getElementById('g-titlefont').options.length,
     author: document.getElementById('g-authorfont').options.length,
     obj: document.getElementById('o-font').options.length,
   }));
-  check(opts.title === 12 && opts.author === 12 && opts.obj === 12, 'three font selects offer 12 options', JSON.stringify(opts));
+  check(opts.title === 13 && opts.author === 13 && opts.obj === 13, 'three font selects offer 13 options', JSON.stringify(opts));
 
   // 描画：新書体は Web フォントで描かれる（ピクセル合計差。measure幅は字形差を出さないため）。
   // 比べる相手は、同じ指定から先頭の Web フォントを除いた「代わりの書体だけ」の描画。

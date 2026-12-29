@@ -71,9 +71,9 @@ try {
     const ids = state.panels.map(p => p.id);
     const c = document.createElement('canvas'); c.width = 1600; c.height = 1000; const x = c.getContext('2d'); x.fillStyle = '#39f'; x.fillRect(0, 0, 1600, 1000);
     await KomaAPI.call('setPanel', { panelId:ids[0], imageDataUrl:c.toDataURL('image/png'), scale:170 });
-    const f = await KomaAPI.call('figure', { action:'add', panelId:ids[3], pose:'walk' });
-    const m = await KomaAPI.call('figure', { action:'set', layerId:f.layerId, motion:{ keys:[{ pose:'walk' }, { pose:'jump' }, { pose:'run' }], step:400 } });
-    await KomaAPI.call('figure', { action:'add', panelId:ids[5], pose:'stand' });
+    const f = await KomaAPI.call('figure', { action:'add', panelId:ids[3], preset:'walk' });
+    const m = await KomaAPI.call('figure', { action:'set', layerId:f.layerId, motion:{ keys:[{ preset:'walk' }, { preset:'jump' }, { preset:'run' }], step:400 } });
+    await KomaAPI.call('figure', { action:'add', panelId:ids[5], preset:'stand' });
     // 動く素材：2コマの GIF（赤・青、0.5 秒ずつ）
     const W = 60, H = 60, px = col => { const d = new Uint8ClampedArray(W * H * 4); for (let i = 0; i < W * H; i++){ d.set(col, i * 4); d[i * 4 + 3] = 255; } return { data:d }; };
     const gif = encodeGIF([px([230, 20, 20]), px([20, 40, 230])], W, H, 50);

@@ -1,5 +1,5 @@
-/** 人形のコマ撮り（#76 第3段階）の試験。
- * A. core：記録の検査と整え方・棚のポーズを選び直しても記録が残る・ある時刻の姿勢（補い方・切り替え・繰り返し・近い向きへ回る）
+/** 人形のコマ撮り（#76 第3段階）の試験。人形は3D（1枚＝Pose JSON を含む姿勢）。
+ * A. core：記録の検査と整え方・棚のポーズを選び直しても記録が残る・ある時刻の姿勢（骨は球面の補間・切り替え・繰り返し・近い向きへ回る）
  * B. API：figure の motion で記録する・消す・不正な値は断る（undo も積まない）・undo・state と spec に出る・applySpec で戻る
  * C. 保存：作業ファイルに残る
  * D. 書き出し：PNG は今の姿勢のまま（記録で変わらない）。GIF は記録どおりに動く（別の実装 Pillow で開いて確かめる）。
@@ -24,41 +24,42 @@ const near = (a, b, e = 1e-6) => Math.abs(a - b) <= e;
 
 console.log('--- A. core ---');
 {
-  const { normalizeFigure, normalizeFigureMotion, figureAt, figureMotionTotal, figureFromPose, FIG_MOTION_MAX, RANGES } = core;
+  const { normalizeFigure, normalizeFigureMotion, figureAt, figureMotionTotal, figureFromPose, poseLerp, FIG_MOTION_MAX, RANGES } = core;
   const base = { ...figureFromPose('stand'), id: 'l1' };
-  const r = normalizeFigure({ motion: { keys: [{ pose: 'stand' }, { pose: 'walk', x: 40 }], step: 400 } }, base);
+  const r = normalizeFigure({ motion: { keys: [{ preset: 'stand' }, { preset: 'walk', x: 40 }], step: 400 } }, base);
   check(r.ok && r.layer.motion.keys.length === 2 && r.layer.motion.smooth === true && r.layer.motion.step === 400, '記録を検査して整える（なめらかが既定）', JSON.stringify(r.ok && { n: r.layer.motion.keys.length, smooth: r.layer.motion.smooth, step: r.layer.motion.step }));
-  check(r.ok && r.layer.motion.keys[1].x === 40 && r.layer.motion.keys[1].pose === 'walk' && Array.isArray(r.layer.motion.keys[1].joints.armNear) && r.layer.motion.keys[0].scale === 100,
-    '各1枚は渡した項目だけ今の人形から変わる（姿勢の全項目を持つ）');
+  check(r.ok && r.layer.motion.keys[1].x === 40 && r.layer.motion.keys[1].preset === 'walk' && Array.isArray(r.layer.motion.keys[1].pose.bones.leftUpperLeg) && r.layer.motion.keys[0].scale === 100,
+    '各1枚は渡した項目だけ今の人形から変わる（姿勢の全項目と Pose JSON を持つ）');
   const S = RANGES.figMotionStep;
   check(normalizeFigureMotion({ keys: [{}, {}], step: 5 }, base).motion.step === S.min && normalizeFigureMotion({ keys: [{}, {}], step: 1e6 }, base).motion.step === S.max, '1枚の長さは範囲に丸める', `${S.min}〜${S.max}`);
   check(normalizeFigureMotion(null, base).motion === null && normalizeFigureMotion({ keys: [] }, base).motion === null, 'null・0枚は「記録なし」');
   const bads = [
     [{ keys: 'x' }, /配列/], [{ keys: [{ id: 'x' }] }, /使えない項目: id/], [{ keys: [{ motion: {} }] }, /使えない項目: motion/],
     [{ keys: new Array(FIG_MOTION_MAX + 1).fill({}) }, /までです/], [{ keys: [{}], smooth: 'yes' }, /smooth/], [{ keys: [{}], step: 'x' }, /step/],
-    [{ keys: [{ pose: 'nope' }] }, /不明なポーズ/], [{ keys: [{}], speed: 2 }, /不明な項目/], [[1], /オブジェクト/],
+    [{ keys: [{ preset: 'nope' }] }, /不明なポーズ/], [{ keys: [{}], speed: 2 }, /不明な項目/], [[1], /オブジェクト/],
   ];
   const got = bads.map(([m, re]) => { const x = normalizeFigure({ motion: m }, base); return !x.ok && x.code === 'BAD_FIGURE_MOTION' && re.test(x.message); });
   check(got.every(Boolean), '不正な記録は BAD_FIGURE_MOTION で断る（配列でない・使えない項目・枚数・型・不明なポーズ）', JSON.stringify(got));
-  const again = normalizeFigure({ pose: 'run' }, r.layer);
+  const again = normalizeFigure({ preset: 'run' }, r.layer);
   check(again.ok && again.layer.motion && again.layer.motion.keys.length === 2, '棚のポーズを選び直しても記録は残る');
   check(!('motion' in normalizeFigure({ motion: null }, r.layer).layer), 'motion:null で記録を消す');
   // ある時刻の姿勢
   const L = r.layer, k0 = L.motion.keys[0], k1 = L.motion.keys[1];
   check(figureMotionTotal(L) === 800 && figureMotionTotal(base) === 0 && figureAt(base, 123) === base, '1周＝枚数×1枚の長さ。記録の無い人形はそのまま', String(figureMotionTotal(L)));
   const a0 = figureAt(L, 0), a1 = figureAt(L, 400), aLoop = figureAt(L, 800 + 400);
-  check(JSON.stringify(a0.joints) === JSON.stringify(k0.joints) && JSON.stringify(a1.joints) === JSON.stringify(k1.joints) && a1.x === 40 && aLoop.x === 40, '記録の時点ではその1枚の姿勢。最後の次は最初へ戻る');
+  check(JSON.stringify(a0.pose) === JSON.stringify(k0.pose) && JSON.stringify(a1.pose) === JSON.stringify(k1.pose) && a1.x === 40 && aLoop.x === 40, '記録の時点ではその1枚の姿勢。最後の次は最初へ戻る');
   const mid = figureAt(L, 200);
-  const j0 = k0.joints.legNear[0], j1 = k1.joints.legNear[0];
-  check(near(mid.x, 20) && near(mid.joints.legNear[0], j0 + core.normalizeFigure({}, base).layer && (j0 + (((j1 - j0 + 180) % 360 + 360) % 360 - 180) * 0.5), 1e-9), 'なめらか：真ん中では半分まで動く（ゆっくり動き出して、ゆっくり止まる）', JSON.stringify([mid.x, mid.joints.legNear[0], j0, j1]));
+  check(near(mid.x, 20) && JSON.stringify(mid.pose) === JSON.stringify(poseLerp(k0.pose, k1.pose, (1 - Math.cos(Math.PI / 2)) / 2)), 'なめらか：真ん中では半分まで動く（骨は球面の補間。ゆっくり動き出して、ゆっくり止まる）', JSON.stringify([mid.x]));
   const early = figureAt(L, 40);
   check(early.x > 0 && early.x < 40 * 0.1 * 0.5, 'なめらか：動き出しはゆっくり（直線で補うより遅い）', String(early.x));
   const hard = normalizeFigure({ motion: { keys: [{ x: 0 }, { x: 40 }], smooth: false, step: 400 } }, base).layer;
   check(figureAt(hard, 399).x === 0 && figureAt(hard, 400).x === 40, 'なめらかでないとき：1枚ずつ切り替える', JSON.stringify([figureAt(hard, 399).x, figureAt(hard, 400).x]));
-  const wrap = normalizeFigure({ motion: { keys: [{ roll: 170 }, { roll: -170 }], step: 400 } }, base).layer;
-  check(near(Math.abs(figureAt(wrap, 200).roll), 180, 1e-6), '角度は近い向きへ回る（170°→-170° は 180° を通る）', String(figureAt(wrap, 200).roll));
-  const flip = normalizeFigure({ motion: { keys: [{ facing: 'right', body: 'male' }, { facing: 'left', body: 'female' }], step: 400 } }, base).layer;
-  check(figureAt(flip, 150).facing === 'right' && figureAt(flip, 250).facing === 'left' && figureAt(flip, 250).body === 'female', '向き・体型などは、真ん中で次の1枚に切り替わる');
+  const wrap = normalizeFigure({ motion: { keys: [{ propAngles: { sword: { v: 170, h: 80 } }, pose: { camera: { yaw: 170 } } }, { propAngles: { sword: { v: -170, h: 40 } }, pose: { camera: { yaw: -170 } } }], step: 400 } }, base).layer;
+  check(near(Math.abs(figureAt(wrap, 200).propAngles.sword.v), 180, 1e-6) && near(figureAt(wrap, 200).propAngles.sword.h, 60, 1e-6) && near(Math.abs(figureAt(wrap, 200).pose.camera.yaw), 180, 1e-6), '持ち物の向きとカメラの向きは近い向きへ回る（170°→-170° は 180° を通る）', JSON.stringify([figureAt(wrap, 200).propAngles.sword, figureAt(wrap, 200).pose.camera.yaw]));
+  const flip = normalizeFigure({ motion: { keys: [{ facing: 'right', model: 'watari' }, { facing: 'left', model: 'dora' }], step: 400 } }, base).layer;
+  check(figureAt(flip, 150).facing === 'right' && figureAt(flip, 250).facing === 'left' && figureAt(flip, 250).model === 'dora', '向き・人形などは、真ん中で次の1枚に切り替わる');
+  const two = normalizeFigure({ motion: { keys: [{ joints: { torso: 5 } }] } }, base);
+  check(!two.ok && two.code === 'FIGURE_2D' && /motion\.keys\[0\]/.test(two.message), '2Dの書き方の記録は FIGURE_2D で断る（何枚目かを添える）', JSON.stringify(two));
   check(!('id' in L.motion.keys[0]) && !('visible' in L.motion.keys[0]) && figureAt(L, 200).id === 'l1', '記録には id・表示の切り替えを持たない（描くときは層の値を使う）');
 }
 
@@ -81,9 +82,9 @@ try {
   const b = await page.evaluate(async () => {
     const out = {};
     await KomaAPI.call('applyTemplate', { templateId: 'v4' });
-    const f = await KomaAPI.call('figure', { action: 'add', panelId: state.panels[0].id, pose: 'stand' });
+    const f = await KomaAPI.call('figure', { action: 'add', panelId: state.panels[0].id, preset: 'stand' });
     out.id = f.layerId;
-    const r = await KomaAPI.call('figure', { action: 'set', layerId: f.layerId, motion: { keys: [{}, { pose: 'walk' }, { pose: 'run', x: 30 }], step: 300 } });
+    const r = await KomaAPI.call('figure', { action: 'set', layerId: f.layerId, motion: { keys: [{}, { preset: 'walk' }, { preset: 'run', x: 30 }], step: 300 } });
     const L = () => state.panels[0].layers.find(x => x.id === f.layerId);
     out.set = { ok: r.ok, n: L().motion.keys.length, step: L().motion.step };
     const depth = undoStack.length;
@@ -125,7 +126,7 @@ try {
   const d = await page.evaluate(async () => {
     const out = {};
     const L = state.panels[0].layers.find(x => x.kind === 'figure');
-    await KomaAPI.call('figure', { action: 'set', layerId: L.id, pose: 'jump' });   // 今の姿勢を、記録のどの1枚とも違うものにする
+    await KomaAPI.call('figure', { action: 'set', layerId: L.id, preset: 'jump' });   // 今の姿勢を、記録のどの1枚とも違うものにする
     const png1 = (await KomaAPI.call('export', { what: 'png', inline: true })).dataUrl;
     const keep = L.motion;
     await KomaAPI.call('figure', { action: 'set', layerId: L.id, motion: null });
@@ -163,7 +164,7 @@ print(json.dumps({'frames':n,'moved':moved,'loop':im.info.get('loop')}))`, file]
     const out = {};
     await KomaAPI.call('project', { action: 'clear' });
     await KomaAPI.call('applyTemplate', { templateId: 'v4' });
-    const f = await KomaAPI.call('figure', { action: 'add', panelId: state.panels[0].id, pose: 'stand' });
+    const f = await KomaAPI.call('figure', { action: 'add', panelId: state.panels[0].id, preset: 'stand' });
     state.sel = { kind: 'panel', i: 0 }; state.selLayer = f.layerId; syncInspector({ keepLayerSelection: true }); render();
     const $ = id => document.getElementById(id);
     const L = () => state.panels[0].layers.find(x => x.id === f.layerId);
@@ -172,9 +173,9 @@ print(json.dumps({'frames':n,'moved':moved,'loop':im.info.get('loop')}))`, file]
     const d0 = undoStack.length;
     $('fig-rec').click(); await tick();
     out.one = { count: $('fig-mcount').textContent, play: $('fig-play').disabled, steps: undoStack.length - d0 };
-    await KomaAPI.call('figure', { action: 'set', layerId: f.layerId, pose: 'walk' });
+    await KomaAPI.call('figure', { action: 'set', layerId: f.layerId, preset: 'walk' });
     $('fig-rec').click(); await tick();
-    out.two = { count: $('fig-mcount').textContent, play: $('fig-play').disabled, exportBox: $('anim-export').style.display, keys: L().motion.keys.map(k => k.pose) };
+    out.two = { count: $('fig-mcount').textContent, play: $('fig-play').disabled, exportBox: $('anim-export').style.display, keys: L().motion.keys.map(k => k.preset) };
     $('fig-play').click(); await new Promise(r => setTimeout(r, 250));
     out.playing = { on: FIG_MOTION.play, t: ANIM.t, label: $('fig-play').textContent, pressed: $('fig-play').getAttribute('aria-pressed') };
     $('fig-play').click(); await tick();

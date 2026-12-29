@@ -18,6 +18,7 @@ import url from 'node:url';
 
 const ROOT = path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), '..');
 const MARK = '/* === KOMA-CORE === */';
+const MODEL_TOKEN = '/* @@KOMACUT_FIG3D_MODEL_DATA@@ */';
 const LOGO_TOKENS = {
   light: '@@KOMACUT_LOGO_LIGHT@@',
   dark: '@@KOMACUT_LOGO_DARK@@'
@@ -32,7 +33,7 @@ function requireOnce(text, token, label){
   if(count !== 1) throw new Error(`${label} はテンプレートに1個必要です（現在 ${count} 個）`);
 }
 
-export function renderStudio({ core, template, logos }){
+export function renderStudio({ core, template, logos, models }){
   if(typeof core !== 'string' || !core.trim()) throw new Error('core が空です');
   if(typeof template !== 'string') throw new Error('テンプレートを読み込めません');
   requireOnce(template, MARK, 'core差し込みマーカー');
@@ -61,12 +62,18 @@ export function renderStudio({ core, template, logos }){
      ========================================================================== */`;
 
   let out = template.replace(MARK, banner + '\n' + inlined + '\n  /* ====== core ここまで ====== */');
+  if(countOf(out, MODEL_TOKEN) > 1) throw new Error('3D人形のモデルの差し込みマーカーが複数あります');
+  if(out.includes(MODEL_TOKEN)){
+    const data = models || {};
+    const block = '/* MODEL_DATA_BEGIN */\nconst FIG3D_MODEL_DATA = ' + JSON.stringify(data) + ';\n/* MODEL_DATA_END */';
+    out = out.replace(MODEL_TOKEN, block);
+  }
   for(const [theme, token] of Object.entries(LOGO_TOKENS)){
     const dataUrl = 'data:image/svg+xml;base64,' + Buffer.from(logos[theme]).toString('base64');
     out = out.replace(token, dataUrl);
   }
 
-  if(out.includes(MARK)) throw new Error('展開後に core差し込みマーカーが残っています');
+  if(out.includes(MARK) || out.includes(MODEL_TOKEN)) throw new Error('展開後に差し込みマーカーが残っています');
   if(/@@KOMACUT_LOGO_[A-Z]+@@/.test(out)) throw new Error('展開後に未置換のロゴトークンが残っています');
   if(countOf(out, inlined) !== 1) throw new Error('展開後の core 本体が1個ではありません');
 
@@ -97,6 +104,26 @@ export function writeStudioAtomically(outputPath, contents){
   }
 }
 
+/** studio.html に埋め込む 3D のデータ（人形の GLB と、持ち物の 3D の形。base64） */
+export function studioModels(root = ROOT){
+  const models = {};
+  for (const body of ['watari', 'dora']){
+    const file = path.join(root, 'docs/figure3d/models', body + '.glb');
+    if (fs.existsSync(file)) models[body] = fs.readFileSync(file).toString('base64');
+  }
+  // 持ち物の 3D の形（E。tools/figure3d/build_props.py が作る）。5種すべて必須（銃は 2D の絵のまま）
+  const props = {};
+  for (const k of ['sword', 'flower', 'book', 'bag', 'shield']){
+    const file = path.join(root, 'docs/figure3d/models', `prop-${k}.glb`);
+    if (!fs.existsSync(file)) throw new Error(`持ち物の GLB がありません: ${file}`);
+    const buf = fs.readFileSync(file);
+    if (!buf.length) throw new Error(`持ち物の GLB が空です: ${file}`);
+    props[k] = buf.toString('base64');
+  }
+  models.props = props;
+  return models;
+}
+
 export function buildStudio(root = ROOT){
   const core = fs.readFileSync(path.join(root, 'src/core.mjs'), 'utf8');
   const template = fs.readFileSync(path.join(root, 'src/studio.template.html'), 'utf8');
@@ -104,7 +131,8 @@ export function buildStudio(root = ROOT){
     light: fs.readFileSync(path.join(root, 'assets/brand/logo/komacut-logo-light.svg')),
     dark: fs.readFileSync(path.join(root, 'assets/brand/logo/komacut-logo-dark.svg'))
   };
-  const out = renderStudio({ core, template, logos });
+  const models = studioModels(root);
+  const out = renderStudio({ core, template, logos, models });
   const outputPath = path.join(root, 'studio.html');
   writeStudioAtomically(outputPath, out);
   return { outputPath, lines:out.split('\n').length, coreLines:core.split('\n').length,

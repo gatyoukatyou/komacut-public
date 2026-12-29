@@ -45,24 +45,28 @@ const HELP = `koma — コマ割りスタジオ CLI
                                        [{verb,args},…] をまとめて実行
   koma image --panel <id> --file <path> [--scale N]
                                        画像をコマに入れる（data URL を扱わずに済む）
+  koma image --colorkit <guide.json> --file <path> [--panel <id>] [--blend normal|multiply] [--fit contain|cover]
+                                       塗った絵を戻す（彩色の往復。export --what colorkit の ZIP の guide.json と一緒に）
   koma spec <file.json> [--svg <path>] [--out <path>] [--check]
                                        宣言的な仕様から作品を組む
                                          --check  ブラウザを起動せず検証だけ
                                          --svg    ブラウザを起動せず SVG を書き出す
                                          --out    PNG を書き出す（ブラウザが必要）
-  koma export --what png|plan|planjson|zip|gif|svg|mask|frames|webm|pdf|html|mp4|motion --out <path>
-                                        ファイルに書き出す。png/pdf/zip は --pages で範囲指定
-                                        --out の拡張子は形式に合うものだけ（png/plan/mask は .png、zip/frames は .zip、
+  koma export --what png|plan|planjson|zip|gif|svg|mask|frames|webm|pdf|html|mp4|motion|notes|notesmd|notespdf|colorkit --out <path>
+                                        ファイルに書き出す。png/pdf/zip/html/notes/notesmd/notespdf は --pages で範囲指定
+                                        --out の拡張子は形式に合うものだけ（png/plan/mask/notes は .png、notesmd は .md、notespdf は .pdf、zip/frames/colorkit は .zip、
                                                          planjson/motion は .json、ほかは形式の名前）。合わないと BAD_OUT_EXT
                                         --overwrite      既にあるファイルを上書きする（無いと OUT_EXISTS。spec の --svg/--out も同じ）
-                                        --pages "1-3,5"  範囲（pngは1ページのみ。複数はpdfかzip）。
-                                                         pdf/zipの既定は全部、pngの既定は今のページ
+                                        --pages "1-3,5"  範囲（png・notesは1ページのみ。複数はpdfかzip）。
+                                                         png・notesの既定は今のページ、ほかの既定は全部
                                         --nomble on|off  pdf用のノンブル（既定 on。yes|no も可、それ以外は断る）
                                         --nomble-pos br|bl|bc
                                         --moving [weak|normal|strong]  gif/webm を動くコマ（枠が曲がって戻る）で
                                                          ノンブルの位置（既定 br: 右下 / bl: 左下 / bc: 中央下）
                                         --motion <file>  mp4用の記録ファイル（.komarec.json。画面の「操作の録画」で作る）。
                                                          H.264 に変換できないブラウザでは VIDEO_UNAVAILABLE
+                                        --panel <id>  --scale 1|2  --aspect 1:1|3:2|2:3|4:3|3:4|16:9|9:16
+                                                         colorkit 用（彩色の往復。--panel を省くとページ1枚）
   koma serve [--port N] [--open]       同期サーバーを起動する
                                        人間はブラウザで開き、AIは CLI/MCP から操作する。
                                        互いの変更がその場で反映される（Phase 4）
@@ -74,6 +78,7 @@ const HELP = `koma — コマ割りスタジオ CLI
 
   例:
     koma call applyTemplate --json '{"templateId":"v4ochi"}'
+    koma call figure --json '{"action":"packs","op":"add","packPath":"poses.json"}'   # ポーズパックを読む
     koma image --panel p1 --file art/koma1.png
     koma export --what png --out page.png
     koma spec build.json --check          # 一切ブラウザを起動しない
@@ -271,9 +276,16 @@ try {
       break;
     }
     case 'image': {
-      const panel = flag('panel'), file = flag('file');
-      if (!panel || panel === true) failIn('MISSING_ARG', '--panel がありません', 'koma state で panels の id を確認してください');
+      const panel = flag('panel'), file = flag('file'), kit = flag('colorkit');
       if (!file || file === true)   failIn('MISSING_ARG', '--file がありません', '画像ファイルのパスを渡してください');
+      // --colorkit <guide.json>：塗った絵を戻す（彩色の往復）。--panel を省くと札のコマ全部
+      if (kit !== undefined) {
+        if (kit === true) failIn('MISSING_ARG', '--colorkit に guide.json のパスがありません', 'koma image --colorkit guide.json --file painted.png');
+        const v = k => { const x = flag(k); return x == null || x === true ? undefined : String(x); };
+        res = await driver.colorKitFile(String(file), String(kit), { panelId: v('panel'), blend: v('blend'), fit: v('fit') });
+        break;
+      }
+      if (!panel || panel === true) failIn('MISSING_ARG', '--panel がありません', 'koma state で panels の id を確認してください');
       const extra = {};
       if (flag('scale')) extra.scale = +flag('scale');
       res = await driver.setPanelImageFile(String(panel), String(file), extra);
@@ -313,7 +325,12 @@ try {
         if (!fs.existsSync(mf)) failIn('FILE_NOT_FOUND', `記録ファイルがありません: ${mf}`, 'パスを確認してください');
         motion = fs.readFileSync(mf, 'utf8');
       }
-      res = await driver.exportTo(what, String(dest), { pages, nomble, moving, motion, overwrite: OVERWRITE });
+      // colorkit（彩色の往復）：--panel <id>（省くとページ1枚）・--scale 1|2・--aspect 16:9 など
+      const panelId = flag('panel'), scaleFlag = flag('scale'), aspectFlag = flag('aspect');
+      res = await driver.exportTo(what, String(dest), { pages, nomble, moving, motion, overwrite: OVERWRITE,
+        panelId: panelId == null || panelId === true ? undefined : String(panelId),
+        scale: scaleFlag == null || scaleFlag === true ? undefined : Number(scaleFlag),
+        aspect: aspectFlag == null || aspectFlag === true ? undefined : String(aspectFlag) });
       break;
     }
     default:

@@ -20,11 +20,12 @@ import crypto from 'node:crypto';
 export const OUT_EXT = Object.freeze({
   png: ['.png'], plan: ['.png'], mask: ['.png'],
   pdf: ['.pdf'],
-  zip: ['.zip'], frames: ['.zip'], assetsZip: ['.zip'],
+  zip: ['.zip'], frames: ['.zip'], assetsZip: ['.zip'], colorkit: ['.zip'],
   html: ['.html'],
   gif: ['.gif'], webm: ['.webm'], mp4: ['.mp4'],
   svg: ['.svg'],
   planjson: ['.json'], motion: ['.json'], project: ['.json'],
+  notes: ['.png'], notesmd: ['.md'], notespdf: ['.pdf'],
 });
 
 const bad = (code, message, hint) => ({ ok: false, error: { code, message, hint } });

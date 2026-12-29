@@ -1,5 +1,5 @@
 # CLAUDE.md
 
-このリポジトリで作業する AI エージェント向けの指示は
-**[`AGENTS.md`](AGENTS.md) が正本**です。そちらを読んでください。
-（重複を避けるため、内容は AGENTS.md に一本化しています）
+このリポジトリで作業する AI エージェント向けの約束は、**[`AGENTS.md`](AGENTS.md) にあります**。そちらを読んでください。
+
+The guidelines for AI agents working in this repository are in [`AGENTS.md`](AGENTS.md).
