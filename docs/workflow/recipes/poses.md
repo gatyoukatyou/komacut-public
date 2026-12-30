@@ -106,3 +106,27 @@ figure {action:"add", panelId:"p2", packPose:{packId:"pk1", poseId:"bow"}}   …
 | `POSE_PACK_NO_LICENSE` | `license` が無い | 出典を確かめ、使ってよいときは `licenseChecked:true`（画面は「確かめて読む」） |
 | `POSE_PACK_NOT_FOUND`・`POSE_NOT_FOUND` | `packId`・`poseId` が無い | `figure {action:"packs"}` で確かめる |
 | `FILE_NOT_FOUND` | `packPath` のファイルが無い | パスを確かめる（相対パスは、MCP・CLI を動かしている場所から） |
+
+## 6. ほかの道具で作ったポーズを、1つだけ当てる
+
+ポーズパックを作らずに、1ポーズのファイルを人形に直接当てられます。読めるのは次の2つです。
+
+| 形 | 作り方 |
+|---|---|
+| Karada Pose のポーズ（`format:"pose-frame/1"`） | [Karada Pose](https://hanageruge.github.io/karada-pose/) でポーズを選ぶか作り、「保存」の「ポーズを保存（JSON）」を押す |
+| Komacut の Pose JSON（`format:"komacut-pose"`） | §1 の `pose` の中身を1つのファイルにする |
+
+Karada Pose は、はなげるげさんが公開している無料の3Dポーズ人形です。コードとポーズは CC0 1.0 で、クレジットの表示は要りません（2026-12-30 に確かめました）。
+
+- **画面**：コマの人形を選び、「ポーズの棚」の下の「ポーズファイルを当てる」を押して、ファイルを選びます。
+- **AI（MCP）・CLI**：`figure {action:"set", layerId:"l16", posePath:"pose.json"}`。`add` でも使えます。中身を `pose` にそのまま渡すこともできます。
+
+当てると全身のポーズが入れ替わります。カメラ・人形・大きさ・持ち物は今のままです。当てたポーズは、ふつうのポーズと同じように「ポーズを編集」で直せます。
+
+Karada Pose から移らないもの：
+
+- 指の曲がり・つま先・肩のすくめ（Komacut の人形に、動かす所がありません）
+- 床からの高さ。体の大きさが違うので、いちばん低い所を床に置きます。跳んでいるポーズは、当てたあとで人形を上へ動かしてください
+- 体型と、見ている角度
+
+断られるときのコードは、`BAD_POSE_FILE`（形が違う・壊れている）と `POSE_FILE_TOO_LARGE`（64KiB を超える）です。

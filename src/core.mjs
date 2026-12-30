@@ -13,7 +13,7 @@
  */
 
 // アプリの版番号。画面ヘッダー・describe・作品の appVersion（1.2.0 から。保存した版）の正本。更新手順は docs/versioning.md
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '1.3.0';
 /** 版の番号を比べる（a が新しい 1・同じ 0・古い -1・読めない null）。-beta などの付いた版は、付かない同じ番号より古い */
 export function compareAppVersion(a, b){
   const p = s => { const m = /^(\d+)\.(\d+)\.(\d+)(-.+)?$/.exec(typeof s === 'string' ? s.trim() : ''); return m && [+m[1], +m[2], +m[3], m[4] ? 0 : 1]; };
@@ -2617,16 +2617,20 @@ export function migrateAuthorSize(oldAuthorSize, titleSize){
   return clampAuthorSize(Math.round(ts * old / 100));
 }
 
-/* 画像層の拡大率（%）。ホイール・スライダー・2本指ピンチで共通の上下限 */
+/* 画像層の拡大率（%）。ホイールとスライダーで共通の上下限 */
 export const IMAGE_SCALE_MIN = RANGES.imageScale.min, IMAGE_SCALE_MAX = RANGES.imageScale.max;
 /** 画像の拡大率を範囲（RANGES.imageScale）に丸める。数値でなければ既定の100へ */
 export function clampImageScale(v){ return clampRange('imageScale', v); }
-/* 2本指ピンチの拡大率。開始距離と初期scaleからの比率で求める。
-   動いた量を足し込むのではなく毎回「開始時点」から計算するので誤差が積もらない */
-export function pinchScale(baseScale, startDist, dist){
-  const b = clampImageScale(baseScale);
-  if (!(startDist > 0) || !(dist > 0)) return b;
-  return clampImageScale(b * (dist / startDist));
+/** 2本指の操作（拡大・縮小と移動）のあとの、紙面の見え方 {zoom, px, py}。
+    start … 始めたときの {fingers:[[x,y],[x,y]], center:[x,y]（紙面の中心）, zoom, px, py}。座標はどれも画面のpx。
+    2本の指の真ん中にあった紙面の点が、いまの真ん中に来るようにする。
+    動いた量を足し込むのではなく毎回「開始時点」から計算するので、誤差が積もらない */
+export function pinchView(start, fingers, min, max){
+  const mid = ([a, b]) => [(a[0]+b[0])/2, (a[1]+b[1])/2], dist = ([a, b]) => Math.hypot(a[0]-b[0], a[1]-b[1]);
+  const zoom = Math.min(max, Math.max(min, start.zoom * Math.max(1, dist(fingers)) / Math.max(1, dist(start.fingers))));
+  const ratio = zoom / start.zoom, m0 = mid(start.fingers), m1 = mid(fingers);
+  const shift = i => (m1[i]-m0[i]) + (m0[i]-start.center[i]) * (1-ratio);
+  return { zoom, px:start.px + shift(0), py:start.py + shift(1) };
 }
 
 /** ミゾを入れる。横向きの辺（段の境目・斜めも含む）は段間 tier、ほかはコマ間 gutter。
@@ -4738,6 +4742,55 @@ export function normalizePosePack(raw){
   return { ok:true, pack, skipped };
 }
 
+/* ---- ポーズのファイル（1ファイルに1ポーズ）：Komacut の Pose JSON と、ほかの道具が保存した形 ---- */
+/** ポーズのファイルの大きさの上限（バイト）。Karada Pose が保存するファイルの上限と同じ */
+export const POSE_FILE_BYTES = 64 * 1024;
+export const KARADA_POSE_FORMAT = 'pose-frame/1';
+const KARADA_JOINTS = ['pelvis', 'chest', 'head', ...['L', 'R'].flatMap(s => ['upperArm', 'foreArm', 'hand', 'thigh', 'shin', 'foot'].map(j => j + s))];
+/** 床に着く点の、関節の中心から皮膚までのおよその厚み（m） */
+const POSE_SKIN = { hips:.1, spine:.1, chest:.1, neck:.05, head:.1, leftFoot:.07, rightFoot:.07 };
+/** Karada Pose（https://github.com/hanageruge/karada-pose ・CC0）が保存したポーズを、Pose JSON の骨と腰にする。読めなければ null。
+    座標の向き（+Y が上・+Z が正面・+X が人形の左）と、親から見た回転で持つことは同じ。違いは2つ：
+    基準が腕を下ろした姿勢（手のひらは腿の側）なので、T ポーズから腕を下ろす回転 A を挟む。胴と首は関節が1つずつなので、2つの骨に半分ずつ分ける。
+    指・つま先・肩のすくめは人形に無いので読まない。腰の高さは体の大きさで変わるので使わず、いちばん低い所を床に置く */
+function karadaPose(raw){
+  const q = {}, num = v => typeof v === 'number' && Number.isFinite(v), src = isPlainObj(raw.q) ? raw.q : {};
+  for (const j of KARADA_JOINTS){
+    const v = src[j];
+    if (!Array.isArray(v) || v.length !== 4 || !v.every(num) || Math.abs(Math.hypot(...v) - 1) > .01) return null;
+    q[j] = qUnit(v);
+  }
+  const half = a => qSlerp(Q_ID, a, .5), bones = { hips:q.pelvis };
+  bones.spine = bones.chest = half(q.chest);
+  bones.neck = bones.head = half(q.head);
+  for (const [s, side, deg] of [['L', 'left', -90], ['R', 'right', 90]]){
+    const A = quatAxisAngle([0, 0, 1], deg), turn = r => qMul(qMul(qConj(A), r), A);
+    const tread = isPlainObj(raw.tread) && Array.isArray(raw.tread[s]) && num(raw.tread[s][1]) ? raw.tread[s][1] : 0;   // かかとが傾いたときの、すねのひねり（度）
+    bones[side + 'UpperArm'] = qMul(q['upperArm' + s], A);
+    bones[side + 'LowerArm'] = turn(q['foreArm' + s]);
+    bones[side + 'Hand'] = turn(q['hand' + s]);
+    bones[side + 'UpperLeg'] = q['thigh' + s];
+    bones[side + 'LowerLeg'] = qMul(q['shin' + s], quatAxisAngle([0, 1, 0], s === 'L' ? -tread : tread));
+    bones[side + 'Foot'] = q['foot' + s];
+  }
+  const { joints, tips } = poseJoints({ bones }, fig3dSkeleton());
+  const low = Math.min(...Object.values(tips).map(p => p[1] - .02), ...Object.entries(joints).map(([b, p]) => p[1] - (POSE_SKIN[b] ?? .05)));
+  return { bones, root:{ position:[0, -low, 0] } };
+}
+/** ポーズのファイル（JSON の文字かオブジェクト）を読み、人形に全身ごと当てる形にする。
+    返り値 {ok:true, pose:{bones（17本。無い骨は null＝回転なし）, root}} か {ok:false, code, message, hint}。カメラは持たない（人形の層のものを保つ）。
+    読める形を増やすときは、ここに format の分かれ道を足す */
+export function readPoseFile(raw){
+  const bad = (message, hint = `読めるのは、Karada Pose の「ポーズを保存（JSON）」のファイル（format:"${KARADA_POSE_FORMAT}"）と、Komacut の Pose JSON（format:"${POSE_FORMAT}"）です`) => ({ ok:false, code:'BAD_POSE_FILE', message, hint });
+  if (typeof raw === 'string') try { raw = JSON.parse(raw); } catch (_){ return bad('ポーズのファイルを JSON として読めません'); }
+  const format = isPlainObj(raw) ? raw.format : undefined;
+  if (format === POSE_PACK_FORMAT) return bad('これはポーズパックです', 'figure {action:"packs", op:"add"} で読んでください');
+  if (format !== KARADA_POSE_FORMAT && format !== POSE_FORMAT) return bad('読めるポーズのファイルではありません');
+  const src = format === KARADA_POSE_FORMAT ? karadaPose(raw) : raw, r = src && normalizePose(src);
+  if (!r || r.warnings.some(w => POSE_PACK_SKIP.includes(w.code))) return bad('ポーズのファイルの中身が壊れています（関節の回転を読めません）');
+  return { ok:true, pose:{ bones:Object.fromEntries(FIG3D_BONE_NAMES.map(b => [b, r.pose.bones[b] || null])), root:r.pose.root } };
+}
+
 /* ---- 骨格の計算 ---- */
 /** 姿勢から、各関節と末端の位置（メートル）と、各骨の向き（世界の座標でのクォータニオン）を出す。
     pose は normalizePose を通したもの（bones に無い骨は回転なし）。skeleton は fig3dSkeleton の返り値 */
@@ -5684,7 +5737,10 @@ export function normalizeFigure(raw, base){
   let warnings = [];
   if (raw.pose !== undefined){
     // 渡したものだけ変える：骨は渡した骨だけ（null で回転なしに戻す）、カメラは渡した値だけ（preset を渡すとその角度）、root・meta は入れ替え
-    const p = raw.pose, c0 = L.pose.camera, bones = { ...L.pose.bones };
+    // Karada Pose の形なら、全身のポーズに直してから当てる
+    const file = raw.pose.format === KARADA_POSE_FORMAT ? readPoseFile(raw.pose) : null;
+    if (file && !file.ok) return bad(file.message, file.hint, file.code);
+    const p = file ? file.pose : raw.pose, c0 = L.pose.camera, bones = { ...L.pose.bones };
     if (isPlainObj(p.bones)) for (const [b, q] of Object.entries(p.bones)) if (q === null) delete bones[b]; else bones[b] = q;
     const camera = !isPlainObj(p.camera) ? p.camera : p.camera.preset !== undefined ? { fov:c0.fov, ...p.camera } : { yaw:c0.yaw, pitch:c0.pitch, fov:c0.fov, ...p.camera };
     const r = normalizePose({ ...L.pose, ...p, ...(isPlainObj(p.bones) ? { bones } : {}), ...(p.camera !== undefined ? { camera } : {}) });
