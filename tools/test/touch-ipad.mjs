@@ -1,7 +1,7 @@
 /**
  * タッチ操作対応（#51 方式1：iPad）の回帰試験。
  *
- * PointerEvent を合成し、2本指のピンチ・紙面移動・競合・3本指無視・pointercancel を
+ * PointerEvent を合成し、2本指での紙面の拡大縮小と移動・手描き中・競合・3本指無視・pointercancel を
  * 実ハンドラ（stageWrap の捕捉段）を通して確かめる。CSSは pointer:coarse を
  * hasTouch で発動させ、マウス文脈と比較する。
  *
@@ -78,7 +78,12 @@ async function setup(page) {
 const scaleOf = (page, i = 0) => page.evaluate(i => panelTopImage(state.panels[i]).scale, i);
 const undoLen = page => page.evaluate(() => undoStack.length);
 const ptsSize = page => page.evaluate(() => TOUCH.pts.size);
-const touchMode = page => page.evaluate(() => TOUCH.mode);
+const gesturing = page => page.evaluate(() => !!TOUCH.view);
+const view = page => page.evaluate(() => ({ zoom: VIEW.zoom, px: VIEW.px, py: VIEW.py }));
+const specOf = page => page.evaluate(async () => JSON.stringify((await KomaAPI.call('state', { format: 'spec' })).spec));
+// 画面座標 → 原稿座標。指の下にある紙面の点が動いていないことを確かめる
+const toPagePt = (page, x, y) => page.evaluate(([x, y]) => ptFromEvent({ clientX: x, clientY: y }), [x, y]);
+const near = (a, b, tol) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= tol;
 
 const touch = await openCtx({ touch: true });
 const mouse = await openCtx({ touch: false });
@@ -125,94 +130,106 @@ console.log('\n--- 2. B2: 吹き出しつまみの判定半径 ---');
   check(await mouse.page.evaluate(() => Math.round(resizeHandleRadius()*VIEW.k)) === 12, 'マウス時は画面上12px');
 }
 
-console.log('\n--- 3. A1: 2本指ピンチ（距離比・上限clamp・undo1段） ---');
-{
-  await setup(touch.page);
-  const c = await centroid(touch.page, 0);
-  const a1 = await toClient(touch.page, c[0] - 20, c[1]);
-  const a2 = await toClient(touch.page, c[0] + 20, c[1]);
-  const b1 = await toClient(touch.page, c[0] - 40, c[1]);   // 開始距離の2倍
-  const b2 = await toClient(touch.page, c[0] + 40, c[1]);
-  const c1 = await toClient(touch.page, c[0] - 600, c[1]);  // 上限を試す（約30倍）
-  const c2 = await toClient(touch.page, c[0] + 600, c[1]);
-
-  const u0 = await undoLen(touch.page);
-  check(await scaleOf(touch.page) === 100, '前提：scale は100', String(await scaleOf(touch.page)));
-
-  await pt(touch.page, 'pointerdown', 1, a1[0], a1[1]);
-  await pt(touch.page, 'pointerdown', 2, a2[0], a2[1]);
-  check(await touchMode(touch.page) === 'pinch', '画像の上の2本指でピンチに入る');
-  check(await ptsSize(touch.page) === 2, 'アクティブポインタは2本');
-
-  await pt(touch.page, 'pointermove', 1, b1[0], b1[1]);
-  await pt(touch.page, 'pointermove', 2, b2[0], b2[1]);
-  const s2 = await scaleOf(touch.page);
-  check(Math.abs(s2 - 200) < 1, '距離2倍で scale が約200（開始比）', String(s2));
-  check(await undoLen(touch.page) === u0 + 1, 'ピンチ中にundoは1段だけ');
-
-  await pt(touch.page, 'pointermove', 1, c1[0], c1[1]);
-  await pt(touch.page, 'pointermove', 2, c2[0], c2[1]);
-  check(await scaleOf(touch.page) === 2000, '上限2000で止まる', String(await scaleOf(touch.page)));
-
-  await pt(touch.page, 'pointerup', 1, c1[0], c1[1]);
-  await pt(touch.page, 'pointerup', 2, c2[0], c2[1]);
-  check(await touchMode(touch.page) === null && await ptsSize(touch.page) === 0, '指を離すと状態が戻る');
-  check(await undoLen(touch.page) === u0 + 1, 'ピンチ全体でundoは1段', `${u0}→${await undoLen(touch.page)}`);
+console.log('\n--- 3. 画像の上の2本指でも、紙面が拡大縮小する（作品は変わらない） ---');
+for (const rot of [0, 30]) {
+  const p = touch.page, tag = `（回転${rot}度）`;
+  await setup(p);
+  await p.evaluate(r => setViewRot(r), rot);
+  const spec0 = await specOf(p), u0 = await undoLen(p), k0 = await p.evaluate(() => VIEW.k);
+  const c = await centroid(p, 0), m = await toClient(p, c[0], c[1]);
+  check(await scaleOf(p) === 100, '前提：コマに画像があり、大きさは100' + tag);
+  await pt(p, 'pointerdown', 1, m[0] - 30, m[1]);
+  await pt(p, 'pointerdown', 2, m[0] + 30, m[1]);
+  check(await gesturing(p) && await ptsSize(p) === 2, '2本指の操作に入る' + tag);
+  await pt(p, 'pointermove', 1, m[0] - 60, m[1]);
+  await pt(p, 'pointermove', 2, m[0] + 60, m[1]);
+  const v = await view(p);
+  check(Math.abs(v.zoom - 2) < 0.001, '間隔が2倍で、紙面も2倍' + tag, JSON.stringify(v));
+  // 1画面pxは原稿の 1/k。位置は整数pxに丸めるので2px以内
+  check(near(await toPagePt(p, m[0], m[1]), c, 2 / k0), '指の真ん中にあった点が、そのまま真ん中にある' + tag, JSON.stringify([await toPagePt(p, m[0], m[1]), c]));
+  await pt(p, 'pointermove', 1, m[0] - 60 + 40, m[1] + 25);
+  await pt(p, 'pointermove', 2, m[0] + 60 + 40, m[1] + 25);
+  check(near(await toPagePt(p, m[0] + 40, m[1] + 25), c, 2 / k0), '拡大したまま動かすと、紙面が指についてくる' + tag);
+  await pt(p, 'pointerup', 1, m[0] - 20, m[1] + 25);
+  await pt(p, 'pointerup', 2, m[0] + 100, m[1] + 25);
+  check(!(await gesturing(p)) && await ptsSize(p) === 0, '指を離すと状態が戻る' + tag);
+  check(await scaleOf(p) === 100 && await specOf(p) === spec0 && await undoLen(p) === u0, '画像の大きさ・作品・undoは変わらない' + tag);
+  check(await p.evaluate(() => UIPREF.view.zoom === VIEW.zoom), '離したときに倍率を覚える' + tag);
 }
 
-console.log('\n--- 4. A2: 2本指pan（画像でない指なら紙面移動・undoなし・書き出し不変） ---');
+console.log('\n--- 4. 上限と下限・空のコマ・指を動かすだけの移動 ---');
 {
-  await setup(touch.page);
-  const spec0 = await touch.page.evaluate(async () => JSON.stringify((await KomaAPI.call('state', { format: 'spec' })).spec));
-  const u0 = await undoLen(touch.page);
-  const c0 = await centroid(touch.page, 0), c1 = await centroid(touch.page, 1);
-  const f1 = await toClient(touch.page, c0[0], c0[1]);
-  const f2 = await toClient(touch.page, c1[0], c1[1]);
-  const view0 = await touch.page.evaluate(() => ({ px: VIEW.px, py: VIEW.py }));
-
-  await pt(touch.page, 'pointerdown', 1, f1[0], f1[1]);
-  await pt(touch.page, 'pointerdown', 2, f2[0], f2[1]);
-  check(await touchMode(touch.page) === 'pan', '2本目が画像の上でなければpan');
-
-  await pt(touch.page, 'pointermove', 1, f1[0] + 30, f1[1] + 20);
-  await pt(touch.page, 'pointermove', 2, f2[0] + 30, f2[1] + 20);
-  const view1 = await touch.page.evaluate(() => ({ px: VIEW.px, py: VIEW.py }));
-  check(Math.abs(view1.px - view0.px - 30) < 0.6 && Math.abs(view1.py - view0.py - 20) < 0.6,
-        '2本指の中点の移動量だけVIEWが動く', JSON.stringify({ dpx: view1.px - view0.px, dpy: view1.py - view0.py }));
-  check(await undoLen(touch.page) === u0, '紙面移動はundoを積まない');
-
-  await pt(touch.page, 'pointerup', 1, f1[0] + 30, f1[1] + 20);
-  await pt(touch.page, 'pointerup', 2, f2[0] + 30, f2[1] + 20);
-  const spec1 = await touch.page.evaluate(async () => JSON.stringify((await KomaAPI.call('state', { format: 'spec' })).spec));
-  check(spec0 === spec1, '紙面移動は書き出し内容を変えない');
+  const p = touch.page;
+  await setup(p);
+  const c = await centroid(p, 1), m = await toClient(p, c[0], c[1]);   // 画像の無いコマ
+  await pt(p, 'pointerdown', 1, m[0] - 10, m[1]);
+  await pt(p, 'pointerdown', 2, m[0] + 10, m[1]);
+  await pt(p, 'pointermove', 1, m[0] - 400, m[1]);
+  await pt(p, 'pointermove', 2, m[0] + 400, m[1]);
+  check((await view(p)).zoom === 8, '空のコマの上でも拡大でき、8倍で止まる', JSON.stringify(await view(p)));
+  await pt(p, 'pointermove', 1, m[0] - 10, m[1]);
+  await pt(p, 'pointermove', 2, m[0] + 10, m[1]);
+  const back = await view(p);
+  check(Math.abs(back.zoom - 1) < 0.001 && Math.abs(back.px) < 0.01 && Math.abs(back.py) < 0.01, '指を元の間隔に戻すと、見え方も元に戻る（誤差が積もらない）', JSON.stringify(back));
+  await pt(p, 'pointermove', 1, m[0], m[1]);
+  await pt(p, 'pointermove', 2, m[0], m[1]);
+  check((await view(p)).zoom === 0.25, '指が重なっても壊れず、0.25倍で止まる', JSON.stringify(await view(p)));
+  await pt(p, 'pointerup', 1, m[0], m[1]); await pt(p, 'pointerup', 2, m[0], m[1]);
+  await p.evaluate(() => resetView());
+  const u0 = await undoLen(p);
+  await pt(p, 'pointerdown', 1, m[0] - 50, m[1]);
+  await pt(p, 'pointerdown', 2, m[0] + 50, m[1]);
+  await pt(p, 'pointermove', 1, m[0] - 20, m[1] + 20);
+  await pt(p, 'pointermove', 2, m[0] + 80, m[1] + 20);
+  const v = await view(p);
+  check(Math.abs(v.zoom - 1) < 0.001 && Math.abs(v.px - 30) < 0.6 && Math.abs(v.py - 20) < 0.6, '間隔を変えずに動かすと、そのぶんだけ移動する', JSON.stringify(v));
+  await pt(p, 'pointerup', 1, m[0] - 20, m[1] + 20); await pt(p, 'pointerup', 2, m[0] + 80, m[1] + 20);
+  check(await undoLen(p) === u0, '紙面の移動はundoを積まない');
 }
 
 console.log('\n--- 5. 競合：1本指ドラッグ中に2本目が触れたら打ち切る ---');
 {
-  await setup(touch.page);
-  await touch.page.evaluate(() => { state.sel = { kind: 'panel', i: 0 }; syncInspector(); });
-  const c = await centroid(touch.page, 0);
-  const f = await toClient(touch.page, c[0], c[1]);
-  const g = await toClient(touch.page, c[0], c[1] - 3);   // 6px未満の小さな移動
-  const u0 = await undoLen(touch.page);
+  const p = touch.page;
+  await setup(p);
+  await p.evaluate(() => { state.sel = { kind: 'panel', i: 0 }; syncInspector(); });
+  const c = await centroid(p, 0), f = await toClient(p, c[0], c[1]);
+  const spec0 = await specOf(p), u0 = await undoLen(p);
+  await pt(p, 'pointerdown', 1, f[0], f[1]);
+  await pt(p, 'pointermove', 1, f[0], f[1] - 2);          // 6px未満（まだ確定しない）
+  await pt(p, 'pointerdown', 2, f[0] + 30, f[1]);
+  await pt(p, 'pointermove', 1, f[0] - 40, f[1] - 20);
+  await pt(p, 'pointermove', 2, f[0] + 60, f[1]);
+  check((await view(p)).zoom > 1, '2本目が触れると紙面の拡大に移る');
+  await pt(p, 'pointerup', 2, f[0] + 60, f[1]);
+  await pt(p, 'pointermove', 1, f[0] - 90, f[1] - 60);    // 残った1本を動かしても画像は動かない
+  await pt(p, 'pointerup', 1, f[0] - 90, f[1] - 60);
+  check(await specOf(p) === spec0 && await undoLen(p) === u0, '打ち切られた1本指のドラッグは、作品もundoも変えない');
+}
 
-  await pt(touch.page, 'pointerdown', 1, f[0], f[1]);
-  await pt(touch.page, 'pointermove', 1, g[0], g[1]);      // pan-maybe（まだ確定しない）
-  const sx0 = await touch.page.evaluate(() => panelTopImage(state.panels[0]).sx || 0);
-  check(sx0 === 0, '1本指の小さな移動では画像位置が変わらない（タッチは6pxで確定）', String(sx0));
-
-  await pt(touch.page, 'pointerdown', 2, f[0] + 30, f[1]);  // 2本目（画像の上）
-  check(await touchMode(touch.page) === 'pinch', '2本目でピンチへ移行');
-  const bx = await toClient(touch.page, c[0], c[1] - 30);
-  await pt(touch.page, 'pointermove', 1, bx[0], bx[1]);
-  await pt(touch.page, 'pointermove', 2, f[0] + 60, f[1]);
-  const mid = await touch.page.evaluate(() => ({ sx: panelTopImage(state.panels[0]).sx || 0, scale: panelTopImage(state.panels[0]).scale }));
-  check(mid.sx === 0, '打ち切られた1本指ドラッグは画像位置を動かさない', JSON.stringify(mid));
-  check(mid.scale !== 100, 'ピンチは効いている', JSON.stringify(mid));
-
-  await pt(touch.page, 'pointerup', 1, bx[0], bx[1]);
-  await pt(touch.page, 'pointerup', 2, f[0] + 60, f[1]);
-  check(await undoLen(touch.page) === u0 + 1, '競合時もundoはピンチの1段だけ', `${u0}→${await undoLen(touch.page)}`);
+console.log('\n--- 5a. 手描き中に2本目が触れたら、描きかけの線と塗りを残さない ---');
+for (const tool of ['pen', 'fill']) {
+  const p = touch.page;
+  await setup(p);
+  await p.evaluate(tool => { startPagePaint(); PAINT_UI.tool = tool; }, tool);
+  const c = await centroid(p, 1), m = await toClient(p, c[0], c[1]);
+  const on = (type, id, x, y) => p.evaluate(([type, id, x, y]) => {
+    document.getElementById('paint-panel-canvas').dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true,
+      pointerId: id, pointerType: 'touch', clientX: x, clientY: y, button: 0, buttons: 1 }));
+  }, [type, id, x, y]);
+  // 合成イベントの指は実在しないので、描く面の setPointerCapture だけ失敗しないようにする
+  await p.evaluate(() => { document.getElementById('paint-panel-canvas').setPointerCapture = () => {}; });
+  const ops = () => p.evaluate(() => ({ n: PAINT_PAGE.ops.length, drawing: PAINT_PAGE.drawing, cur: !!PAINT_PAGE.cur }));
+  await on('pointerdown', 1, m[0] - 30, m[1]); await on('pointerup', 1, m[0] - 30, m[1]);
+  check((await ops()).n === 1, `前提：1本指では描ける（${tool}）`, JSON.stringify(await ops()));
+  await on('pointerdown', 1, m[0] - 30, m[1]);
+  await on('pointerdown', 2, m[0] + 30, m[1]);
+  await on('pointermove', 1, m[0] - 60, m[1]); await on('pointermove', 2, m[0] + 60, m[1]);
+  check((await view(p)).zoom > 1.9, `手描き中も紙面を拡大できる（${tool}）`);
+  await on('pointerup', 2, m[0] + 60, m[1]);
+  await on('pointermove', 1, m[0] - 80, m[1]); await on('pointerup', 1, m[0] - 80, m[1]);
+  const o = await ops();
+  check(o.n === 1 && !o.drawing && !o.cur, `2本指のあいだに線や塗りが増えない。前に描いたものは残る（${tool}）`, JSON.stringify(o));
+  await p.evaluate(() => { delete document.getElementById('paint-panel-canvas').setPointerCapture; PAINT_UI.tool = 'pen'; endPagePaint(); });
 }
 
 console.log('\n--- 5b. タッチの1本指ドラッグ（画像の位置）は従来どおり動く ---');
@@ -242,11 +259,10 @@ console.log('\n--- 6. 3本目以降は無視（先頭2本のみ追跡） ---');
   await pt(touch.page, 'pointerdown', 2, a2[0], a2[1]);
   await pt(touch.page, 'pointerdown', 3, a3[0], a3[1]);
   check(await ptsSize(touch.page) === 2, '3本目は追跡しない（2本のまま）', String(await ptsSize(touch.page)));
-  check(await touchMode(touch.page) === 'pinch', 'モードは維持される');
   const b = await toClient(touch.page, c[0] - 40, c[1]);
   await pt(touch.page, 'pointermove', 1, b[0], b[1]);
   await pt(touch.page, 'pointermove', 2, a2[0], a2[1]);
-  check(await scaleOf(touch.page) !== 100, '3本目があってもピンチは動く', String(await scaleOf(touch.page)));
+  check((await view(touch.page)).zoom > 1, '3本目があっても拡大できる', JSON.stringify(await view(touch.page)));
   await pt(touch.page, 'pointerup', 3, a3[0], a3[1]);
   await pt(touch.page, 'pointerup', 1, b[0], b[1]);
   await pt(touch.page, 'pointerup', 2, a2[0], a2[1]);
@@ -261,14 +277,14 @@ console.log('\n--- 7. pointercancel で状態をリセットする ---');
   const g = await toClient(touch.page, c[0] + 20, c[1]);
   await pt(touch.page, 'pointerdown', 1, f[0], f[1]);
   await pt(touch.page, 'pointerdown', 2, g[0], g[1]);
-  check(await touchMode(touch.page) === 'pinch', '前提：ピンチ中');
-  const s = await scaleOf(touch.page);
+  check(await gesturing(touch.page), '前提：2本指の操作中');
+  const s = JSON.stringify(await view(touch.page));
   await pt(touch.page, 'pointercancel', 2, g[0], g[1]);
-  check(await touchMode(touch.page) === null, 'pointercancel でモードが戻る');
+  check(!(await gesturing(touch.page)), 'pointercancel で2本指の操作が終わる');
   check(await touch.page.evaluate(() => drag) === null, 'pointercancel でドラッグも戻る');
   const h = await toClient(touch.page, c[0] + 60, c[1]);
   await pt(touch.page, 'pointermove', 1, h[0], h[1]);
-  check(await scaleOf(touch.page) === s, 'キャンセル後の移動では変わらない', String(await scaleOf(touch.page)));
+  check(JSON.stringify(await view(touch.page)) === s, 'キャンセル後の移動では変わらない');
   await pt(touch.page, 'pointerup', 1, h[0], h[1]);
   check(await ptsSize(touch.page) === 0, '片付け後は0本');
 }

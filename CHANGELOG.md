@@ -4,6 +4,17 @@ Komacut の利用者に届けた版の記録です。新しい版が上にあり
 
 [English](#english)
 
+## 1.3.0（公開日：2026年12月30日）
+
+### 新しくできること
+
+- **ポーズファイルを当てる**：無料の3Dポーズ人形 [Karada Pose](https://hanageruge.github.io/karada-pose/)（はなげるげさん作）で保存したポーズ（JSON）を、Komacut の人形に当てられます。指の曲がりなど、人形に無い動きは移りません。
+
+### 変わったこと
+
+- **2本指で紙面を拡大・縮小**：iPad やスマホで、2本の指を広げる・すぼめると紙面が拡大・縮小し、そのまま動かすと移動します。コマや画像の上でも同じです。「画面に合わせる」で元の見え方に戻ります。
+- 画像の上の2本指で画像の大きさが変わる動きはなくなりました。画像の大きさは「画像」の欄の「拡大」で変えられます。
+
 ## 1.2.0（公開日：2026年12月30日）
 
 Komacut 1.2.0 を公開しました。これまでの β 版（0.1.0-beta.27）の次の版で、ここから正式版になります（画面の「β」の札は出なくなります）。
@@ -69,6 +80,17 @@ AI を使う機能（シナリオの表の案と組み立て、構成AI、画像
 ## English
 
 A record of the versions delivered to Komacut users. The newest version is at the top.
+
+## 1.3.0 (release date: December 30, 2026)
+
+### What's new
+
+- **Apply a pose file:** Poses saved (as JSON) in [Karada Pose](https://hanageruge.github.io/karada-pose/), a free 3D posing figure by hanageruge, can be applied to a Komacut figure. Movements the figure does not have, such as finger curls, are not carried over.
+
+### What's changed
+
+- **Zoom the page with two fingers:** On iPad and phones, pinch or spread two fingers to zoom the page view, and move them to pan. This works over panels and images too. "Fit to screen" restores the original view.
+- Pinching on an image no longer resizes the image. Use the "Zoom" slider in the "Image" palette instead.
 
 ## 1.2.0 (release date: December 30, 2026)
 

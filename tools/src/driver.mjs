@@ -9,7 +9,7 @@ import { chromium } from 'playwright';
 import path from 'node:path';
 import fs from 'node:fs';
 import url from 'node:url';
-import { checkInputSize, IMAGE_LIMITS, INPUT_LIMITS, POSE_PACK_LIMITS } from '../../src/core.mjs';
+import { checkInputSize, IMAGE_LIMITS, INPUT_LIMITS, POSE_PACK_LIMITS, POSE_FILE_BYTES, readPoseFile } from '../../src/core.mjs';
 import { checkOutPath, writeOut } from './outpath.mjs';
 
 /** 起きるはずのない失敗を黙って捨てない（#139 の7）。MCP では標準出力が通信路なので、標準エラーに出す */
@@ -148,6 +148,14 @@ export class StudioDriver {
       const { packPath, ...rest } = args, r = posePackFile(packPath);
       if (!r.ok) return r;
       args = { ...rest, pack: r.pack };
+    }
+    // ポーズのファイル（figure add・set の posePath）。Karada Pose の保存ファイルと Pose JSON
+    if (verb === 'figure' && args && args.posePath !== undefined) {
+      const { posePath, ...rest } = args;
+      if (['pose', 'preset', 'packPose'].some(k => rest[k] !== undefined)) return err('BAD_FIGURE', 'posePath は pose・preset・packPose と一緒に渡せません', '');
+      const r = poseFile(posePath);
+      if (!r.ok) return r;
+      args = { ...rest, pose: r.pose };
     }
     // 大きすぎる入力は、ブラウザへ渡す前に断る（MCP・CLI 共通の入口。#26 H-9）
     const size = checkInputSize(args);
@@ -336,6 +344,16 @@ function posePackFile(filePath) {
   if (!f.ok) return f;
   try { return { ok: true, pack: JSON.parse(f.buf.toString('utf8')) }; }
   catch (_) { return err('BAD_POSE_PACK', 'JSON として読めません', 'ポーズパックの JSON ファイルを渡してください'); }
+}
+
+/** ポーズのファイル（1ファイルに1ポーズ）を読む。形の検査と変換は core の readPoseFile */
+function poseFile(filePath) {
+  if (typeof filePath !== 'string' || !filePath) return err('BAD_POSE_FILE', 'posePath はファイルのパスです', '');
+  const f = readFileBounded(filePath, POSE_FILE_BYTES, b => err('POSE_FILE_TOO_LARGE',
+    `ポーズのファイルが大きすぎます（${Math.ceil(b / 1024)}KiB。上限 ${POSE_FILE_BYTES / 1024}KiB）`, '1ファイルに1ポーズの JSON を渡してください'));
+  if (!f.ok) return f;
+  const r = readPoseFile(f.buf.toString('utf8'));
+  return r.ok ? r : err(r.code, r.message, r.hint);
 }
 
 function imageFileDataUrl(filePath) {

@@ -18,7 +18,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { StudioDriver, warnStderr } from './driver.mjs';
 import { checkOutPath } from './outpath.mjs';
-import { APP_VERSION, PANEL_NAME_MAX, SPEAKER_HINT, INTENT_CHOICES, INTENT_WHO_MAX, INTENT_NOTE_MAX, CAST_POSITIONS, MAX_CAST, FIG_MOTION_MAX, FONTS, LINE_STYLES, FRAME_STYLES, FRAME_STYLE_VALUES, FRAME_STYLE_LABEL, FRAME_STYLE_USE, PAGE_BACKGROUNDS, FIG_POSES, POSE_PACK_LIMITS, FIG_MARKS, FIG_PROPS, FIG_PARTS, FIG_MODES, FIG3D_BODIES, FIG3D_BONES, POSE_CAMERA_PRESETS, FIG_PROP_HAND, FIG_PROP_ANGLES, FIG_TWO_HANDED, SCENARIO_LIMITS, RANGES, rangeText, PAGES, FXSTYLES,
+import { APP_VERSION, PANEL_NAME_MAX, SPEAKER_HINT, INTENT_CHOICES, INTENT_WHO_MAX, INTENT_NOTE_MAX, CAST_POSITIONS, MAX_CAST, FIG_MOTION_MAX, FONTS, LINE_STYLES, FRAME_STYLES, FRAME_STYLE_VALUES, FRAME_STYLE_LABEL, FRAME_STYLE_USE, PAGE_BACKGROUNDS, FIG_POSES, POSE_PACK_LIMITS, POSE_FILE_BYTES, KARADA_POSE_FORMAT, FIG_MARKS, FIG_PROPS, FIG_PARTS, FIG_MODES, FIG3D_BODIES, FIG3D_BONES, POSE_CAMERA_PRESETS, FIG_PROP_HAND, FIG_PROP_ANGLES, FIG_TWO_HANDED, SCENARIO_LIMITS, RANGES, rangeText, PAGES, FXSTYLES,
   BALLOON_TYPES, BALLOON_ALIGN_H, BALLOON_ALIGN_V, EXPORT_KINDS, COLORKIT_ASPECTS, MOVING_STRENGTHS, NOMBLE_POSITIONS, STOCK_FMTS, PAINT_TOOLS, PAINT_TIPS, ASSET_SUBJECTS, ASSET_FX, ASSET_KINDS } from '../../src/core.mjs';
 
 // 選択肢と数値の範囲は core の表から作る（#139 の 4。ここに値を書き写さない）
@@ -56,7 +56,7 @@ const FIGURE_SHAPE = {
     camera: z.object({ preset: z.enum(Object.keys(POSE_CAMERA_PRESETS)).optional(), yaw: z.number().finite().optional(), pitch: z.number().finite().optional(), fov: z.number().finite().optional() }).optional()
       .describe('カメラ。渡した値だけ変わる。yaw は縦軸の回転（度。90＝人形の左側から・180＝背中）'),
     meta: z.object({}).passthrough().optional(),
-  }).passthrough(), z.string()]).optional().describe("Pose JSON の一部か全部。+Y が上・人形は +Z を向く・人形の左手の側が +X。直した点は warnings で返る。骨か root を渡すと preset は custom。全身を立ちポーズに戻すときは preset:'stand'。古い書き方の文字列（例：'walk'）は FIGURE_2D で断る"),
+  }).passthrough(), z.object({ format: z.literal(KARADA_POSE_FORMAT) }).passthrough(), z.string()]).optional().describe("Pose JSON の一部か全部。+Y が上・人形は +Z を向く・人形の左手の側が +X。直した点は warnings で返る。骨か root を渡すと preset は custom。全身を立ちポーズに戻すときは preset:'stand'。古い書き方の文字列（例：'walk'）は FIGURE_2D で断る"),
   model: z.enum(FIG3D_BODIES).optional().describe('人形（既定 watari）'),
   build: z.number().finite().min(0).max(1).optional().describe('体型（0＝標準・1＝肉感的）'),
   facing: z.enum(['right', 'left']).optional().describe('向き。left は腰を通る縦の線で左右反転して描く'),
@@ -257,6 +257,7 @@ const S = {
   figure: {
     action: z.enum(['add', 'set', 'delete', 'packs']).describe('必須。add=置く／set=変える（渡した項目だけ）／delete=消す／packs=ポーズパックの一覧・読む・外す（op）'),
     op: z.enum(['list', 'add', 'remove']).optional().describe('packs用。既定 list'),
+    posePath: z.string().optional().describe(`add・set用。ポーズのファイル（1ファイルに1ポーズ）のパス。Karada Pose（https://hanageruge.github.io/karada-pose/）の「ポーズを保存（JSON）」か、Komacut の Pose JSON。全身に当たり、カメラは保つ。${POSE_FILE_BYTES / 1024}KiB まで`),
     packPath: z.string().optional().describe(`packs add用。ポーズパックの JSON ファイルのパス（推奨。中身を会話に載せずに済む。${POSE_PACK_LIMITS.bytes / 1024}KiB まで）`),
     pack: z.union([z.record(z.string(), z.any()), z.string()]).optional().describe(`packs add用。ポーズパック {format:"komacut-pose-pack", version:1, title, author?, source?, license, credit?, poses:[{id, name, names?, tags?, pose}]}（packPath の代わり）。上限 ${POSE_PACK_LIMITS.packs} パック・合計 ${POSE_PACK_LIMITS.poses} ポーズ`),
     packId: z.string().optional().describe('packs remove用。packs が返す packId'),

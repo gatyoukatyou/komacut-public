@@ -1547,7 +1547,7 @@
       <span class="val" id="vw-rot-v">0°</span>
       <button id="vw-reset" title="画面に合わせる（Ctrl 0）">画面に合わせる</button>
       <button id="vw-icons" title="メニューを小さく（\）">⇱</button>
-      <span class="keys">Ctrl+ホイール=拡大縮小 / Shift+←→=回転 / Space+ドラッグ=移動<br>タッチ：2本指ドラッグ=移動 / 画像の上でピンチ=拡大縮小</span>
+      <span class="keys">Ctrl+ホイール=拡大縮小 / Shift+←→=回転 / Space+ドラッグ=移動<br>タッチ：2本指を広げる・すぼめる=拡大縮小 / 2本指ドラッグ=移動</span>
     </div>
   </div>
 
@@ -1657,7 +1657,7 @@
           「ページの層へ引き上げる」は<b>背景を透過したキャラ画像</b>に使ってください（突き破り演出）。
           ページの層ではコマの形で切り取られません。もう一度押すとコマの中へ戻ります。</p>
         <p class="hint note mt4">
-          タッチ：画像の上で2本指ピンチ=拡大縮小 / 2本指ドラッグ=紙面を移動。</p>
+          タッチ：画像の大きさは「拡大」で変えます。2本指は紙面の拡大縮小と移動です。</p>
       </div>
 
       <div id="anim-panel" style="display:none">
@@ -1807,8 +1807,9 @@
           <div class="chips mt4" id="fig-packs" hidden></div>
           <p class="hint keep note mt4" id="fig-pack-info" data-i18n-built hidden></p>
           <div class="fig-shelf" id="fig-shelf"></div>
-          <div class="chips mt8"><button class="chip" type="button" id="fig-pack-read">ポーズパックを読む</button><button class="chip" type="button" id="fig-pack-del" hidden>このパックを外す</button></div>
+          <div class="chips mt8"><button class="chip" type="button" id="fig-pose-read" title="Karada Pose（無料の3Dポーズ人形）の「ポーズを保存（JSON）」のファイルを、選んでいる人形に当てます">ポーズファイルを当てる</button><button class="chip" type="button" id="fig-pack-read">ポーズパックを読む</button><button class="chip" type="button" id="fig-pack-del" hidden>このパックを外す</button></div>
           <input type="file" id="fig-pack-file" accept=".json,application/json" hidden>
+          <input type="file" id="fig-pose-file" accept=".json,application/json" hidden>
           <h3>体</h3>
           <div class="chips" id="fig-bodies"><button class="chip" type="button" id="fig-mirror">⇄ 左右反転</button></div>
           <div class="row mt8"><label>大きさ</label><input type="range" id="fig-scale"><span class="v" id="fig-scale-v">100%</span></div>
@@ -2029,7 +2030,7 @@
     <tr><td>タップ</td><td>コマ・画像・文字を選ぶ</td></tr>
     <tr><td>1本指でドラッグ</td><td>選んだ画像・文字を動かす</td></tr>
     <tr><td>文字の右下の角をドラッグ</td><td>文字の大きさを変える</td></tr>
-    <tr><td>画像の上で2本指を広げる・すぼめる</td><td>コマの画像を拡大・縮小</td></tr>
+    <tr><td>2本指を広げる・すぼめる</td><td>紙面を拡大・縮小</td></tr>
     <tr><td>2本指でドラッグ</td><td>紙面を動かす</td></tr>
     <tr><td>「枠の形」で角をドラッグ</td><td>コマの枠の形を直す</td></tr>
   </tbody></table>
@@ -2516,7 +2517,7 @@
    */
 
   // アプリの版番号。画面ヘッダー・describe・作品の appVersion（1.2.0 から。保存した版）の正本。更新手順は docs/versioning.md
-  const APP_VERSION = '1.2.0';
+  const APP_VERSION = '1.3.0';
   /** 版の番号を比べる（a が新しい 1・同じ 0・古い -1・読めない null）。-beta などの付いた版は、付かない同じ番号より古い */
   function compareAppVersion(a, b){
     const p = s => { const m = /^(\d+)\.(\d+)\.(\d+)(-.+)?$/.exec(typeof s === 'string' ? s.trim() : ''); return m && [+m[1], +m[2], +m[3], m[4] ? 0 : 1]; };
@@ -5120,16 +5121,20 @@
     return clampAuthorSize(Math.round(ts * old / 100));
   }
 
-  /* 画像層の拡大率（%）。ホイール・スライダー・2本指ピンチで共通の上下限 */
+  /* 画像層の拡大率（%）。ホイールとスライダーで共通の上下限 */
   const IMAGE_SCALE_MIN = RANGES.imageScale.min, IMAGE_SCALE_MAX = RANGES.imageScale.max;
   /** 画像の拡大率を範囲（RANGES.imageScale）に丸める。数値でなければ既定の100へ */
   function clampImageScale(v){ return clampRange('imageScale', v); }
-  /* 2本指ピンチの拡大率。開始距離と初期scaleからの比率で求める。
-     動いた量を足し込むのではなく毎回「開始時点」から計算するので誤差が積もらない */
-  function pinchScale(baseScale, startDist, dist){
-    const b = clampImageScale(baseScale);
-    if (!(startDist > 0) || !(dist > 0)) return b;
-    return clampImageScale(b * (dist / startDist));
+  /** 2本指の操作（拡大・縮小と移動）のあとの、紙面の見え方 {zoom, px, py}。
+      start … 始めたときの {fingers:[[x,y],[x,y]], center:[x,y]（紙面の中心）, zoom, px, py}。座標はどれも画面のpx。
+      2本の指の真ん中にあった紙面の点が、いまの真ん中に来るようにする。
+      動いた量を足し込むのではなく毎回「開始時点」から計算するので、誤差が積もらない */
+  function pinchView(start, fingers, min, max){
+    const mid = ([a, b]) => [(a[0]+b[0])/2, (a[1]+b[1])/2], dist = ([a, b]) => Math.hypot(a[0]-b[0], a[1]-b[1]);
+    const zoom = Math.min(max, Math.max(min, start.zoom * Math.max(1, dist(fingers)) / Math.max(1, dist(start.fingers))));
+    const ratio = zoom / start.zoom, m0 = mid(start.fingers), m1 = mid(fingers);
+    const shift = i => (m1[i]-m0[i]) + (m0[i]-start.center[i]) * (1-ratio);
+    return { zoom, px:start.px + shift(0), py:start.py + shift(1) };
   }
 
   /** ミゾを入れる。横向きの辺（段の境目・斜めも含む）は段間 tier、ほかはコマ間 gutter。
@@ -7241,6 +7246,55 @@
     return { ok:true, pack, skipped };
   }
 
+  /* ---- ポーズのファイル（1ファイルに1ポーズ）：Komacut の Pose JSON と、ほかの道具が保存した形 ---- */
+  /** ポーズのファイルの大きさの上限（バイト）。Karada Pose が保存するファイルの上限と同じ */
+  const POSE_FILE_BYTES = 64 * 1024;
+  const KARADA_POSE_FORMAT = 'pose-frame/1';
+  const KARADA_JOINTS = ['pelvis', 'chest', 'head', ...['L', 'R'].flatMap(s => ['upperArm', 'foreArm', 'hand', 'thigh', 'shin', 'foot'].map(j => j + s))];
+  /** 床に着く点の、関節の中心から皮膚までのおよその厚み（m） */
+  const POSE_SKIN = { hips:.1, spine:.1, chest:.1, neck:.05, head:.1, leftFoot:.07, rightFoot:.07 };
+  /** Karada Pose（https://github.com/hanageruge/karada-pose ・CC0）が保存したポーズを、Pose JSON の骨と腰にする。読めなければ null。
+      座標の向き（+Y が上・+Z が正面・+X が人形の左）と、親から見た回転で持つことは同じ。違いは2つ：
+      基準が腕を下ろした姿勢（手のひらは腿の側）なので、T ポーズから腕を下ろす回転 A を挟む。胴と首は関節が1つずつなので、2つの骨に半分ずつ分ける。
+      指・つま先・肩のすくめは人形に無いので読まない。腰の高さは体の大きさで変わるので使わず、いちばん低い所を床に置く */
+  function karadaPose(raw){
+    const q = {}, num = v => typeof v === 'number' && Number.isFinite(v), src = isPlainObj(raw.q) ? raw.q : {};
+    for (const j of KARADA_JOINTS){
+      const v = src[j];
+      if (!Array.isArray(v) || v.length !== 4 || !v.every(num) || Math.abs(Math.hypot(...v) - 1) > .01) return null;
+      q[j] = qUnit(v);
+    }
+    const half = a => qSlerp(Q_ID, a, .5), bones = { hips:q.pelvis };
+    bones.spine = bones.chest = half(q.chest);
+    bones.neck = bones.head = half(q.head);
+    for (const [s, side, deg] of [['L', 'left', -90], ['R', 'right', 90]]){
+      const A = quatAxisAngle([0, 0, 1], deg), turn = r => qMul(qMul(qConj(A), r), A);
+      const tread = isPlainObj(raw.tread) && Array.isArray(raw.tread[s]) && num(raw.tread[s][1]) ? raw.tread[s][1] : 0;   // かかとが傾いたときの、すねのひねり（度）
+      bones[side + 'UpperArm'] = qMul(q['upperArm' + s], A);
+      bones[side + 'LowerArm'] = turn(q['foreArm' + s]);
+      bones[side + 'Hand'] = turn(q['hand' + s]);
+      bones[side + 'UpperLeg'] = q['thigh' + s];
+      bones[side + 'LowerLeg'] = qMul(q['shin' + s], quatAxisAngle([0, 1, 0], s === 'L' ? -tread : tread));
+      bones[side + 'Foot'] = q['foot' + s];
+    }
+    const { joints, tips } = poseJoints({ bones }, fig3dSkeleton());
+    const low = Math.min(...Object.values(tips).map(p => p[1] - .02), ...Object.entries(joints).map(([b, p]) => p[1] - (POSE_SKIN[b] ?? .05)));
+    return { bones, root:{ position:[0, -low, 0] } };
+  }
+  /** ポーズのファイル（JSON の文字かオブジェクト）を読み、人形に全身ごと当てる形にする。
+      返り値 {ok:true, pose:{bones（17本。無い骨は null＝回転なし）, root}} か {ok:false, code, message, hint}。カメラは持たない（人形の層のものを保つ）。
+      読める形を増やすときは、ここに format の分かれ道を足す */
+  function readPoseFile(raw){
+    const bad = (message, hint = `読めるのは、Karada Pose の「ポーズを保存（JSON）」のファイル（format:"${KARADA_POSE_FORMAT}"）と、Komacut の Pose JSON（format:"${POSE_FORMAT}"）です`) => ({ ok:false, code:'BAD_POSE_FILE', message, hint });
+    if (typeof raw === 'string') try { raw = JSON.parse(raw); } catch (_){ return bad('ポーズのファイルを JSON として読めません'); }
+    const format = isPlainObj(raw) ? raw.format : undefined;
+    if (format === POSE_PACK_FORMAT) return bad('これはポーズパックです', 'figure {action:"packs", op:"add"} で読んでください');
+    if (format !== KARADA_POSE_FORMAT && format !== POSE_FORMAT) return bad('読めるポーズのファイルではありません');
+    const src = format === KARADA_POSE_FORMAT ? karadaPose(raw) : raw, r = src && normalizePose(src);
+    if (!r || r.warnings.some(w => POSE_PACK_SKIP.includes(w.code))) return bad('ポーズのファイルの中身が壊れています（関節の回転を読めません）');
+    return { ok:true, pose:{ bones:Object.fromEntries(FIG3D_BONE_NAMES.map(b => [b, r.pose.bones[b] || null])), root:r.pose.root } };
+  }
+
   /* ---- 骨格の計算 ---- */
   /** 姿勢から、各関節と末端の位置（メートル）と、各骨の向き（世界の座標でのクォータニオン）を出す。
       pose は normalizePose を通したもの（bones に無い骨は回転なし）。skeleton は fig3dSkeleton の返り値 */
@@ -8187,7 +8241,10 @@
     let warnings = [];
     if (raw.pose !== undefined){
       // 渡したものだけ変える：骨は渡した骨だけ（null で回転なしに戻す）、カメラは渡した値だけ（preset を渡すとその角度）、root・meta は入れ替え
-      const p = raw.pose, c0 = L.pose.camera, bones = { ...L.pose.bones };
+      // Karada Pose の形なら、全身のポーズに直してから当てる
+      const file = raw.pose.format === KARADA_POSE_FORMAT ? readPoseFile(raw.pose) : null;
+      if (file && !file.ok) return bad(file.message, file.hint, file.code);
+      const p = file ? file.pose : raw.pose, c0 = L.pose.camera, bones = { ...L.pose.bones };
       if (isPlainObj(p.bones)) for (const [b, q] of Object.entries(p.bones)) if (q === null) delete bones[b]; else bones[b] = q;
       const camera = !isPlainObj(p.camera) ? p.camera : p.camera.preset !== undefined ? { fov:c0.fov, ...p.camera } : { yaw:c0.yaw, pitch:c0.pitch, fov:c0.fov, ...p.camera };
       const r = normalizePose({ ...L.pose, ...p, ...(isPlainObj(p.bones) ? { bones } : {}), ...(p.camera !== undefined ? { camera } : {}) });
@@ -11607,13 +11664,13 @@ Object.assign(I18N.fr,{"このアプリについて": "À propos de cette applic
 Object.assign(I18N.es,{"このアプリについて": "Acerca de esta aplicación", "ライセンス：": "Licencia: ", "プライバシーポリシー": "Política de privacidad", "利用条件": "Condiciones de uso (日本語 / English)"});
 Object.assign(I18N.pt,{"このアプリについて": "Sobre este aplicativo", "ライセンス：": "Licença: ", "プライバシーポリシー": "Política de privacidade", "利用条件": "Termos de uso (日本語 / English)"});
 // #194 ヘルプの「指での操作」
-Object.assign(I18N.en,{"タップ": "Tap", "コマ・画像・文字を選ぶ": "Select a panel, image or text", "1本指でドラッグ": "Drag with one finger", "選んだ画像・文字を動かす": "Move the selected image or text", "文字の右下の角をドラッグ": "Drag the bottom-right corner of the text", "文字の大きさを変える": "Resize the text", "画像の上で2本指を広げる・すぼめる": "Pinch or spread two fingers on an image", "コマの画像を拡大・縮小": "Zoom the panel image in or out", "2本指でドラッグ": "Drag with two fingers", "紙面を動かす": "Move the page view", "「枠の形」で角をドラッグ": "In “Panel shape”, drag a corner", "コマの枠の形を直す": "Reshape the panel frame"});
-Object.assign(I18N.zhTW,{"タップ": "點一下", "コマ・画像・文字を選ぶ": "選取分格、圖片或文字", "1本指でドラッグ": "單指拖曳", "選んだ画像・文字を動かす": "移動選取的圖片或文字", "文字の右下の角をドラッグ": "拖曳文字的右下角", "文字の大きさを変える": "改變文字大小", "画像の上で2本指を広げる・すぼめる": "在圖片上用兩指張開或捏合", "コマの画像を拡大・縮小": "放大・縮小分格的圖片", "2本指でドラッグ": "雙指拖曳", "紙面を動かす": "移動頁面", "「枠の形」で角をドラッグ": "在「分格形狀」中拖曳角", "コマの枠の形を直す": "調整分格的框形"});
-Object.assign(I18N.zhCN,{"タップ": "轻点", "コマ・画像・文字を選ぶ": "选择分格、图片或文字", "1本指でドラッグ": "单指拖动", "選んだ画像・文字を動かす": "移动选中的图片或文字", "文字の右下の角をドラッグ": "拖动文字的右下角", "文字の大きさを変える": "改变文字大小", "画像の上で2本指を広げる・すぼめる": "在图片上用两指张开或捏合", "コマの画像を拡大・縮小": "放大・缩小分格的图片", "2本指でドラッグ": "双指拖动", "紙面を動かす": "移动页面", "「枠の形」で角をドラッグ": "在“分格形状”中拖动角", "コマの枠の形を直す": "调整分格的框形"});
-Object.assign(I18N.ko,{"タップ": "탭", "コマ・画像・文字を選ぶ": "칸·이미지·글자 선택", "1本指でドラッグ": "한 손가락으로 드래그", "選んだ画像・文字を動かす": "선택한 이미지·글자 이동", "文字の右下の角をドラッグ": "글자의 오른쪽 아래 모서리를 드래그", "文字の大きさを変える": "글자 크기 바꾸기", "画像の上で2本指を広げる・すぼめる": "이미지 위에서 두 손가락을 벌리거나 오므리기", "コマの画像を拡大・縮小": "칸 이미지 확대·축소", "2本指でドラッグ": "두 손가락으로 드래그", "紙面を動かす": "지면 이동", "「枠の形」で角をドラッグ": "「칸 모양」에서 모서리를 드래그", "コマの枠の形を直す": "칸 테두리 모양 고치기"});
-Object.assign(I18N.fr,{"タップ": "Toucher", "コマ・画像・文字を選ぶ": "Sélectionner une case, une image ou un texte", "1本指でドラッグ": "Glisser avec un doigt", "選んだ画像・文字を動かす": "Déplacer l’image ou le texte sélectionné", "文字の右下の角をドラッグ": "Faire glisser le coin inférieur droit du texte", "文字の大きさを変える": "Redimensionner le texte", "画像の上で2本指を広げる・すぼめる": "Écarter ou pincer deux doigts sur une image", "コマの画像を拡大・縮小": "Agrandir ou réduire l’image de la case", "2本指でドラッグ": "Glisser avec deux doigts", "紙面を動かす": "Déplacer la vue de la page", "「枠の形」で角をドラッグ": "Dans « Forme des cases », faire glisser un coin", "コマの枠の形を直す": "Modifier la forme du cadre de la case"});
-Object.assign(I18N.es,{"タップ": "Tocar", "コマ・画像・文字を選ぶ": "Seleccionar un panel, una imagen o un texto", "1本指でドラッグ": "Arrastrar con un dedo", "選んだ画像・文字を動かす": "Mover la imagen o el texto seleccionado", "文字の右下の角をドラッグ": "Arrastrar la esquina inferior derecha del texto", "文字の大きさを変える": "Cambiar el tamaño del texto", "画像の上で2本指を広げる・すぼめる": "Separar o juntar dos dedos sobre una imagen", "コマの画像を拡大・縮小": "Ampliar o reducir la imagen del panel", "2本指でドラッグ": "Arrastrar con dos dedos", "紙面を動かす": "Mover la vista de la página", "「枠の形」で角をドラッグ": "En «Forma del panel», arrastrar una esquina", "コマの枠の形を直す": "Cambiar la forma del marco del panel"});
-Object.assign(I18N.pt,{"タップ": "Tocar", "コマ・画像・文字を選ぶ": "Selecionar um painel, uma imagem ou um texto", "1本指でドラッグ": "Arrastar com um dedo", "選んだ画像・文字を動かす": "Mover a imagem ou o texto selecionado", "文字の右下の角をドラッグ": "Arrastar o canto inferior direito do texto", "文字の大きさを変える": "Redimensionar o texto", "画像の上で2本指を広げる・すぼめる": "Afastar ou juntar dois dedos sobre uma imagem", "コマの画像を拡大・縮小": "Ampliar ou reduzir a imagem do painel", "2本指でドラッグ": "Arrastar com dois dedos", "紙面を動かす": "Mover a visualização da página", "「枠の形」で角をドラッグ": "Em “Forma do painel”, arrastar um canto", "コマの枠の形を直す": "Mudar a forma do quadro do painel"});
+Object.assign(I18N.en,{"タップ": "Tap", "コマ・画像・文字を選ぶ": "Select a panel, image or text", "1本指でドラッグ": "Drag with one finger", "選んだ画像・文字を動かす": "Move the selected image or text", "文字の右下の角をドラッグ": "Drag the bottom-right corner of the text", "文字の大きさを変える": "Resize the text", "2本指を広げる・すぼめる": "Pinch or spread two fingers", "紙面を拡大・縮小": "Zoom the page view", "2本指でドラッグ": "Drag with two fingers", "紙面を動かす": "Move the page view", "「枠の形」で角をドラッグ": "In “Panel shape”, drag a corner", "コマの枠の形を直す": "Reshape the panel frame"});
+Object.assign(I18N.zhTW,{"タップ": "點一下", "コマ・画像・文字を選ぶ": "選取分格、圖片或文字", "1本指でドラッグ": "單指拖曳", "選んだ画像・文字を動かす": "移動選取的圖片或文字", "文字の右下の角をドラッグ": "拖曳文字的右下角", "文字の大きさを変える": "改變文字大小", "タッチ：2本指を広げる・すぼめる=拡大縮小 / 2本指ドラッグ=移動": "觸控：兩指張開或捏合=縮放 / 雙指拖曳=移動", "タッチ：画像の大きさは「拡大」で変えます。2本指は紙面の拡大縮小と移動です。": "觸控：圖片大小請用「放大」調整。兩指可縮放和移動頁面。", "2本指を広げる・すぼめる": "兩指張開或捏合", "紙面を拡大・縮小": "放大・縮小頁面", "2本指でドラッグ": "雙指拖曳", "紙面を動かす": "移動頁面", "「枠の形」で角をドラッグ": "在「分格形狀」中拖曳角", "コマの枠の形を直す": "調整分格的框形"});
+Object.assign(I18N.zhCN,{"タップ": "轻点", "コマ・画像・文字を選ぶ": "选择分格、图片或文字", "1本指でドラッグ": "单指拖动", "選んだ画像・文字を動かす": "移动选中的图片或文字", "文字の右下の角をドラッグ": "拖动文字的右下角", "文字の大きさを変える": "改变文字大小", "タッチ：2本指を広げる・すぼめる=拡大縮小 / 2本指ドラッグ=移動": "触控：两指张开或捏合=缩放 / 双指拖动=移动", "タッチ：画像の大きさは「拡大」で変えます。2本指は紙面の拡大縮小と移動です。": "触控：图片大小请用“放大”调整。两指可缩放和移动页面。", "2本指を広げる・すぼめる": "两指张开或捏合", "紙面を拡大・縮小": "放大・缩小页面", "2本指でドラッグ": "双指拖动", "紙面を動かす": "移动页面", "「枠の形」で角をドラッグ": "在“分格形状”中拖动角", "コマの枠の形を直す": "调整分格的框形"});
+Object.assign(I18N.ko,{"タップ": "탭", "コマ・画像・文字を選ぶ": "칸·이미지·글자 선택", "1本指でドラッグ": "한 손가락으로 드래그", "選んだ画像・文字を動かす": "선택한 이미지·글자 이동", "文字の右下の角をドラッグ": "글자의 오른쪽 아래 모서리를 드래그", "文字の大きさを変える": "글자 크기 바꾸기", "タッチ：2本指を広げる・すぼめる=拡大縮小 / 2本指ドラッグ=移動": "터치: 두 손가락 벌리기·오므리기=확대·축소 / 두 손가락 드래그=이동", "タッチ：画像の大きさは「拡大」で変えます。2本指は紙面の拡大縮小と移動です。": "터치: 이미지 크기는 ‘확대’로 바꿉니다. 두 손가락은 지면의 확대·축소와 이동입니다.", "2本指を広げる・すぼめる": "두 손가락을 벌리거나 오므리기", "紙面を拡大・縮小": "지면 확대·축소", "2本指でドラッグ": "두 손가락으로 드래그", "紙面を動かす": "지면 이동", "「枠の形」で角をドラッグ": "「칸 모양」에서 모서리를 드래그", "コマの枠の形を直す": "칸 테두리 모양 고치기"});
+Object.assign(I18N.fr,{"タップ": "Toucher", "コマ・画像・文字を選ぶ": "Sélectionner une case, une image ou un texte", "1本指でドラッグ": "Glisser avec un doigt", "選んだ画像・文字を動かす": "Déplacer l’image ou le texte sélectionné", "文字の右下の角をドラッグ": "Faire glisser le coin inférieur droit du texte", "文字の大きさを変える": "Redimensionner le texte", "タッチ：2本指を広げる・すぼめる=拡大縮小 / 2本指ドラッグ=移動": "Tactile : pincer = zoom / glisser à deux doigts = déplacer", "タッチ：画像の大きさは「拡大」で変えます。2本指は紙面の拡大縮小と移動です。": "Tactile : la taille de l’image se règle avec « Zoom ». Deux doigts zooment et déplacent la page.", "2本指を広げる・すぼめる": "Écarter ou pincer deux doigts", "紙面を拡大・縮小": "Agrandir ou réduire la vue de la page", "2本指でドラッグ": "Glisser avec deux doigts", "紙面を動かす": "Déplacer la vue de la page", "「枠の形」で角をドラッグ": "Dans « Forme des cases », faire glisser un coin", "コマの枠の形を直す": "Modifier la forme du cadre de la case"});
+Object.assign(I18N.es,{"タップ": "Tocar", "コマ・画像・文字を選ぶ": "Seleccionar un panel, una imagen o un texto", "1本指でドラッグ": "Arrastrar con un dedo", "選んだ画像・文字を動かす": "Mover la imagen o el texto seleccionado", "文字の右下の角をドラッグ": "Arrastrar la esquina inferior derecha del texto", "文字の大きさを変える": "Cambiar el tamaño del texto", "タッチ：2本指を広げる・すぼめる=拡大縮小 / 2本指ドラッグ=移動": "Táctil: pellizcar = zoom / arrastrar con dos dedos = mover", "タッチ：画像の大きさは「拡大」で変えます。2本指は紙面の拡大縮小と移動です。": "Táctil: el tamaño de la imagen se cambia con «Zoom». Con dos dedos se amplía y se mueve la página.", "2本指を広げる・すぼめる": "Separar o juntar dos dedos", "紙面を拡大・縮小": "Ampliar o reducir la vista de la página", "2本指でドラッグ": "Arrastrar con dos dedos", "紙面を動かす": "Mover la vista de la página", "「枠の形」で角をドラッグ": "En «Forma del panel», arrastrar una esquina", "コマの枠の形を直す": "Cambiar la forma del marco del panel"});
+Object.assign(I18N.pt,{"タップ": "Tocar", "コマ・画像・文字を選ぶ": "Selecionar um painel, uma imagem ou um texto", "1本指でドラッグ": "Arrastar com um dedo", "選んだ画像・文字を動かす": "Mover a imagem ou o texto selecionado", "文字の右下の角をドラッグ": "Arrastar o canto inferior direito do texto", "文字の大きさを変える": "Redimensionar o texto", "タッチ：2本指を広げる・すぼめる=拡大縮小 / 2本指ドラッグ=移動": "Toque: pinça = zoom / arrastar com dois dedos = mover", "タッチ：画像の大きさは「拡大」で変えます。2本指は紙面の拡大縮小と移動です。": "Toque: o tamanho da imagem é alterado em “Zoom”. Dois dedos ampliam e movem a página.", "2本指を広げる・すぼめる": "Afastar ou juntar dois dedos", "紙面を拡大・縮小": "Ampliar ou reduzir a visualização da página", "2本指でドラッグ": "Arrastar com dois dedos", "紙面を動かす": "Mover a visualização da página", "「枠の形」で角をドラッグ": "Em “Forma do painel”, arrastar um canto", "コマの枠の形を直す": "Mudar a forma do quadro do painel"});
 // 書体「ペン字風」（serifD・Zen Kurenaido。2026-10-03 に「飾り明朝」から改名）
 Object.assign(I18N.en,{"ペン字風": "Pen script"});
 Object.assign(I18N.zhTW,{"ペン字風": "鋼筆字風"});
@@ -12184,8 +12241,8 @@ Object.assign(I18N.en, {
   '空きが見つかりません。コマの頂点を動かして空きを作ってください':'No empty space found. Move a panel vertex to create some.',
   'Ctrl+ホイール=拡大縮小 / Shift+←→=回転 / Space+ドラッグ=移動':'Ctrl+wheel = zoom / Shift+←→ = rotate / Space+drag = pan',
   // タッチ操作（iPad等）
-  'タッチ：2本指ドラッグ=移動 / 画像の上でピンチ=拡大縮小':'Touch: 2-finger drag = pan / pinch on the image = zoom',
-  'タッチ：画像の上で2本指ピンチ=拡大縮小 / 2本指ドラッグ=紙面を移動。':'Touch: pinch with 2 fingers on the image to zoom / drag with 2 fingers to move the page.',
+  'タッチ：2本指を広げる・すぼめる=拡大縮小 / 2本指ドラッグ=移動':'Touch: pinch = zoom / 2-finger drag = pan',
+  'タッチ：画像の大きさは「拡大」で変えます。2本指は紙面の拡大縮小と移動です。':'Touch: use “Zoom” to resize the image. Two fingers zoom and move the page view.',
   'を選択中':' selected',
   'いま: コマの形を調整中':'Now: adjusting panel shapes',
   '（作品の保存とは別の操作です）':'(a different action from saving the work)',
@@ -12474,6 +12531,8 @@ i18nRows(`床と地平線|Floor and horizon|地板與地平線|地板与地平�
 i18nRows(`トゥーン|Toon|卡通|卡通|툰|Toon|Toon|Toon
 青鉛筆|Blue pencil|藍鉛筆|蓝铅笔|파란 연필|Crayon bleu|Lápiz azul|Lápis azul`);
 // ポーズパック（W2）。欄の文字は7言語、押して出す案内は英語だけ（「ライセンス：」は「このアプリについて」の訳を使う）
+i18nRows(`ポーズファイルを当てる|Apply pose file|套用姿勢檔案|应用姿势文件|포즈 파일 적용|Appliquer un fichier de pose|Aplicar archivo de pose|Aplicar arquivo de pose
+Karada Pose（無料の3Dポーズ人形）の「ポーズを保存（JSON）」のファイルを、選んでいる人形に当てます|Applies a file from “Save pose file (JSON)” in Karada Pose (a free 3D posing figure) to the selected figure|將 Karada Pose（免費 3D 姿勢人偶）儲存的姿勢檔案（JSON）套用到所選人偶|将 Karada Pose（免费 3D 姿势人偶）保存的姿势文件（JSON）应用到所选人偶|Karada Pose(무료 3D 포즈 인형)에서 저장한 포즈 파일(JSON)을 선택한 인형에 적용합니다|Applique au mannequin sélectionné un fichier de pose (JSON) enregistré dans Karada Pose (mannequin 3D gratuit)|Aplica al maniquí seleccionado un archivo de pose (JSON) guardado en Karada Pose (maniquí 3D gratuito)|Aplica ao manequim selecionado um arquivo de pose (JSON) salvo no Karada Pose (manequim 3D gratuito)`);
 i18nRows(`ポーズパックを読む|Load pose pack|讀取姿勢包|读取姿势包|포즈 팩 읽기|Charger un pack de poses|Cargar paquete de poses|Carregar pacote de poses
 このパックを外す|Remove this pack|移除此姿勢包|移除此姿势包|이 팩 제거|Retirer ce pack|Quitar este paquete|Remover este pacote
 確かめて読む|Confirm and load|確認後讀取|确认后读取|확인하고 읽기|Confirmer et charger|Confirmar y cargar|Confirmar e carregar
@@ -12485,6 +12544,12 @@ Object.assign(I18N.en, {
   "✅ 「{t}」を読みました（{n}ポーズ）": "✅ Loaded “{t}” ({n} poses)",
   "。読めない{s}件は飛ばしました": "; skipped {s} unreadable",
   "ポーズパックが大きすぎます（上限 {n}KiB）": "The pose pack is too large (limit {n} KiB)",
+  "✅ ポーズを人形に当てました": "✅ Applied the pose to the figure",
+  "ポーズを当てる人形を選んでください": "Select a figure to apply the pose to",
+  "読めるポーズのファイルではありません": "This is not a pose file Komacut can read",
+  "ポーズのファイルを JSON として読めません": "The pose file is not valid JSON",
+  "ポーズのファイルの中身が壊れています（関節の回転を読めません）": "The pose file is damaged (joint rotations could not be read)",
+  "ポーズのファイルが大きすぎます（上限 {n}KiB）": "The pose file is too large (limit {n} KiB)",
   "format が komacut-pose-pack ではありません": "This is not a pose pack (format must be komacut-pose-pack)",
   "ポーズパックのポーズが見つかりません": "The pose pack pose was not found"
 });
@@ -16292,6 +16357,21 @@ $('fig-pack-file').onchange=async e=>{
   if (f.size>max) return msg('⚠ '+t('ポーズパックが大きすぎます（上限 {n}KiB）').replace('{n}', max/1024));   // 読む前に断る
   figPackAdd(await f.text(), false);
 };
+// ポーズのファイル（1ファイルに1ポーズ）を、選んでいる人形に当てる。ポーズパックを選んだときは、パックとして読む
+$('fig-pose-read').onclick=()=>{ $('fig-pose-file').value=''; $('fig-pose-file').click(); };
+$('fig-pose-file').onchange=async e=>{
+  const file=e.target.files[0]; if (!file) return;
+  const large=n=>msg('⚠ '+t('ポーズのファイルが大きすぎます（上限 {n}KiB）').replace('{n}', n/1024));
+  if (file.size>POSE_PACK_LIMITS.bytes) return large(POSE_FILE_BYTES);   // 読む前に断る
+  const text=await file.text(); let raw=null;
+  try { raw=JSON.parse(text); } catch (_){ /* JSON でないファイルは、下の readPoseFile が理由を付けて断る */ }
+  if (raw && raw.format===POSE_PACK_FORMAT) return figPackAdd(text, false);
+  if (file.size>POSE_FILE_BYTES) return large(POSE_FILE_BYTES);
+  const r=readPoseFile(text), f=selectedFigure();
+  if (!r.ok) return msg('⚠ '+em(r));
+  if (!f) return msg('⚠ '+t('ポーズを当てる人形を選んでください'));
+  if ((await figCall({ action:'set', layerId:f.L.id, pose:r.pose })).ok!==false) msg(t('✅ ポーズを人形に当てました'));
+};
 $('fig-pack-del').onclick=async ()=>{ const r=await KomaAPI.call('figure', { action:'packs', op:'remove', packId:FIGUI.group }); if (r.ok===false) msg('⚠ '+em(r.error)); syncFigurePalette(); };
 $('fig-packs').addEventListener('click', e=>{ const b=e.target.closest('[data-fig-pack]'); if (b){ FIGUI.group=b.dataset.figPack; syncFigurePalette(); } });
 document.querySelectorAll('[data-fig-group]').forEach(b=>b.addEventListener('click', ()=>{ FIGUI.group=b.dataset.figGroup; syncFigurePalette(); }));
@@ -18793,6 +18873,7 @@ function paintPanelCommit(){
    手描きの画面（paintCanvas）は、上限で案内を出し「進める」を消さない別の動きなので、ここを使わない */
 const penStroke = pt => ({ tool:PAINT_UI.tool, points:[pt], color:PAINT_UI.color, widthPx:PAINT_UI.width, tip:PAINT_UI.tip, opacity:PAINT_UI.opacity });
 const penFill = pt => PAINT_UI.tool==='fill' ? { tool:'fill', at:pt, color:PAINT_UI.color, tolerance:PAINT_FILL_TOL_DEFAULT } : null;
+const CANVAS_STROKES = [];
 function bindCanvasStrokes(el, st, render, stroke, fill){
   el.addEventListener('pointerdown', e=>{
     if(!st.on) return;
@@ -18801,7 +18882,7 @@ function bindCanvasStrokes(el, st, render, stroke, fill){
     const f=fill && fill(pt);
     if (f){
       if(st.ops.length>=PAINT_MAX_OPS){ msg('ストロークが上限です'); return; }
-      st.ops.push(f); st.redo=[]; render(); return;
+      st.ops.push(f); st.tapFill=f; st.redo=[]; render(); return;
     }
     st.drawing=true; st.cur=stroke(pt); render();
   });
@@ -18812,13 +18893,21 @@ function bindCanvasStrokes(el, st, render, stroke, fill){
     render();
   });
   el.addEventListener('pointerup', ()=>{
+    st.tapFill=null;
     if(!st.drawing || !st.cur) return;
     st.drawing=false;
     if(st.ops.length<PAINT_MAX_OPS) st.ops.push(st.cur);
     st.cur=null; st.redo=[]; render();
   });
-  el.addEventListener('pointercancel', ()=>{ st.drawing=false; st.cur=null; render(); });
+  const cancel=()=>{
+    if(st.tapFill && st.ops[st.ops.length-1]===st.tapFill) st.ops.pop();
+    st.tapFill=null; st.drawing=false; st.cur=null; render();
+  };
+  el.addEventListener('pointercancel', cancel);
+  CANVAS_STROKES.push({ st, cancel });
 }
+/* 描いている途中の線（と、いま触れている指で塗ったぶん）を取り消す。2本指の操作に移ったときに呼ぶ */
+function cancelCanvasStrokes(){ for(const { st, cancel } of CANVAS_STROKES) if(st.on && (st.drawing || st.tapFill)) cancel(); }
 {
   const c=paintPanelEl();
   if(c){
@@ -22846,7 +22935,7 @@ const KomaAPI = (()=>{
              panelId:'string（add：置くコマ。必須／set・delete：省略可。省略時はいまのページのコマから layerId で探す）',
              layerId:'string（set/delete用・必須。add が返す）',
              preset:`'${FIG_POSES.map(x=>x.id).join("'|'")}'|'custom'（棚のポーズ。変えると骨・漫符・持ち物・持つ手・椅子がそのポーズの値になる。カメラ・人形・大きさ・位置は保つ）`,
-             pose:`Pose JSON の一部か全部 {bones:{骨:[x,y,z,w]}, root:{position:[x,y,z]}, camera:{preset,yaw,pitch,fov}}（渡したものだけ変わる。骨は渡した骨だけで、null で回転なし。カメラは渡した値だけ（preset は ${Object.keys(POSE_CAMERA_PRESETS).join('|')}）。骨は ${FIG3D_BONES.map(b=>b[0]).join(', ')}。回転は T ポーズからの相対回転を親の骨の座標で表すクォータニオン。+Y が上・人形は +Z を向く・人形の左手の側が +X。camera.yaw は縦軸の回転（度。90＝人形の左側から・180＝背中）。直した点は warnings で返す。骨か root を渡すと preset は custom。全身を立ちポーズに戻すときは preset:'stand'）`,
+             pose:`Pose JSON の一部か全部 {bones:{骨:[x,y,z,w]}, root:{position:[x,y,z]}, camera:{preset,yaw,pitch,fov}}（渡したものだけ変わる。骨は渡した骨だけで、null で回転なし。カメラは渡した値だけ（preset は ${Object.keys(POSE_CAMERA_PRESETS).join('|')}）。骨は ${FIG3D_BONES.map(b=>b[0]).join(', ')}。回転は T ポーズからの相対回転を親の骨の座標で表すクォータニオン。+Y が上・人形は +Z を向く・人形の左手の側が +X。camera.yaw は縦軸の回転（度。90＝人形の左側から・180＝背中）。直した点は warnings で返す。骨か root を渡すと preset は custom。全身を立ちポーズに戻すときは preset:'stand'）。Karada Pose が保存した JSON（format:"${KARADA_POSE_FORMAT}"）もそのまま渡せる（全身に当たり、カメラは保つ。指・つま先・肩のすくめは読まない）`,
              model:`'${FIG3D_BODIES.join("'|'")}'（人形。既定 watari）`, build:'number 0〜1（体型。0＝標準・1＝肉感的。既定 0）',
              facing:"'right'|'left'（left は腰を通る縦の線で左右反転して描く）", mirrorPose:'boolean（true でポーズ全体を左右反転。層の facing（左右反転して描く）とは別。set 用）',
              ik:'{hips:[x,y,z], leftHand/rightHand/leftFoot/rightFoot:[x,y,z], leftElbow/rightElbow/leftKnee/rightKnee:[x,y,z], leftElbowPole/rightElbowPole/leftKneePole/rightKneePole:[x,y,z], lookAt:[x,y,z]}（位置を指定してポーズを付ける。座標は人形の足元の中心を原点にした世界の座標・m。手は手首、足は足首、hips は腰の関節、肘・膝はその関節の位置（肩・腿の付け根から回して届かせる）、Pole は手首・足首を固定したまま肘・膝を向ける方向、lookAt は顔の中心が見る先。届かない所は届く一番遠い所まで。逆曲がりは直す）',
@@ -26328,49 +26417,30 @@ stageWrap.addEventListener('wheel', e=>{
 
 /* =========================================================================
    タッチの2本指ジェスチャ（#51 方式1：iPad対応）
-   A1: 画像の上で2本指ピンチ → そのコマの画像を拡大縮小（L.scale、ホイールと同じ上限）
-   A2: それ以外の2本指ドラッグ → 紙面移動（VIEW。表示だけの変更で書き出しは不変）
+   2本指は、コマや画像の上でも、いつも紙面の見え方（VIEW）だけを変える。
+   指の間隔の比で拡大・縮小し、2本の指の真ん中が動いたぶんだけ移動する。作品・undo・書き出しは変わらない。
+   画像の大きさは「画像」の欄の「拡大」で変える（指での取り違えで作品が変わらないようにするため）。
    1本目の指はこれまでどおりcanvasへ渡す（コマ選択・画像移動）。2本目が触れた時点で
-   1本指のドラッグを打ち切り、判定して移行する。3本目以降は無視。pointercancelで必ず戻す。
+   1本指のドラッグと描きかけの線を打ち切る。3本目以降は無視。pointercancelで必ず戻す。
    マウス(pointerType!=='touch')は対象外で、Space+ドラッグ・中クリックを完全維持する */
-const TOUCH = { pts:new Map(), mode:null, pinch:null, pan:null };
-function touchReset(){ TOUCH.pts.clear(); TOUCH.mode=null; TOUCH.pinch=null; TOUCH.pan=null; }
+const TOUCH = { pts:new Map(), view:null };   // view … 2本指の操作を始めたときの紙面の見え方と指の位置
+function touchReset(){ TOUCH.pts.clear(); TOUCH.view=null; }
+function touchPair(){ return [...TOUCH.pts.values()].slice(0,2).map(p=>[p.x,p.y]); }
 function touchStartGesture(){
-  const ids=[...TOUCH.pts.keys()], a=TOUCH.pts.get(ids[0]), b=TOUCH.pts.get(ids[1]);
-  // 判定：2本目の指が画像層の上ならピンチ、それ以外（余白・コマ枠外）なら紙面pan
-  const pt2=ptFromEvent({clientX:b.x, clientY:b.y});
-  const pi=hitPanel(pt2);
-  const L=(pi>=0)?panelTopImage(state.panels[pi]):null;
   drag=null;                                   // 1本指のドラッグを打ち切る
-  TOUCH.pinch=null; TOUCH.pan=null;
-  if (L){
-    TOUCH.mode='pinch';
-    TOUCH.pinch={ L, base:L.scale==null?100:L.scale,
-                  d0:Math.max(1, Math.hypot(a.x-b.x, a.y-b.y)), pushed:false };
-    state.sel={kind:'panel', i:pi}; state.selLayer=L.id; syncInspector({ keepLayerSelection:true });
-  } else {
-    TOUCH.mode='pan';
-    TOUCH.pan={ px:VIEW.px, py:VIEW.py, mx:(a.x+b.x)/2, my:(a.y+b.y)/2 };
-  }
-  for (const id of ids){ try{ stageWrap.setPointerCapture(id); }catch(_){ /* 指やペンが既に離れていると失敗する。捕まえられなくても操作は続く */ } }
+  cancelCanvasStrokes();                       // 1本目の指で描きかけた線を残さない
+  const r=canvas.getBoundingClientRect();      // 回していても外接矩形の中心は紙面の中心
+  TOUCH.view={ fingers:touchPair(), center:[r.left+r.width/2, r.top+r.height/2], zoom:VIEW.zoom, px:VIEW.px, py:VIEW.py };
+  for (const id of TOUCH.pts.keys()){ try{ stageWrap.setPointerCapture(id); }catch(_){ /* 指やペンが既に離れていると失敗する。捕まえられなくても操作は続く */ } }
   stageWrap.classList.add('grabbing');
 }
 function touchMoveGesture(){
-  const ids=[...TOUCH.pts.keys()], a=TOUCH.pts.get(ids[0]), b=TOUCH.pts.get(ids[1]);
-  if (TOUCH.mode==='pinch'){
-    const P=TOUCH.pinch; if(!P || !P.L) return;
-    const d=Math.hypot(a.x-b.x, a.y-b.y);
-    const s=pinchScale(P.base, P.d0, d);
-    if (s!==(P.L.scale==null?100:P.L.scale)){
-      if(!P.pushed){ pushUndo(); P.pushed=true; }   // 変化した時点で1段だけ積む（プレビュー中は積まない）
-      P.L.scale=s; render();
-    }
-  } else if (TOUCH.mode==='pan'){
-    const P=TOUCH.pan; if(!P) return;
-    VIEW.px=P.px+((a.x+b.x)/2-P.mx);
-    VIEW.py=P.py+((a.y+b.y)/2-P.my);
-    fitStage();
-  }
+  Object.assign(VIEW, pinchView(TOUCH.view, touchPair(), VIEW_MIN, VIEW_MAX));
+  fitStage();
+}
+function touchEndGesture(){
+  if (!TOUCH.view) return;
+  TOUCH.view=null; saveView();                 // 好みの保存は、動かしている間ではなく離したときに1回
 }
 stageWrap.addEventListener('pointerdown', e=>{
   if (e.pointerType!=='touch') return;                 // マウスは既存処理に任せる
@@ -26381,16 +26451,15 @@ stageWrap.addEventListener('pointerdown', e=>{
 stageWrap.addEventListener('pointermove', e=>{
   if (e.pointerType!=='touch' || !TOUCH.pts.has(e.pointerId)) return;
   TOUCH.pts.set(e.pointerId, {x:e.clientX, y:e.clientY});
-  if (!TOUCH.mode) return;                             // 1本指の間はcanvasへ通す
+  if (!TOUCH.view) return;                             // 1本指の間はcanvasへ通す
   e.preventDefault(); e.stopPropagation();
   touchMoveGesture();
 }, true);
 const touchEnd = e=>{
   if (e.pointerType!=='touch' || !TOUCH.pts.has(e.pointerId)) return;
   TOUCH.pts.delete(e.pointerId);
-  if (TOUCH.mode && TOUCH.pts.size<2){
-    if (TOUCH.mode==='pinch') render();
-    TOUCH.mode=null; TOUCH.pinch=null; TOUCH.pan=null;
+  if (TOUCH.view && TOUCH.pts.size<2){
+    touchEndGesture();
     e.preventDefault(); e.stopPropagation();
   }
   if (TOUCH.pts.size===0){ touchReset(); stageWrap.classList.remove('grabbing'); }
@@ -26399,7 +26468,7 @@ stageWrap.addEventListener('pointerup', touchEnd, true);
 stageWrap.addEventListener('pointercancel', e=>{
   if (e.pointerType!=='touch') return;
   TOUCH.pts.delete(e.pointerId);
-  TOUCH.mode=null; TOUCH.pinch=null; TOUCH.pan=null; drag=null;
+  touchEndGesture(); drag=null;
   if (TOUCH.pts.size===0){ touchReset(); stageWrap.classList.remove('grabbing'); }
 }, true);
 
