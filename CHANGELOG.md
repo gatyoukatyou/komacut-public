@@ -4,6 +4,16 @@ Komacut の利用者に届けた版の記録です。新しい版が上にあり
 
 [English](#english)
 
+## 1.4.0（公開日：2026年12月30日）
+
+### 新しくできること
+
+- **Karada Pose のポーズを、Komacut の中でさがす**：無料の3Dポーズ人形 [Karada Pose](https://hanageruge.github.io/karada-pose/)（はなげるげさん作・CC0）の1,824ポーズを、「スマッシュ」「座る」などの言葉や分類でさがし、見本を押すだけで人形に当てられます。AI（MCP・CLI）からも名前でさがせます。
+- **ポーズのファイルをコマに落とす**：Karada Pose で保存したファイルをコマへドラッグすると、そのポーズの人形が置かれます。人形の上に落とすと、その人形に当たります。
+- **Karada Pose 用に保存**：Komacut の人形のポーズを、Karada Pose で開けるファイルにできます。Karada Pose で直して、また戻せます。
+
+ポーズをさがすには、アプリの `studio.html` と同じフォルダに `karada-poses.js` が要ります。
+
 ## 1.3.0（公開日：2026年12月30日）
 
 ### 新しくできること
@@ -80,6 +90,16 @@ AI を使う機能（シナリオの表の案と組み立て、構成AI、画像
 ## English
 
 A record of the versions delivered to Komacut users. The newest version is at the top.
+
+## 1.4.0 (release date: December 30, 2026)
+
+### What's new
+
+- **Search Karada Pose from inside Komacut:** Find any of the 1,824 poses from [Karada Pose](https://hanageruge.github.io/karada-pose/) (by hanageruge, CC0) by word or category, and click a thumbnail to apply it to a figure. AI tools can search by name too (MCP and CLI).
+- **Drop a pose file on a panel:** Drag a file saved in Karada Pose onto a panel to add a figure in that pose. Drop it on a figure to apply it to that figure.
+- **Save for Karada Pose:** Save a Komacut figure's pose as a file Karada Pose can open, edit it there, and bring it back.
+
+Searching poses needs `karada-poses.js` in the same folder as `studio.html`.
 
 ## 1.3.0 (release date: December 30, 2026)
 

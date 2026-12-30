@@ -13,7 +13,7 @@
  */
 
 // アプリの版番号。画面ヘッダー・describe・作品の appVersion（1.2.0 から。保存した版）の正本。更新手順は docs/versioning.md
-export const APP_VERSION = '1.3.0';
+export const APP_VERSION = '1.4.0';
 /** 版の番号を比べる（a が新しい 1・同じ 0・古い -1・読めない null）。-beta などの付いた版は、付かない同じ番号より古い */
 export function compareAppVersion(a, b){
   const p = s => { const m = /^(\d+)\.(\d+)\.(\d+)(-.+)?$/.exec(typeof s === 'string' ? s.trim() : ''); return m && [+m[1], +m[2], +m[3], m[4] ? 0 : 1]; };
@@ -4746,7 +4746,10 @@ export function normalizePosePack(raw){
 /** ポーズのファイルの大きさの上限（バイト）。Karada Pose が保存するファイルの上限と同じ */
 export const POSE_FILE_BYTES = 64 * 1024;
 export const KARADA_POSE_FORMAT = 'pose-frame/1';
-const KARADA_JOINTS = ['pelvis', 'chest', 'head', ...['L', 'R'].flatMap(s => ['upperArm', 'foreArm', 'hand', 'thigh', 'shin', 'foot'].map(j => j + s))];
+export const KARADA_LIBRARY_FORMAT = 'komacut-karada-library/1';
+export const KARADA_JOINTS = ['pelvis', 'chest', 'head', ...['L', 'R'].flatMap(s => ['upperArm', 'foreArm', 'hand', 'thigh', 'shin', 'foot'].map(j => j + s))];
+/** Karada Pose の人形の腰の高さ ÷ Komacut の人形の腰の高さ（どちらも立ち姿） */
+const KARADA_HIPS = .864;
 /** 床に着く点の、関節の中心から皮膚までのおよその厚み（m） */
 const POSE_SKIN = { hips:.1, spine:.1, chest:.1, neck:.05, head:.1, leftFoot:.07, rightFoot:.07 };
 /** Karada Pose（https://github.com/hanageruge/karada-pose ・CC0）が保存したポーズを、Pose JSON の骨と腰にする。読めなければ null。
@@ -4776,6 +4779,39 @@ function karadaPose(raw){
   const { joints, tips } = poseJoints({ bones }, fig3dSkeleton());
   const low = Math.min(...Object.values(tips).map(p => p[1] - .02), ...Object.entries(joints).map(([b, p]) => p[1] - (POSE_SKIN[b] ?? .05)));
   return { bones, root:{ position:[0, -low, 0] } };
+}
+/** Pose JSON（人形の層の pose）を、Karada Pose の「保存したポーズを開く」で読める形（pose-frame/1）にする。karadaPose の逆。
+    胴（spine・chest）と首（neck・head）は1つの関節にまとめ、指とつま先は初めの形にする。腰の高さは、体の大きさの違いのぶんだけ直す。
+    facing が 'left' の人形は、見えているとおりに左右を入れ替えて書き出す */
+export function karadaFrame(pose, facing = 'right'){
+  const P = facing === 'left' ? poseMirror(pose) : pose, b = k => P.bones[k] || Q_ID, r = a => qUnit(a).map(v => +v.toFixed(6));
+  const q = { pelvis:r(b('hips')), chest:r(qMul(b('spine'), b('chest'))), head:r(qMul(b('neck'), b('head'))) }, contacts = {}, grip = {};
+  const { joints } = poseJoints(P, fig3dSkeleton());
+  for (const [s, side, deg] of [['L', 'left', -90], ['R', 'right', 90]]){
+    const A = quatAxisAngle([0, 0, 1], deg), turn = v => qMul(qMul(A, v), qConj(A));
+    q['upperArm' + s] = r(qMul(b(side + 'UpperArm'), qConj(A)));
+    q['foreArm' + s] = r(turn(b(side + 'LowerArm')));
+    q['hand' + s] = r(turn(b(side + 'Hand')));
+    q['thigh' + s] = r(b(side + 'UpperLeg')); q['shin' + s] = r(b(side + 'LowerLeg')); q['foot' + s] = r(b(side + 'Foot')); q['toes' + s] = [0, 0, 0, 1];
+    contacts['foot' + s] = joints[side + 'Foot'][1] < .14; grip[s] = .1;
+  }
+  return { format:KARADA_POSE_FORMAT, t:0, root:[0, +(joints.hips[1] * KARADA_HIPS).toFixed(6), 0], q, contacts, grip, source:['pose/komacut'] };
+}
+/** Karada Pose のポーズの一覧（karada-poses.js。tools/karada/build-library.mjs が作る）の1件を、保存ファイルと同じ形（pose-frame/1）に戻す。読めなければ null */
+export function karadaLibraryFrame(row){
+  try {
+    const s = atob(row[6]), n = KARADA_JOINTS.length * 4 + 2;
+    if (s.length !== n * 2) return null;
+    const v = new DataView(Uint8Array.from(s, c => c.charCodeAt(0)).buffer), at = i => v.getInt16(i * 2, true), q = {};
+    KARADA_JOINTS.forEach((j, i) => { q[j] = [0, 1, 2, 3].map(k => at(i * 4 + k) / 32767); });
+    return { format:KARADA_POSE_FORMAT, q, tread:{ L:[0, at(n - 2) / 100], R:[0, at(n - 1) / 100] } };
+  } catch (_){ return null; }
+}
+const karadaFold = s => String(s).normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 96)).replace(/椅子/g, 'いす');   // 一覧の名前は「いす」
+/** 一覧からさがす。言葉は空白で区切ってすべて含むもの（かな・カナ、全角・半角、大文字・小文字、椅子・いすは区別しない）。cat は分類。元の並びのまま返す */
+export function searchKaradaPoses(rows, query = '', cat = ''){
+  const words = karadaFold(query).split(/\s+/).filter(Boolean);
+  return rows.filter(r => (!cat || r[3] === cat) && (!words.length || (t => words.every(w => t.includes(w)))(karadaFold([r[0], r[1], r[2], r[5]].join(' ')))));
 }
 /** ポーズのファイル（JSON の文字かオブジェクト）を読み、人形に全身ごと当てる形にする。
     返り値 {ok:true, pose:{bones（17本。無い骨は null＝回転なし）, root}} か {ok:false, code, message, hint}。カメラは持たない（人形の層のものを保つ）。

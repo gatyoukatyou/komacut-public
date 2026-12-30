@@ -255,7 +255,12 @@ const S = {
     tail: num('balloonTail').finite().optional().describe(`set用。しっぽの角度（${rangeText('balloonTail')}）`)
   },
   figure: {
-    action: z.enum(['add', 'set', 'delete', 'packs']).describe('必須。add=置く／set=変える（渡した項目だけ）／delete=消す／packs=ポーズパックの一覧・読む・外す（op）'),
+    action: z.enum(['add', 'set', 'delete', 'packs', 'poses', 'poseFile']).describe('必須。add=置く／set=変える（渡した項目だけ）／delete=消す／packs=ポーズパックの一覧・読む・外す（op）／poses=Karada Pose の1,824ポーズからさがす（query）／poseFile=いまのポーズを Karada Pose で開ける JSON で返す'),
+    query: z.string().max(200).optional().describe('poses用。名前と言葉でさがす（日本語か英語。空白で区切るとすべて含むもの）。例: "スマッシュ"・"sitting chair"'),
+    category: z.enum(['basic', 'gesture', 'scene', 'action', 'sports', 'dance', 'yoga', 'stretch', 'strength']).optional().describe('poses用。分類で絞る'),
+    limit: z.number().int().min(1).max(100).optional().describe('poses用。返す件数。既定20'),
+    karadaPose: z.string().optional().describe('add・set用。poses が返した id。全身に当たる（preset は custom）。add は見本の向きのカメラで置き、set はカメラを保つ'),
+    karadaView: z.boolean().optional().describe('karadaPose用。見本の向きにするか。既定は add が true・set が false'),
     op: z.enum(['list', 'add', 'remove']).optional().describe('packs用。既定 list'),
     posePath: z.string().optional().describe(`add・set用。ポーズのファイル（1ファイルに1ポーズ）のパス。Karada Pose（https://hanageruge.github.io/karada-pose/）の「ポーズを保存（JSON）」か、Komacut の Pose JSON。全身に当たり、カメラは保つ。${POSE_FILE_BYTES / 1024}KiB まで`),
     packPath: z.string().optional().describe(`packs add用。ポーズパックの JSON ファイルのパス（推奨。中身を会話に載せずに済む。${POSE_PACK_LIMITS.bytes / 1024}KiB まで）`),

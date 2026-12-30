@@ -130,3 +130,18 @@ Karada Pose から移らないもの：
 - 体型と、見ている角度
 
 断られるときのコードは、`BAD_POSE_FILE`（形が違う・壊れている）と `POSE_FILE_TOO_LARGE`（64KiB を超える）です。
+
+## 7. Karada Pose のポーズを、名前でさがして当てる
+
+Karada Pose の1,824ポーズは、一覧の写し（`karada-poses.js`）が Komacut に付いているので、ファイルを保存しなくても使えます。
+
+- **画面**：コマの人形を選び、「ポーズの棚」の下の「Karada Pose からさがす」を押します。言葉か分類でさがし、見本を押すと当たります。「見本と同じ向きにする」を外すと、カメラは今のままです。
+- **AI（MCP）・CLI**：`figure {action:"poses", query:"スマッシュ"}` が `id`・名前・見本の向き（`yaw`）を返します。`figure {action:"add", panelId:"p1", karadaPose:"lib/2987"}` で置き、`figure {action:"set", layerId:"l16", karadaPose:"lib/2987"}` で今の人形に当てます。`add` は見本の向きで置き、`set` はカメラを保ちます（`karadaView` で選べます）。
+
+言葉は日本語か英語で、空白で区切るとすべて含むものだけが残ります。見つからないときは、短い言葉に変えてください（「ジャンプして打つ」より「スマッシュ」）。移らないものは §6 と同じです。ラケットなどの道具は付きません。
+
+**ファイルを落とす**：保存したポーズのファイルをコマへドラッグすると、そのポーズの人形が置かれます。人形の上に落とすと、その人形に当たります。
+
+**Karada Pose に戻す**：「Karada Pose 用に保存」（命令は `figure {action:"poseFile", layerId:"l16"}` の `poseFile`）で、Karada Pose の「保存したポーズを開く」で読めるファイルになります。Karada Pose は、開いたときに関節の範囲に合わせて姿勢を少し直すことがあります。
+
+`karada-poses.js` が `studio.html` と同じフォルダに無いと、`POSE_LIBRARY_NOT_FOUND` になります。

@@ -152,7 +152,7 @@ export class StudioDriver {
     // ポーズのファイル（figure add・set の posePath）。Karada Pose の保存ファイルと Pose JSON
     if (verb === 'figure' && args && args.posePath !== undefined) {
       const { posePath, ...rest } = args;
-      if (['pose', 'preset', 'packPose'].some(k => rest[k] !== undefined)) return err('BAD_FIGURE', 'posePath は pose・preset・packPose と一緒に渡せません', '');
+      if (['pose', 'preset', 'packPose', 'karadaPose'].some(k => rest[k] !== undefined)) return err('BAD_FIGURE', 'posePath は pose・preset・packPose・karadaPose と一緒に渡せません', '');
       const r = poseFile(posePath);
       if (!r.ok) return r;
       args = { ...rest, pose: r.pose };
@@ -404,6 +404,7 @@ export function isMutating(verb, args) {
   if (verb === 'project' && args?.action === 'ui') return false;
   // Round 3-A: assets は list/export/refs を読むだけ。generate/add/delete 等は dirty
   if (verb === 'assets' && READONLY_ASSETS.has(args?.action || 'list')) return false;
+  if (verb === 'figure' && ['poses', 'poseFile'].includes(args?.action)) return false;   // ポーズをさがす・ポーズを JSON で返すのは読むだけ
   if (verb === 'figure' && args?.action === 'packs' && (args.op || 'list') === 'list') return false;   // ポーズパックの一覧は読むだけ
   return true;
 }
