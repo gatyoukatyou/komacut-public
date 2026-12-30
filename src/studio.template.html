@@ -628,7 +628,7 @@
   .row.has-numctl > label{grid-area:lab;flex:none}
   .row.has-numctl > .numctl{grid-area:num;margin-left:0}
   .row.has-numctl > input[type=range]{grid-area:rng;width:100%;flex:none}
-  input[type=text],textarea,select{
+  input[type=text],input[type=search],textarea,select{
     width:100%;background:var(--field);border:1px solid var(--line);color:var(--tx);
     border-radius:5px;padding:8px 8px;font-size:12px;font-family:inherit;
   }
@@ -670,6 +670,8 @@
   #figedit-modebar{gap:4px}
   #figedit-canvas{flex:1;min-height:0;width:100%;height:100%;touch-action:none;border:1px solid var(--line);border-radius:5px;background:var(--figPaper);cursor:grab}
   #figedit-panel-easy,#figedit-panel{overflow-y:auto;min-height:0;padding-right:4px}
+  #fig-karada .fig-shelf{max-height:330px;overflow:auto}
+  #fig-karada .fig-shelf span{overflow-wrap:anywhere}
   #figedit-panel-easy .fig-shelf{grid-template-columns:repeat(3,minmax(0,1fr))}
   #figedit-canvas:active{cursor:grabbing}
   #figedit-panel{overflow-y:auto;min-height:0;padding-right:4px}
@@ -809,7 +811,7 @@
   #help-touch{display:none}
   body.phone #help-touch{display:table}
   body.phone #help-keys, body.phone #cmd-section{display:none}   /* スマホの画面（#194）：キーボードと AI 用の一覧は PC の画面で */
-  #help-dialog a,#fig-pack-info a{color:var(--acTx)}   /* 「このアプリについて」とポーズパックの出典のリンク。既定の青は夜の地で読みにくい */
+  #help-dialog a,#fig-pack-info a,#fig-karada a{color:var(--acTx)}   /* 「このアプリについて」とポーズパックの出典のリンク。既定の青は夜の地で読みにくい */
   html[lang=ja] #cmd-ja-note{display:none}
   #cmd-section{overflow-wrap:anywhere}   /* 'add'|'set'|… のような区切りの無い長い値も折り返す */
   #help-dialog .cmd-bar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:10px 0}
@@ -1807,7 +1809,15 @@
           <div class="chips mt4" id="fig-packs" hidden></div>
           <p class="hint keep note mt4" id="fig-pack-info" data-i18n-built hidden></p>
           <div class="fig-shelf" id="fig-shelf"></div>
-          <div class="chips mt8"><button class="chip" type="button" id="fig-pose-read" title="Karada Pose（無料の3Dポーズ人形）の「ポーズを保存（JSON）」のファイルを、選んでいる人形に当てます">ポーズファイルを当てる</button><button class="chip" type="button" id="fig-pack-read">ポーズパックを読む</button><button class="chip" type="button" id="fig-pack-del" hidden>このパックを外す</button></div>
+          <div class="chips mt8"><button class="chip" type="button" id="fig-karada-open" aria-expanded="false" aria-controls="fig-karada">Karada Pose からさがす</button></div>
+          <div id="fig-karada" class="mt4" hidden>
+            <input type="search" id="fig-karada-q" placeholder="例：スマッシュ、座る、考える" aria-label="ポーズをさがす" autocomplete="off">
+            <select id="fig-karada-cat" class="mt4" aria-label="ポーズの分類"></select>
+            <p class="hint keep note mt4" id="fig-karada-n" role="status" data-i18n-built></p>
+            <div class="fig-shelf" id="fig-karada-shelf"></div>
+            <label class="hint keep"><input type="checkbox" id="fig-karada-view" checked> 見本と同じ向きにする</label>
+          </div>
+          <div class="chips mt8"><button class="chip" type="button" id="fig-pose-read" title="Karada Pose（無料の3Dポーズ人形）の「ポーズを保存（JSON）」のファイルを、選んでいる人形に当てます">ポーズファイルを当てる</button><button class="chip" type="button" id="fig-pose-save" title="いまのポーズを、Karada Pose の「保存したポーズを開く」で読めるファイルにします。Karada Pose で直して保存し、「ポーズファイルを当てる」で戻せます">Karada Pose 用に保存</button><button class="chip" type="button" id="fig-pack-read">ポーズパックを読む</button><button class="chip" type="button" id="fig-pack-del" hidden>このパックを外す</button></div>
           <input type="file" id="fig-pack-file" accept=".json,application/json" hidden>
           <input type="file" id="fig-pose-file" accept=".json,application/json" hidden>
           <h3>体</h3>
@@ -5779,6 +5789,27 @@ i18nRows(`トゥーン|Toon|卡通|卡通|툰|Toon|Toon|Toon
 // ポーズパック（W2）。欄の文字は7言語、押して出す案内は英語だけ（「ライセンス：」は「このアプリについて」の訳を使う）
 i18nRows(`ポーズファイルを当てる|Apply pose file|套用姿勢檔案|应用姿势文件|포즈 파일 적용|Appliquer un fichier de pose|Aplicar archivo de pose|Aplicar arquivo de pose
 Karada Pose（無料の3Dポーズ人形）の「ポーズを保存（JSON）」のファイルを、選んでいる人形に当てます|Applies a file from “Save pose file (JSON)” in Karada Pose (a free 3D posing figure) to the selected figure|將 Karada Pose（免費 3D 姿勢人偶）儲存的姿勢檔案（JSON）套用到所選人偶|将 Karada Pose（免费 3D 姿势人偶）保存的姿势文件（JSON）应用到所选人偶|Karada Pose(무료 3D 포즈 인형)에서 저장한 포즈 파일(JSON)을 선택한 인형에 적용합니다|Applique au mannequin sélectionné un fichier de pose (JSON) enregistré dans Karada Pose (mannequin 3D gratuit)|Aplica al maniquí seleccionado un archivo de pose (JSON) guardado en Karada Pose (maniquí 3D gratuito)|Aplica ao manequim selecionado um arquivo de pose (JSON) salvo no Karada Pose (manequim 3D gratuito)`);
+i18nRows(`Karada Pose からさがす|Search Karada Pose|從 Karada Pose 搜尋|从 Karada Pose 搜索|Karada Pose에서 찾기|Chercher dans Karada Pose|Buscar en Karada Pose|Buscar no Karada Pose
+Karada Pose 用に保存|Save for Karada Pose|儲存為 Karada Pose 格式|保存为 Karada Pose 格式|Karada Pose용으로 저장|Enregistrer pour Karada Pose|Guardar para Karada Pose|Salvar para o Karada Pose
+いまのポーズを、Karada Pose の「保存したポーズを開く」で読めるファイルにします。Karada Pose で直して保存し、「ポーズファイルを当てる」で戻せます|Saves the current pose as a file that “Open pose file” in Karada Pose can read. Edit and save it there, then bring it back with “Apply pose file”|將目前姿勢存成 Karada Pose 可開啟的檔案。在 Karada Pose 調整並儲存後，可用「套用姿勢檔案」帶回來|将当前姿势存成 Karada Pose 可打开的文件。在 Karada Pose 调整并保存后，可用“应用姿势文件”带回来|현재 포즈를 Karada Pose에서 열 수 있는 파일로 저장합니다. Karada Pose에서 고쳐 저장한 뒤 “포즈 파일 적용”으로 되돌릴 수 있습니다|Enregistre la pose actuelle dans un fichier lisible par Karada Pose. Modifiez-la là-bas, puis ramenez-la avec « Appliquer un fichier de pose »|Guarda la pose actual en un archivo que Karada Pose puede abrir. Edítala allí y tráela de vuelta con «Aplicar archivo de pose»|Salva a pose atual em um arquivo que o Karada Pose pode abrir. Edite lá e traga de volta com “Aplicar arquivo de pose”
+例：スマッシュ、座る、考える|e.g. smash, sitting, thinking|例如 smash、sitting（英文）|例如 smash、sitting（英文）|예: smash, sitting (영어)|ex. : smash, sitting (en anglais)|p. ej.: smash, sitting (en inglés)|ex.: smash, sitting (em inglês)
+ポーズをさがす|Search poses|搜尋姿勢|搜索姿势|포즈 찾기|Chercher une pose|Buscar poses|Buscar poses
+ポーズの分類|Pose category|姿勢分類|姿势分类|포즈 분류|Catégorie de poses|Categoría de poses|Categoria de poses
+すべてのポーズ|All poses|所有姿勢|所有姿势|모든 포즈|Toutes les poses|Todas las poses|Todas as poses
+見本と同じ向きにする|Match the thumbnail's angle|使用縮圖的角度|使用缩略图的角度|견본과 같은 방향으로|Même angle que la vignette|Mismo ángulo que la miniatura|Mesmo ângulo da miniatura
+基本の姿勢|Basic|基本姿勢|基本姿势|기본 자세|Postures de base|Básicas|Básicas
+手のしぐさ|Hand gestures|手勢|手势|손짓|Gestes des mains|Gestos de manos|Gestos de mão
+場面・仕事|Scenes and work|場景與工作|场景与工作|장면과 일|Scènes et métiers|Escenas y trabajo|Cenas e trabalho
+動きのある姿勢|Action|動作|动作|액션|Action|Acción|Ação
+スポーツ|Sports|運動|运动|스포츠|Sport|Deportes|Esportes
+ダンス|Dance|舞蹈|舞蹈|댄스|Danse|Danza|Dança
+ヨガ|Yoga|瑜伽|瑜伽|요가|Yoga|Yoga|Ioga
+ストレッチ|Stretching|伸展|拉伸|스트레칭|Étirements|Estiramientos|Alongamento
+筋トレ|Strength training|肌力訓練|力量训练|근력 운동|Musculation|Fuerza|Musculação
+もっと見る|Show more|顯示更多|显示更多|더 보기|Voir plus|Ver más|Ver mais
+{n}件|{n} results|{n} 筆|{n} 条|{n}개|{n} résultats|{n} resultados|{n} resultados
+読み込んでいます…|Loading…|讀取中…|读取中…|불러오는 중…|Chargement…|Cargando…|Carregando…
+ポーズの一覧（karada-poses.js）を読めません。このアプリのファイルと同じフォルダに置いてください|Could not read the pose list (karada-poses.js). Put it in the same folder as this app's file|無法讀取姿勢清單（karada-poses.js）。請放在與本應用程式檔案相同的資料夾|无法读取姿势列表（karada-poses.js）。请放在与本应用文件相同的文件夹|포즈 목록(karada-poses.js)을 읽을 수 없습니다. 이 앱의 파일과 같은 폴더에 두세요|Impossible de lire la liste des poses (karada-poses.js). Placez-la dans le même dossier que l'application|No se puede leer la lista de poses (karada-poses.js). Colócala en la misma carpeta que esta aplicación|Não foi possível ler a lista de poses (karada-poses.js). Coloque-a na mesma pasta deste aplicativo`);
 i18nRows(`ポーズパックを読む|Load pose pack|讀取姿勢包|读取姿势包|포즈 팩 읽기|Charger un pack de poses|Cargar paquete de poses|Carregar pacote de poses
 このパックを外す|Remove this pack|移除此姿勢包|移除此姿势包|이 팩 제거|Retirer ce pack|Quitar este paquete|Remover este pacote
 確かめて読む|Confirm and load|確認後讀取|确认后读取|확인하고 읽기|Confirmer et charger|Confirmar y cargar|Confirmar e carregar
@@ -5790,6 +5821,8 @@ Object.assign(I18N.en, {
   "✅ 「{t}」を読みました（{n}ポーズ）": "✅ Loaded “{t}” ({n} poses)",
   "。読めない{s}件は飛ばしました": "; skipped {s} unreadable",
   "ポーズパックが大きすぎます（上限 {n}KiB）": "The pose pack is too large (limit {n} KiB)",
+  "✅ 人形を、このポーズで置きました": "✅ Added a figure in this pose",
+  "✅ 保存しました。Karada Pose の「保存」→「保存したポーズを開く」で開けます": "✅ Saved. Open it in Karada Pose with “Save” → “Open pose file”",
   "✅ ポーズを人形に当てました": "✅ Applied the pose to the figure",
   "ポーズを当てる人形を選んでください": "Select a figure to apply the pose to",
   "読めるポーズのファイルではありません": "This is not a pose file Komacut can read",
@@ -7279,6 +7312,8 @@ canvas.addEventListener('drop', e=>{
   e.preventDefault();
   if (REC.phase!=='off') return;
   const f=[...e.dataTransfer.files].find(f=>f.type.startsWith('image/'));
+  const pose=f ? null : [...e.dataTransfer.files].find(f=>f.type==='application/json' || /\.json$/i.test(f.name));
+  if(pose){ dropPoseFile(pose, ptFromEvent(e)); return; }
   if(!f) return;
   const pi=hitPanel(ptFromEvent(e));
   if(pi<0){ msg('コマの上にドロップしてください'); return; }
@@ -9482,7 +9517,7 @@ function figureShelfThumb(cv, id, L){
   const d = Math.max(2, Math.min(3, window.devicePixelRatio || 1)), c = cv.getContext('2d');
   cv.width = Math.round(w * d); cv.height = Math.round(h * d); c.setTransform(d, 0, 0, d, 0, 0);
   const F = { ...figureFromPose(typeof id === 'string' ? id : 'stand', { model:L.model, facing:L.facing }), mode:'line' }, box = { x:0, y:Math.round(h * .07), w, h:Math.round(h * .84) };
-  if (typeof id !== 'string') F.pose = { ...F.pose, bones:id.bones, root:id.root };   // ポーズパックのポーズ
+  if (typeof id !== 'string') F.pose = { ...F.pose, bones:id.bones, root:id.root, ...(id.yaw ? { camera:{ ...F.pose.camera, yaw:id.yaw } } : {}) };   // ポーズパックと Karada Pose のポーズ
   Object.assign(F, figureGroundedOffset(F, box));
   drawFigure(c, F, box, { ink:FIG_COLORS.ink, paper:FIG_COLORS.paper, accent:FIG_COLORS.accent });
 }
@@ -9514,6 +9549,7 @@ function syncFigurePalette(){
     $('fig-shelf').innerHTML=list.map(x=>`<button type="button" data-pose="${escHtml(x.id)}" aria-pressed="false" title="${escHtml(x.name)}"><canvas aria-hidden="true"></canvas><span>${escHtml(x.name)}</span></button>`).join('');
     $('fig-shelf').querySelectorAll('canvas').forEach((cv, i)=>figureShelfThumb(cv, list[i].pose || list[i].id, L));
   }
+  syncKaradaShelf();
   $('fig-shelf').querySelectorAll('[data-pose]').forEach(b=>b.setAttribute('aria-pressed', String(!pk && b.dataset.pose===L.preset)));
   document.querySelectorAll('[data-fig-group]').forEach(b=>b.classList.toggle('on', b.dataset.figGroup===FIGUI.group));
   document.querySelectorAll('[data-fig-body]').forEach(b=>b.classList.toggle('on', b.dataset.figBody===L.model));
@@ -9603,21 +9639,83 @@ $('fig-pack-file').onchange=async e=>{
   if (f.size>max) return msg('⚠ '+t('ポーズパックが大きすぎます（上限 {n}KiB）').replace('{n}', max/1024));   // 読む前に断る
   figPackAdd(await f.text(), false);
 };
-// ポーズのファイル（1ファイルに1ポーズ）を、選んでいる人形に当てる。ポーズパックを選んだときは、パックとして読む
-$('fig-pose-read').onclick=()=>{ $('fig-pose-file').value=''; $('fig-pose-file').click(); };
-$('fig-pose-file').onchange=async e=>{
-  const file=e.target.files[0]; if (!file) return;
-  const large=n=>msg('⚠ '+t('ポーズのファイルが大きすぎます（上限 {n}KiB）').replace('{n}', n/1024));
+// ポーズのファイル（1ファイルに1ポーズ）を読む。ポーズパックなら棚に読んで null、読めなければ理由を出して null
+async function poseFromFile(file){
+  const large=n=>{ msg('⚠ '+t('ポーズのファイルが大きすぎます（上限 {n}KiB）').replace('{n}', n/1024)); return null; };
   if (file.size>POSE_PACK_LIMITS.bytes) return large(POSE_FILE_BYTES);   // 読む前に断る
   const text=await file.text(); let raw=null;
   try { raw=JSON.parse(text); } catch (_){ /* JSON でないファイルは、下の readPoseFile が理由を付けて断る */ }
-  if (raw && raw.format===POSE_PACK_FORMAT) return figPackAdd(text, false);
+  if (raw && raw.format===POSE_PACK_FORMAT){ figPackAdd(text, false); return null; }
   if (file.size>POSE_FILE_BYTES) return large(POSE_FILE_BYTES);
-  const r=readPoseFile(text), f=selectedFigure();
-  if (!r.ok) return msg('⚠ '+em(r));
+  const r=readPoseFile(text);
+  if (!r.ok){ msg('⚠ '+em(r)); return null; }
+  return r.pose;
+}
+$('fig-pose-read').onclick=()=>{ $('fig-pose-file').value=''; $('fig-pose-file').click(); };
+$('fig-pose-file').onchange=async e=>{
+  const file=e.target.files[0]; if (!file) return;
+  const pose=await poseFromFile(file), f=selectedFigure(); if (!pose) return;
   if (!f) return msg('⚠ '+t('ポーズを当てる人形を選んでください'));
-  if ((await figCall({ action:'set', layerId:f.L.id, pose:r.pose })).ok!==false) msg(t('✅ ポーズを人形に当てました'));
+  if ((await figCall({ action:'set', layerId:f.L.id, pose })).ok!==false) msg(t('✅ ポーズを人形に当てました'));
 };
+// 紙面に落としたポーズのファイル：人形の上ならその人形に当て、コマの上なら人形ごと置く
+async function dropPoseFile(file, pt){
+  const hit=hitFigure(pt), pi=hit ? hit.pi : hitPanel(pt), p=state.panels[pi];
+  const pose=await poseFromFile(file); if (!pose) return;
+  if (!p || !state.panels.includes(p)) return msg(t('コマの上にドロップしてください'));
+  const r=await figCall(hit ? { action:'set', layerId:hit.L.id, panelId:p.id, pose } : { action:'add', panelId:p.id, pose });
+  if (r.ok===false) return;
+  state.sel={ kind:'panel', i:state.panels.indexOf(p) }; state.selLayer=r.layerId; syncInspector({ keepLayerSelection:true }); render();
+  msg(t(hit ? '✅ ポーズを人形に当てました' : '✅ 人形を、このポーズで置きました'));
+}
+$('fig-pose-save').onclick=async ()=>{
+  const f=selectedFigure(); if (!f) return;
+  const r=await figCall({ action:'poseFile', layerId:f.L.id }); if (r.ok===false) return;
+  dl(new Blob([JSON.stringify(r.poseFile)], { type:'application/json' }), 'pose.json');
+  msg(t('✅ 保存しました。Karada Pose の「保存」→「保存したポーズを開く」で開けます'));
+};
+/* Karada Pose のポーズの一覧（karada-poses.js・約740KB）。はじめて使うときだけ、アプリと同じ場所から読む。
+   script で読むのは、保存したファイル（file://）でも動かすため。よそのサイトへは通信しない */
+let KARADA_LOADING=null;
+function loadKaradaPoses(){
+  const got=()=>{ const L=globalThis.KOMACUT_KARADA_POSES; return L && L.format===KARADA_LIBRARY_FORMAT && Array.isArray(L.poses) ? L : null; };
+  if (got()) return Promise.resolve(got());
+  return KARADA_LOADING ||= new Promise(done=>{
+    const s=document.createElement('script'), end=()=>{ s.remove(); KARADA_LOADING=null; done(got()); };
+    s.src='karada-poses.js?v='+APP_VERSION; s.onload=s.onerror=end; document.head.append(s);
+  });
+}
+const KARADA_CATS=[['basic','基本の姿勢'],['gesture','手のしぐさ'],['scene','場面・仕事'],['action','動きのある姿勢'],['sports','スポーツ'],['dance','ダンス'],['yoga','ヨガ'],['stretch','ストレッチ'],['strength','筋トレ']];
+const KARADA_PAGE=24, KARADA_UI={ on:false, n:KARADA_PAGE, key:'' };
+const karadaName=r=>I18N.lang==='ja' ? r[1] : r[2];   // 名前は日本語と英語だけ
+async function syncKaradaShelf(){
+  const f=selectedFigure(); $('fig-karada').hidden=!KARADA_UI.on; $('fig-karada-open').setAttribute('aria-expanded', String(KARADA_UI.on)); $('fig-karada-open').classList.toggle('on', KARADA_UI.on);
+  if (!KARADA_UI.on || !f) return;
+  const cat=$('fig-karada-cat').value, opts='<option value="">'+escHtml(t('すべてのポーズ'))+'</option>'+KARADA_CATS.map(([v, l])=>`<option value="${v}">${escHtml(t(l))}</option>`).join('');
+  if (KARADA_UI.lang!==I18N.lang){ KARADA_UI.lang=I18N.lang; $('fig-karada-cat').innerHTML=opts; $('fig-karada-cat').value=cat; }
+  if (!globalThis.KOMACUT_KARADA_POSES) $('fig-karada-n').textContent=t('読み込んでいます…');
+  const lib=await loadKaradaPoses();
+  if (!lib){ $('fig-karada-n').textContent=t('ポーズの一覧（karada-poses.js）を読めません。このアプリのファイルと同じフォルダに置いてください'); return; }
+  const q=$('fig-karada-q').value, key=[q, $('fig-karada-cat').value, KARADA_UI.n, f.L.model, f.L.facing, I18N.lang].join('\n');
+  if (key===KARADA_UI.key) return; KARADA_UI.key=key;
+  const found=searchKaradaPoses(lib.poses, q, $('fig-karada-cat').value), list=found.slice(0, KARADA_UI.n), box=$('fig-karada-shelf'), top=box.scrollTop;
+  $('fig-karada-n').innerHTML=escHtml(t('{n}件').replace('{n}', found.length))+` · <a href="${escHtml(lib.source)}" target="_blank" rel="noopener noreferrer">${escHtml(lib.title)}</a> (${escHtml(lib.author)} / ${escHtml(lib.license)})`;
+  box.innerHTML=list.map(r=>`<button type="button" data-karada="${escHtml(r[0])}" title="${escHtml(karadaName(r))}"><canvas aria-hidden="true"></canvas><span>${escHtml(karadaName(r))}</span></button>`).join('')+(found.length>list.length ? `<button type="button" data-karada-more>${escHtml(t('もっと見る'))}</button>` : '');
+  box.scrollTop=KARADA_UI.n>KARADA_PAGE ? top : 0;
+  const cvs=[...box.querySelectorAll('canvas')];
+  for (let i=0;i<cvs.length;i+=6){   // 見本は少しずつ描く（入力を止めない）
+    if (KARADA_UI.key!==key) return;
+    cvs.slice(i, i+6).forEach((cv, k)=>{ const r=list[i+k], p=readPoseFile(karadaLibraryFrame(r)); if (p.ok) figureShelfThumb(cv, { ...p.pose, yaw:r[4] }, f.L); });
+    await new Promise(r=>requestAnimationFrame(r));
+  }
+}
+$('fig-karada-open').onclick=()=>{ KARADA_UI.on=!KARADA_UI.on; syncKaradaShelf(); if (KARADA_UI.on) $('fig-karada-q').focus({ preventScroll:true }); };
+$('fig-karada-q').oninput=$('fig-karada-cat').onchange=()=>{ KARADA_UI.n=KARADA_PAGE; syncKaradaShelf(); };
+$('fig-karada-shelf').addEventListener('click', e=>{
+  if (e.target.closest('[data-karada-more]')){ KARADA_UI.n+=KARADA_PAGE; syncKaradaShelf(); return; }
+  const b=e.target.closest('[data-karada]'), f=selectedFigure(); if (!b || !f) return;
+  figCall({ action:'set', layerId:f.L.id, karadaPose:b.dataset.karada, karadaView:$('fig-karada-view').checked });
+});
 $('fig-pack-del').onclick=async ()=>{ const r=await KomaAPI.call('figure', { action:'packs', op:'remove', packId:FIGUI.group }); if (r.ok===false) msg('⚠ '+em(r.error)); syncFigurePalette(); };
 $('fig-packs').addEventListener('click', e=>{ const b=e.target.closest('[data-fig-pack]'); if (b){ FIGUI.group=b.dataset.figPack; syncFigurePalette(); } });
 document.querySelectorAll('[data-fig-group]').forEach(b=>b.addEventListener('click', ()=>{ FIGUI.group=b.dataset.figGroup; syncFigurePalette(); }));
@@ -15151,6 +15249,22 @@ const KomaAPI = (()=>{
   const objById   = id => state.objects.findIndex(o=>o.id===id);
 
   /* ポーズパック（figure の packs。docs/workflow/design.md §3 ②）。一覧・読む・外す。作品と一緒に保存し、undo は1段 */
+  // Karada Pose のポーズの一覧（karada-poses.js）。さがす（poses）と、1件を人形の形にする
+  const karadaLib = async ()=> await loadKaradaPoses() || err('POSE_LIBRARY_NOT_FOUND','ポーズの一覧（karada-poses.js）を読めません','studio.html と同じフォルダに karada-poses.js を置いてください');
+  const figurePoses = async a=>{
+    const { query='', category='', limit=20 } = a;
+    if (typeof query!=='string' || query.length>200) return err('BAD_ARG','query は200字までの文字です','例: "スマッシュ"・"sitting chair"');
+    if (category!=='' && !KARADA_CATS.some(c=>c[0]===category)) return err('BAD_ARG',`不明な分類: ${category}`, `${KARADA_CATS.map(c=>c[0]).join(' / ')} のどれかです`);
+    if (!Number.isInteger(limit) || limit<1 || limit>100) return err('BAD_ARG','limit は1〜100の整数です','');
+    const lib=await karadaLib(); if (lib.ok===false) return lib;
+    const found=searchKaradaPoses(lib.poses, query, category);
+    return ok({ total:found.length, poses:found.slice(0, limit).map(r=>({ id:r[0], name:r[1], nameEn:r[2], category:r[3], yaw:r[4] })), title:lib.title, author:lib.author, source:lib.source, license:lib.license });
+  };
+  const karadaPoseById = async id=>{
+    const lib=await karadaLib(); if (lib.ok===false) return lib;
+    const row=lib.poses.find(r=>r[0]===id), r=row && readPoseFile(karadaLibraryFrame(row));
+    return r && r.ok ? { pose:r.pose, yaw:row[4] } : err('POSE_NOT_FOUND','そのポーズは一覧にありません','figure {action:"poses", query} で id を確かめてください');
+  };
   const figurePacks = a=>{
     const L=POSE_PACK_LIMITS, op=a.op===undefined ? 'list' : a.op, packs=state.posePacks;
     const extra=Object.keys(a).find(k=>!['action','op','pack','packId','licenseChecked'].includes(k));
@@ -16170,9 +16284,14 @@ const KomaAPI = (()=>{
         return op.run(rest);
       } },
 
-    figure: { doc:'人形（3Dデッサン人形）を置く（add）／変える（set。渡した項目だけ）／消す（delete）。ポーズは Pose JSON（骨ごとの回転）で持つ。いまの値は state detail:true の各コマの layers（kind:"figure"）で取れる。2Dの人形の項目（joints・bodyYaw・body など）は使えない（エラー FIGURE_2D の hint に3Dの書き方）。ポーズパック（名前・出典・ライセンス付きの Pose JSON の一覧。作品と一緒に保存）は action:"packs" で一覧・読む・外す、packPose で人形に当てる。action は必須', safe:true,
+    figure: { doc:'人形（3Dデッサン人形）を置く（add）／変える（set。渡した項目だけ）／消す（delete）。ポーズは Pose JSON（骨ごとの回転）で持つ。いまの値は state detail:true の各コマの layers（kind:"figure"）で取れる。2Dの人形の項目（joints・bodyYaw・body など）は使えない（エラー FIGURE_2D の hint に3Dの書き方）。ポーズパック（名前・出典・ライセンス付きの Pose JSON の一覧。作品と一緒に保存）は action:"packs" で一覧・読む・外す、packPose で人形に当てる。Karada Pose の1,824ポーズは action:"poses" でさがし、karadaPose で当てる。poseFile は、いまのポーズを Karada Pose で開ける JSON で返す（読むだけ）。action は必須', safe:true,
       destructive:true, destructiveIf:[ { action:['delete'] } ],
-      args:{ action:oneOf(['add','set','delete','packs'],'（必須）'),
+      args:{ action:oneOf(['add','set','delete','packs','poses','poseFile'],'（必須）'),
+             query:'string（poses用。Karada Pose（hanageruge さん作・CC0）のポーズの一覧から、名前と言葉でさがす。日本語か英語。空白で区切るとすべて含むもの。返る poses の id を karadaPose に渡す）',
+             category:`'${KARADA_CATS.map(c=>c[0]).join("'|'")}'（poses用。分類で絞る）`,
+             limit:'1〜100（poses用。既定20。total に全部の件数）',
+             karadaPose:'string（add・set用。poses が返した id。全身に当たり preset は custom。add は見本の向き（yaw）のカメラで置き、set はカメラを保つ）',
+             karadaView:'boolean（karadaPose用。見本の向きにするか。既定は add が true・set が false）',
              op:"'list'|'add'|'remove'（packs用。既定 list）",
              pack:`{format:'${POSE_PACK_FORMAT}', version:1, title, author?, source?（http(s) の URL。開くだけ）, license, credit?（表示の文）, poses:[{id, name, names?:{言語:名前}, tags?, pose:Pose JSON}]}（packs add用。JSON の文字でもよい。読めないポーズは飛ばして skipped で数を返す。上限 ${POSE_PACK_LIMITS.packs} パック・合計 ${POSE_PACK_LIMITS.poses} ポーズ・1パック ${POSE_PACK_LIMITS.bytes/1024}KiB）`,
              packId:'string（packs remove用。packs が返す。外しても、当てた人形のポーズは残る）',
@@ -16196,12 +16315,13 @@ const KomaAPI = (()=>{
              propAngles:`{${Object.keys(FIG_PROP_ANGLES).join('|')}: {v, h, twist}}（持ち物の向き・度。持つ手（盾は前腕）が基準。v=上下（前腕の面の中で回す。正で反時計回り。剣は前腕に対する角度で既定 ${FIG_SWORD_ANGLE_DEFAULT}、ほかは元の向きから回す角度）、h=左右（手前・奥へ倒す。±90 で真横）、twist=軸まわりのひねり。渡した持ち物の渡した値だけ変わり、null で既定に戻す。棚のポーズを選び直すとそのポーズの値に戻る）`,
              opacity:'number 0〜100', visible:'boolean', clip:'boolean（false でコマからはみ出して描く）',
              motion:`{keys:[姿勢…], smooth:boolean, step:number}|null（コマ撮り。姿勢は上の preset・pose・x・y・scale・marks など（id・visible・clip・motion は入れない）。各1枚は渡した項目だけ今の人形から変わる。${FIG_MOTION_MAX}枚まで。2枚以上で、1枚 step ミリ秒（${rangeText('figMotionStep')}。既定 ${RANGES.figMotionStep.def}）ずつ動き、最後から最初へ戻って繰り返す。smooth（既定 true）は記録の間を補う（骨は球面の補間・カメラは近い向きへ回る）。画面では止まっていて、export の gif・webm で動く。null で消す）` },
-      run: a=>{
+      run: async a=>{
         a=a||{};
         const act=a.action;
         if (!V.figure.choices.action.oneOf.includes(act)) return badChoice('figure','action',act);
         if (act==='packs') return figurePacks(a);
-        const { action, panelId, layerId, mirrorPose, ik, packPose, ...fields } = a;
+        if (act==='poses') return figurePoses(a);
+        const { action, panelId, layerId, mirrorPose, ik, packPose, karadaPose, karadaView, ...fields } = a;
         let credit='';
         if (packPose!==undefined){
           const k=state.posePacks.find(x=>x.id===(packPose||{}).packId), q=k && k.poses.find(x=>x.id===packPose.poseId);
@@ -16209,6 +16329,12 @@ const KomaAPI = (()=>{
           if (fields.pose!==undefined || fields.preset!==undefined) return err('BAD_FIGURE','packPose は pose・preset と一緒に渡せません','');
           fields.pose={ bones:Object.fromEntries(FIG3D_BONES.map(([b])=>[b, q.pose.bones[b]||null])), root:q.pose.root };
           credit=posePackCredit(k);
+        }
+        if (karadaPose!==undefined && act!=='delete' && act!=='poseFile'){
+          if (['pose','preset'].some(k=>fields[k]!==undefined) || packPose!==undefined) return err('BAD_FIGURE','karadaPose は pose・preset・packPose と一緒に渡せません','向きや一部の骨は、当てたあとに set の pose で変えられます');
+          if (karadaView!==undefined && typeof karadaView!=='boolean') return err('BAD_FIGURE','karadaView は真偽値です','true で見本の向きにします');
+          const r=await karadaPoseById(karadaPose); if (r.ok===false) return r;
+          fields.pose={ ...r.pose, ...((karadaView ?? act==='add') ? { camera:{ yaw:r.yaw } } : {}) };
         }
         if (mirrorPose!==undefined && typeof mirrorPose!=='boolean') return err('BAD_FIGURE','mirrorPose は真偽値です','true でポーズ全体を左右反転します（層の facing とは別）');
         const IK_KEYS = ['hips', 'leftHand', 'rightHand', 'leftFoot', 'rightFoot', 'leftElbow', 'rightElbow', 'leftKnee', 'rightKnee', 'leftElbowPole', 'rightElbowPole', 'leftKneePole', 'rightKneePole', 'lookAt'];
@@ -16256,6 +16382,7 @@ const KomaAPI = (()=>{
         }
         const p=state.panels[pi], L=idx>=0 ? p.layers[idx] : null;
         if (!L || L.kind!=='figure') return err('LAYER_NOT_FOUND',`人形の層が見つかりません: ${layerId}`,'state detail:true の layers（kind:"figure"）で id を確認してください');
+        if (act==='poseFile') return ok({ layerId, panelId:p.id, poseFile:karadaFrame(L.pose, L.facing) });
         if (act==='delete'){
           pushUndo();
           p.layers.splice(idx,1);

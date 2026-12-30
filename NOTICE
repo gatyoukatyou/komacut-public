@@ -19,6 +19,19 @@ gatyoukatyou が Meshy Pro（有料プラン）で作成し、このプロジェ
 Apache License 2.0 で配布します。
 
 --------------------------------------------------------------------------
+Pose list from Karada Pose (karada-poses.js)
+Karada Pose のポーズの一覧（karada-poses.js）
+--------------------------------------------------------------------------
+
+karada-poses.js contains the names, search words and joint rotations of
+the poses in Karada Pose by hanageruge
+(https://github.com/hanageruge/karada-pose), which are released under
+CC0 1.0. The commit the list was made from is written in the file.
+karada-poses.js には、hanageruge さんの Karada Pose のポーズの名前・
+さがすための言葉・関節の回転が入っています。どれも CC0 1.0 で公開されて
+います。もとにしたコミットは、ファイルの中に書いてあります。
+
+--------------------------------------------------------------------------
 Vocabulary references for the panel "direction" fields (intent)
 コマの演出意図（intent）の語彙について
 --------------------------------------------------------------------------
