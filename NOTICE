@@ -20,9 +20,11 @@ Apache License 2.0 で配布します。
 
 The dressed figures in figures/ (maid, sailor, nurse, hoodie, suit and
 tracksuit) were made in the same way and are distributed under the same
-license.
+license. The chair (figures/chair.js) was rebuilt with flat faces from the
+dimensions of a chair made in the same way, under the same license.
 服を着た人形（figures/ の6体）も、同じ方法で作り、同じライセンスで配布
-します。
+します。椅子（figures/chair.js）は、同じ方法で作った椅子の寸法をもとに、
+平らな面で作り直したもので、同じライセンスです。
 
 --------------------------------------------------------------------------
 Pose list from Karada Pose (karada-poses.js)

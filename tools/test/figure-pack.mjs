@@ -25,7 +25,7 @@ console.log('--- A. core ---');
 {
   const std = Object.fromEntries(core.FIG3D_BODIES.map(m => [m, fs.readFileSync(path.join(root, 'docs/figure3d/models', `${m}.glb`)).toString('base64')]));
   core.fig3dAdoptModels(std);
-  check(J(fs.readdirSync(path.join(root, 'figures')).sort()) === J(ids.map(k => k + '.js').sort()), 'figures/ に、一覧の人形のファイルだけがある');
+  check(J(fs.readdirSync(path.join(root, 'figures')).sort()) === J(core.FIG3D_FILES.map(k => k + '.js').sort()), 'figures/ に、一覧のファイル（人形と椅子）だけがある');
   let asked = []; core.fig3dOnMissing(id => asked.push(id));
   check(core.fig3dFigure('maid') === core.fig3dFigure('dora') && J(asked) === '["maid"]' && !core.fig3dPackReady('maid'), '読む前は近い標準の人形で描き、読みに行く合図を出す', J(asked));
   core.fig3dOnMissing(null);

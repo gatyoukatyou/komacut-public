@@ -4,6 +4,15 @@ Komacut の利用者に届けた版の記録です。新しい版が上にあり
 
 [English](#english)
 
+## 1.9.0（公開日：2027年1月2日）
+
+### 新しくできること
+
+- **椅子**：座っている人形に、椅子を描けます。座る高さに合わせて脚の長さが変わり、体やスカートとの前後も正しく描かれます。これまでの点線の「椅子の目安」も残っていて、どちらかを選べます。AI（MCP・CLI）からも使えます。
+
+椅子を使うには、アプリの `studio.html` と同じフォルダに `figures` フォルダが要ります。無いときは、点線の目安で表示します。
+椅子を使った作品は、1.8.0 までの Komacut では開けません。点線の目安の作品は、これまでどおりです。
+
 ## 1.8.0（公開日：2027年1月2日）
 
 ### 新しくできること
@@ -130,6 +139,15 @@ AI を使う機能（シナリオの表の案と組み立て、構成AI、画像
 ## English
 
 A record of the versions delivered to Komacut users. The newest version is at the top.
+
+## 1.9.0 (release date: January 2, 2027)
+
+### New
+
+- **Chair**: draw a chair under a seated figure. Its legs adjust to the height of the seat, and it is drawn correctly in front of and behind the body and skirts. The dashed chair guide is still there, and you can choose either. AI agents can use it too (MCP and CLI).
+
+The chair needs the `figures` folder in the same folder as `studio.html`. Without it, the dashed guide is shown.
+Works that use the chair cannot be opened in Komacut 1.8.0 or earlier. Works that use the dashed guide are unchanged.
 
 ## 1.8.0 (release date: January 2, 2027)
 

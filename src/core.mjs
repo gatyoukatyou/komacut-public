@@ -13,7 +13,7 @@
  */
 
 // アプリの版番号。画面ヘッダー・describe・作品の appVersion（1.2.0 から。保存した版）の正本。更新手順は docs/versioning.md
-export const APP_VERSION = '1.8.0';
+export const APP_VERSION = '1.9.0';
 /** 版の番号を比べる（a が新しい 1・同じ 0・古い -1・読めない null）。-beta などの付いた版は、付かない同じ番号より古い */
 export function compareAppVersion(a, b){
   const p = s => { const m = /^(\d+)\.(\d+)\.(\d+)(-.+)?$/.exec(typeof s === 'string' ? s.trim() : ''); return m && [+m[1], +m[2], +m[3], m[4] ? 0 : 1]; };
@@ -4506,7 +4506,9 @@ export const FIG3D_PACK = {
   hoodie:{ base:'watari', label:'パーカー' }, suit:{ base:'watari', label:'スーツ' }, tracksuit:{ base:'dora', label:'ジャージ' },
 };
 export const FIG3D_MODELS = [...FIG3D_BODIES, ...Object.keys(FIG3D_PACK)];
-export const FIGURE_PACK_FORMAT = 'komacut-figure/1';
+export const FIGURE_PACK_FORMAT = 'komacut-figure/1', FIGURE_STAND_FORMAT = 'komacut-stand/1';
+/** figures/ に置く別ファイルの名前（服を着た人形と、椅子）。使うときだけ読む */
+export const FIG3D_FILES = [...Object.keys(FIG3D_PACK), 'chair'];
 const FIG3D_BODY = { watari:{ shoulder:.19, hip:.09 }, dora:{ shoulder:.165, hip:.1 } };
 
 /** 基準の姿勢（T ポーズ）の関節と末端の位置（メートル）。右半身は左の x を反転して作る（左右対称）。
@@ -5270,7 +5272,7 @@ export function fig3dAdoptModels(data){
   return { loaded, failed, props };
 }
 /** 持ち物の 3D の形（E。docs/figure3d/models/prop-<種類>.glb）。単位 m・原点は握る所（盾は前腕の真ん中・カバンは持ち手の上）、
-    x・y が 2D の絵の u・v、z は x×y。部品は prop_body と、差し色の prop_accent。法線は形から作る */
+    x・y が 2D の絵の u・v、z は x×y。部品は prop_body と、差し色の prop_accent（椅子は、脚の prop_legs）。法線は形から作る */
 const FIG3D_PROPS = new Map();
 export const fig3dProp = k => FIG3D_PROP_KINDS.includes(k) ? FIG3D_PROPS.get(k) || null : null;
 export function fig3dPropFromGlb(bytes){
@@ -5283,7 +5285,7 @@ export function fig3dPropFromGlb(bytes){
     throw new Error('拡張と外のバッファは使えません');
   const world = glbWorld(nodes);
   nodes.forEach((n, i) => {
-    const m = n && typeof n === 'object' && typeof n.name === 'string' && /^prop_(body|accent)$/.exec(n.name);
+    const m = n && typeof n === 'object' && typeof n.name === 'string' && /^prop_(body|accent|legs)$/.exec(n.name);
     if (!m) return;
     const at = world(i), mesh = Number.isInteger(n.mesh) ? meshes[n.mesh] : null;
     if (!at || !mesh || parts.some(p => p.name === m[1])) throw new Error(`${n.name} が読めません`);
@@ -5305,12 +5307,34 @@ export function fig3dFigure(body = 'watari'){
   return fig3dFigure(FIG3D_PACK[body].base);
 }
 /** 追加パックの人形の形が読めているか */
-export const fig3dPackReady = id => FIG3D_PROD.has(id);
+export const fig3dPackReady = id => FIG3D_PROD.has(id) || FIG3D_STANDS.has(id);
+/** 椅子の形。{ parts, seat（座面の高さ）, under（座面の裏）, back（背もたれの前の面の z）, front, lean, half（幅の半分）, top } */
+const FIG3D_STANDS = new Map();
+function fig3dAdoptStand(data){
+  const size = ['seat', 'under', 'back', 'front', 'lean', 'half', 'top'];
+  if (data.id !== 'chair' || typeof data.glb !== 'string' || !size.every(k => Number.isFinite(data[k])) || !(data.seat > data.under && data.under > 0)) return { ok:false, error:'FIGURE_PACK_FORMAT' };
+  let m; try { m = fig3dPropFromGlb(Uint8Array.from(atob(data.glb), c => c.charCodeAt(0))); } catch (e){ return { ok:false, error:String((e && e.message) || e) }; }
+  for (const p of m.parts){   // 面の折れ目を線にする（両側の面が見えている角は、輪郭にならないため）
+    const P = i => [...p.pos.subarray(3 * i, 3 * i + 3)], nrm = t => v3unit(v3cross(v3sub(P(p.idx[3 * t + 1]), P(p.idx[3 * t])), v3sub(P(p.idx[3 * t + 2]), P(p.idx[3 * t])))) || [0, 1, 0], pos = [], dir = [];
+    for (let e = 0; e < p.edges.length; e += 4){
+      const [a, b, s, t] = p.edges.subarray(e, e + 4); if (t < 0) continue;
+      const A = nrm(s), B = nrm(t); if (v3dot(A, B) >= .82) continue;
+      const n = v3unit(v3add(A, B)) || A; for (const i of [a, b]){ pos.push(...v3add(P(i), n.map(v => v * .002))); dir.push(...n); }
+    }
+    p.marks = [{ tag:'line', pos:new Float32Array(pos), nrm:new Float32Array(dir) }];
+    // 陰影では、平らな面を平らに見せる（角の点を面どうしで共有すると、面の中に影のむらが出る）
+    p.flat = { pos:new Float32Array([...p.idx].flatMap(P)), nrm:new Float32Array([...p.idx].flatMap((_, i) => nrm(Math.floor(i / 3)))), idx:Uint16Array.from(p.idx, (_, i) => i) };
+  }
+  FIG3D_STANDS.set(data.id, { ...Object.fromEntries(size.map(k => [k, data[k]])), parts:m.parts });
+  FIG_BODY_CACHE.clear();
+  return { ok:true, id:data.id };
+}
 /** 追加パックの人形を1体入れる。data は { format, id, glb（base64）, skirt? }。
     skirt は素材のスカートの型紙（top＝腰の高さ m・grid＝高さごとの56点・lines＝ひだや縫い目［周りの位置, 段］）。
     素材のスカートの中には脚が無いので、腰と脚は標準の人形から関節の位置だけ合わせて借りる */
 export function fig3dAdoptPack(data){
   const bad = error => ({ ok:false, error });
+  if (isPlainObj(data) && data.format === FIGURE_STAND_FORMAT) return fig3dAdoptStand(data);
   if (!isPlainObj(data) || data.format !== FIGURE_PACK_FORMAT || !Object.hasOwn(FIG3D_PACK, data.id) || typeof data.glb !== 'string') return bad('FIGURE_PACK_FORMAT');
   let r; try { r = fig3dModelFromGlb(Uint8Array.from(atob(data.glb), c => c.charCodeAt(0))); } catch (e){ return bad(String((e && e.message) || e)); }
   if (!r.ok || !r.model) return bad(JSON.stringify(r.errors));
@@ -5331,9 +5355,9 @@ export function fig3dAdoptPack(data){
   FIG3D_PROD.set(data.id, m); DRAPE_SKIN.delete(data.id); FIG_SWAY_CACHE.clear(); FIG_BODY_CACHE.clear();   // 標準の人形で描いた形を、使い回さない
   return { ok:true, id:data.id };
 }
-/** 作品の中で使っている、追加パックの人形の名前（まだ読んでいないものも含む） */
+/** 作品の中で使っている別ファイル（追加パックの人形・椅子）の名前（まだ読んでいないものも含む） */
 export function figurePackUsed(pages){
-  const out = new Set(), see = L => { if (L && Object.hasOwn(FIG3D_PACK, L.model)) out.add(L.model); };
+  const out = new Set(), see = L => { if (L && Object.hasOwn(FIG3D_PACK, L.model)) out.add(L.model); if (L && (L.chair === 'solid' || ((L.motion && L.motion.keys) || []).some(k => k.chair === 'solid'))) out.add('chair'); };
   for (const p of pages || []) for (const q of p.panels || []) for (const L of q.layers || []) if (L && L.kind === 'figure') see(L);
   return [...out];
 }
@@ -5418,6 +5442,7 @@ function fig3dVisibleSegment(a, b, triangles, perspective, ignore){
     fill は塗る三角形の頂点（x, y を6つずつ。体は表向き、小物は両面を同じ向き）、line は輪郭の線分（表裏の境目と開いた端）、
     mark は印の線、joint は関節の区切り線、outer は外周の太線で、線分は x, y を4つずつ。座標は poseProjector の単位。
     mesh.seamless の組は1つにまとめ（merged）、描く側が組の中の境目を描かない。props に 3D 持ち物（行列 mat 付き）を渡せる。
+    椅子（prop:'chair'）は体を前後からはさむので、塗りをいちばん先に済ませ（z は最大）、見えている線を描く側が最後に引く。
     hide の骨の部品と、カメラより後ろにかかる部品は描かない。face:false でアタリを、seam:false でまとめを止める。build は体型 */
 export function figure3dDrawParts(mesh, pose, skeleton, { hide = [], face = true, seam = true, build = 0, hair = true, jointLines = true, props = [] } = {}){
   const cam = pose.camera || poseDefault().camera, M = poseBoneMatrices(pose, skeleton, fig3dScales(mesh, build)), to = poseProjector(cam), { eye, right, up, fwd, dist, fov } = poseCamera(cam), out = [], triangles = [];
@@ -5468,7 +5493,7 @@ export function figure3dDrawParts(mesh, pose, skeleton, { hide = [], face = true
       }
       if (mk.tag.startsWith('joint')) joint.push(path); else mark.push(...path);
     }
-    out.push({ bone:part.bone, bones:[part.bone], prop:part.prop || null, accent:!!part.accent, z:z / n + (FIG3D_DRAW_BACK[part.bone] || 0), fill:new Float32Array(fill), paths, line, mark, joint, merged:false });
+    out.push({ bone:part.bone, bones:[part.bone], prop:part.prop || null, accent:!!part.accent, z:part.prop === 'chair' ? 1e6 : z / n + (FIG3D_DRAW_BACK[part.bone] || 0), fill:new Float32Array(fill), paths, line, mark, joint, merged:false });
   }
   // 境目を描かない組：つながった部品を1つにまとめる（奥行きはまとめた部品の平均）
   const group = new Map(out.map(p => [p.bone, p.bone])), top = b => group.get(b) === b ? b : top(group.get(b));
@@ -5801,7 +5826,7 @@ export function figureFromPose(id, base = {}){
   return {
     ...(base.id !== undefined ? { id:base.id } : {}), kind:'figure', preset:p.id, pose, model:base.model || 'watari', build:base.build || 0,
     facing:base.facing || 'right', mode:base.mode || 'line', face:base.face !== false, hair:base.hair !== false, jointLines:base.jointLines !== false,
-    marks:[...(p.marks || [])], props:[...(p.props || [])], missing:[...(base.missing || [])], chair:!!p.chair,
+    marks:[...(p.marks || [])], props:[...(p.props || [])], missing:[...(base.missing || [])], chair:p.chair ? (base.chair === 'solid' ? 'solid' : true) : false,
     propAngles:structuredClone(p.propAngles || {}),
     scale:base.scale ?? 100, x:base.x || 0, y:base.y || 0, opacity:base.opacity ?? 100, visible:base.visible !== false, clip:base.clip !== false,
     ...(base.motion ? { motion:structuredClone(base.motion) } : {}),   // 棚のポーズを選び直しても、コマ撮りの記録は残す
@@ -5861,7 +5886,8 @@ export function normalizeFigure(raw, base){
   for (const [k, lo, hi] of [R('build','figBuild'), R('scale','figScale'), R('opacity','opacity'), ['x',-FIG_XY_LIMIT,FIG_XY_LIMIT], ['y',-FIG_XY_LIMIT,FIG_XY_LIMIT]]){
     const e = range(k, lo, hi); if (e) return bad(e);
   }
-  for (const k of ['visible','clip','chair','face','hair','jointLines']){ if (raw[k] === undefined) continue; if (typeof raw[k] !== 'boolean') return bad(`${k} は真偽値です`); L[k] = raw[k]; }
+  if (raw.chair !== undefined){ if (typeof raw.chair !== 'boolean' && raw.chair !== 'solid') return bad('chair は true（点線の目安）・\'solid\'（椅子の形）・false のどれかです'); L.chair = raw.chair; }
+  for (const k of ['visible','clip','face','hair','jointLines']){ if (raw[k] === undefined) continue; if (typeof raw[k] !== 'boolean') return bad(`${k} は真偽値です`); L[k] = raw[k]; }
   if (L.hair === undefined) L.hair = true;   // 古い作品・層は表示
   // 床のグリッドと地平線：on（書き出しにも出す）・screen（画面だけ）。off は項目ごと消す（出さない層は保存の中身を変えない）
   if (raw.floor !== undefined){ if (!['off','on','screen'].includes(raw.floor)) return bad(`不明な床: ${raw.floor}`, 'off / on / screen（画面だけ・書き出さない）のどれかです'); if (raw.floor === 'off') delete L.floor; else L.floor = raw.floor; }
@@ -6394,8 +6420,34 @@ function swayDrape(d, ctx, k, name){
     if (P[i + 1] < low){ P[i + 1] = low; hit = true; }
     return hit;
   };
+  // 椅子（椅子の形を出しているときだけ）：布は座面の上に乗るか、座面の前・横へ垂れる。腰に着る筒は、背もたれより前に収める
+  const sit = ctx.chair, rest = i => {
+    const x = P[i] - sit.o[0], z = P[i + 2] - sit.o[2], y = P[i + 1] - sit.seat; let a = x * sit.r[0] + z * sit.r[2], b = x * sit.f[0] + z * sit.f[2], c = y; const a0 = a, b0 = b;
+    if (Math.abs(a) > sit.half + .012 || b > sit.front + .012 || y > sit.top) return false;
+    const wall = sit.back - Math.max(0, y) * sit.lean + .005; if (tube && b < wall) b = wall;
+    if (b > sit.back - .06 && y < .004){ const up = .004 - y, go = sit.front + .012 - b, side = sit.half + .012 - Math.abs(a); if (up <= go && up <= side) c = .004; else if (go <= side) b = sit.front + .012; else a = Math.sign(a || 1) * (sit.half + .012); }
+    if (a === a0 && b === b0 && c === y) return false;
+    P[i] += sit.r[0] * (a - a0) + sit.f[0] * (b - b0); P[i + 1] += c - y; P[i + 2] += sit.r[2] * (a - a0) + sit.f[2] * (b - b0);
+    return true;
+  };
+  // 座り終えたら、座面より下へ垂れた布を、座面に沿って前へ折る（服の後ろを敷いて座る）。座面の前の端から先は、そのまま垂らす。
+  // 尻と腿の下になった所は、体の重さで動かない（held）
+  const held = [], tuck = () => {
+    for (let i = 3 * nu; i < 3 * n; i += 3){
+      const x = P[i] - sit.o[0], z = P[i + 2] - sit.o[2], y = P[i + 1] - sit.seat, a = x * sit.r[0] + z * sit.r[2], b = x * sit.f[0] + z * sit.f[2], edge = sit.front + .012, wall = sit.back - y * sit.lean + .006;
+      if (y > .004 && y < .15 && Math.abs(a) < sit.half - .03 && b < wall + .045){   // 背もたれとの間にはさまった所は、背もたれに沿って平らになる
+        held.push([i, P[i] + sit.f[0] * (wall - b), P[i + 1], P[i + 2] + sit.f[2] * (wall - b)]); continue;
+      }
+      if (Math.abs(a) > sit.half || b > sit.front || b < sit.back - .2 || y > .004) continue;
+      const go = Math.max(b, sit.back + .01) + .004 - y, nb = Math.min(go, edge);
+      P[i] += sit.f[0] * (nb - b); P[i + 1] = sit.seat + .004 - Math.max(0, go - edge); P[i + 2] += sit.f[2] * (nb - b);
+      for (let c = i; c < i + 3; c++) Q[c] = P[c];
+      if (go < sit.front - .03 && Math.abs(a) < sit.half - .05) held.push([i, P[i], P[i + 1], P[i + 2]]);
+    }
+  };
   for (let s = 0; s < steps; s++){
     const g = ctx.path[Math.min(s, move)], still = s >= move;
+    if (sit && tube && s === move) tuck();
     if (s <= move){ const F = frame(g.J); pin.forEach((p, u) => { const q = put(F, p); if (q[1] < low) q[1] = low; P.set(q, 3 * u); Q.set(q, 3 * u); }); }
     for (let i = 3 * nu; i < 3 * n; i++) V[i] = (P[i] - Q[i]) * .985;
     const t = s * dt + phase, blow = sp * Math.min(1, s / 45);
@@ -6425,7 +6477,8 @@ function swayDrape(d, ctx, k, name){
         const ex = one[0] - x, ey = one[1] - y, ez = one[2] - z;
         for (const i of v > 1 ? [a, b, c, d] : [a, b]){ P[i] += ex; P[i + 1] += ey; P[i + 2] += ez; }
       }
-      if (it % 3 === 2) for (let o = 3 * nu; o < 3 * n; o += 3){ const hit = solve(o, still ? ctx.hull[+tube] : g.C[+tube], still && it === 14); if (hit && it === 14) for (let c = o; c < o + 3; c++) Q[c] += (P[c] - Q[c]) * mat.mu; }
+      if (it % 3 === 2) for (let o = 3 * nu; o < 3 * n; o += 3){ let hit = solve(o, still ? ctx.hull[+tube] : g.C[+tube], still && it === 14); if (sit && still && rest(o)) hit = true; if (hit && it === 14) for (let c = o; c < o + 3; c++) Q[c] += (P[c] - Q[c]) * mat.mu; }
+      for (const [o, x, y, z] of held){ P[o] = Q[o] = x; P[o + 1] = Q[o + 1] = y; P[o + 2] = Q[o + 2] = z; }
     }
   }
   const out = swaySheet(P, nu, nv, closed, .0035, k, name);
@@ -6497,7 +6550,7 @@ const figureOwnSkirt = L => { const d = fig3dFigure(L.model).skirt; return d && 
 /** なびく物の部品（fig3dHeldProps と同じ形）。体の向きやカメラでは変わらないので、ポーズとなびきの値が同じなら作り直さない。布は1つずつ覚える */
 export function figureSwayParts(L, pose = figurePose(L), sk = fig3dFigure(L.model).skeleton){
   const own = figureOwnSkirt(L); if (!L.sway && !own) return [];
-  const { items, fit, ...wind } = L.sway || { items:[], dir:RANGES.swayDir.def, rise:0, power:0, shape:0 }, hides = figureHidden(L), old = items.filter(k => !FIG_WEAR[k]), body = [L.model, pose.root, pose.bones];
+  const { items, fit, ...wind } = L.sway || { items:[], dir:RANGES.swayDir.def, rise:0, power:0, shape:0 }, hides = figureHidden(L), old = items.filter(k => !FIG_WEAR[k]), chair = figureChairPlace(L, pose, sk), body = [L.model, pose.root, pose.bones, ...(chair ? ['chair'] : [])];
   const out = old.length ? [...swayOnce(JSON.stringify([old, wind, hides.includes('head'), ...body]), () => swayBuild({ ...L, sway:{ ...wind, items:old } }, poseJoints(pose, sk)))] : [];
   let st = null;
   const stage = () => st ||= (() => {   // 体の動きと表面は、同じ人形の布で使い回す
@@ -6507,7 +6560,7 @@ export function figureSwayParts(L, pose = figurePose(L), sk = fig3dFigure(L.mode
       if (up > 0) for (const p of Object.values(J.joints)) p[1] += up;
       return { J, C:[drapeCaps(J), drapeCaps(J, true)] }; }), J = path[N].J;
     const skin = drapeSurface(L, pose, sk, path[N].C[0]);
-    return { J, path, hull:[drapeCaps(J, false, .92), drapeCaps(J, true)], skin, low:skin.low - .012 };   // low＝布が下りてよい高さ。寝るポーズでは体が床より下に出るので、布もそこまで
+    return { J, path, hull:[drapeCaps(J, false, .92), drapeCaps(J, true)], skin, low:skin.low - .012, ...(chair ? { chair } : {}) };   // low＝布が下りてよい高さ。寝るポーズでは体が床より下に出るので、布もそこまで
   })();
   const w = { ...wind, ...(wind.at ? { at:Math.round(wind.at * 12) / 12 % 1 } : {}) }, under = [], names = [];   // コマ撮りの波は、布では1周を12に区切る（計算が重いので使い回す）
   for (const k of own ? ['own', ...items] : items){
@@ -6518,12 +6571,49 @@ export function figureSwayParts(L, pose = figurePose(L), sk = fig3dFigure(L.mode
   }
   return out;
 }
+/** 椅子の形が使えるか。まだなら、読みに行くよう画面に知らせる */
+function figureChairReady(){ if (FIG3D_STANDS.has('chair')) return true; if (fig3dMissing) fig3dMissing('chair'); return false; }
+const FIG_CHAIR_CACHE = new Map();
+/** 椅子の置き方。椅子の形を出さないときは null。腰の向き（床に平行な向き）に合わせ、座面は尻と腿の付け根の下、背もたれは背中か腰のすぐ後ろに置く。
+    背もたれと座面の大きさは変えず、脚の長さだけを座る高さに合わせる（床は y=0。足がそれより下なら足の高さ） */
+function figureChairPlace(L, pose, sk){
+  if (L.chair !== 'solid' || !figureChairReady()) return null;
+  const mesh = fig3dFigure(L.model), S = FIG3D_STANDS.get('chair'), cloth = !!figureOwnSkirt(L) || ((L.sway && L.sway.items) || []).some(k => FIG_WEAR[k]?.shape === 'tube' && FIG_WEAR[k].bone === 'hips'), key = JSON.stringify([L.model, L.build || 0, pose.root, pose.bones, cloth]);   // cloth＝布を敷いて座る。その厚みのぶん、体から離す
+  let mats = FIG_CHAIR_CACHE.get(key);
+  if (!mats || mats.mesh !== mesh){
+    const J = poseJoints(pose, sk), M = poseBoneMatrices(pose, sk, fig3dScales(mesh, L.build || 0)), h = J.joints.hips, z = qRot(J.rot.hips, [0, 0, 1]), y = qRot(J.rot.hips, [0, 1, 0]);
+    // 腰が真上・真下を向いている（寝ている）ときは、頭の向きから前を決める
+    const f = v3unit(Math.hypot(z[0], z[2]) > .3 ? [z[0], 0, z[2]] : [-y[0] * Math.sign(z[1]), 0, -y[2] * Math.sign(z[1])]) || [0, 0, 1], r = [f[2], 0, -f[0]], under = [], rear = [];
+    for (const p of mesh.parts){
+      const leg = /UpperLeg$/.test(p.bone); if (!leg && !/^(hips|spine|chest)$/.test(p.bone)) continue;
+      const o = 16 * FIG3D_BONES.findIndex(b => b[0] === p.bone), hip = J.joints[p.bone];
+      for (let i = 0; i < p.pos.length; i += 3){
+        const a = p.pos[i], b = p.pos[i + 1], c = p.pos[i + 2], q = [0, 1, 2].map(k => M[o + k] * a + M[o + 4 + k] * b + M[o + 8 + k] * c + M[o + 12 + k]), d = (q[0] - h[0]) * f[0] + (q[2] - h[2]) * f[2];
+        if (p.bone === 'hips' || leg && Math.hypot(...v3sub(q, hip)) < .24) under.push(q[1]);
+        if (!leg) rear.push([q[1], d]);
+      }
+    }
+    under.sort((a, b) => a - b); const seat = (under[Math.floor(under.length * .02)] ?? h[1]) + (cloth ? -.008 : .004);
+    const gap = rear.filter(([q]) => q > seat + .02 && q < seat + S.top - S.seat).map(([q, d]) => d - S.back + (q - seat) * S.lean);
+    const at = fclamp((gap.length ? Math.min(...gap) : 0) - (cloth ? .02 : .006), -.13, .12);
+    const floor = Math.max(Math.min(0, ...['leftFoot', 'rightFoot'].map(b => J.joints[b][1] - .09), ...['leftToe', 'rightToe'].map(b => J.tips[b][1] - .03)), seat - 1.1), legs = Math.max(.02, seat - (S.seat - S.under) - floor) / S.under;
+    const mat = (k, up) => new Float32Array([r[0], 0, r[2], 0, 0, k, 0, 0, f[0], 0, f[2], 0, h[0] + f[0] * at, up, h[2] + f[2] * at, 1]);
+    mats = { mesh, body:mat(1, seat - S.seat), legs:mat(legs, floor), o:[h[0] + f[0] * at, 0, h[2] + f[2] * at], f, r, seat, floor, back:S.back, front:S.front, lean:S.lean, half:S.half, top:S.top - S.seat };
+    FIG_CHAIR_CACHE.set(key, mats); if (FIG_CHAIR_CACHE.size > 48) FIG_CHAIR_CACHE.delete(FIG_CHAIR_CACHE.keys().next().value);
+  }
+  return mats;
+}
+/** 椅子の部品（fig3dHeldProps と同じ形） */
+export function figureChairParts(L, pose = figurePose(L), sk = fig3dFigure(L.model).skeleton){
+  const C = figureChairPlace(L, pose, sk);
+  return C ? FIG3D_STANDS.get('chair').parts.map(p => ({ key:'prop:chair:' + p.name, prop:'chair', accent:false, part:p, mat:C[p.name] || C.body })) : [];
+}
 
 /** 手に持つ 3D 小物の部品と行列（剣・花・本・カバン・盾。銃は 2D の絵のまま）。カバンは世界の真下（-y）に垂らす */
 export function fig3dHeldProps(L, pose, sk){
-  if (!L || !(L.props || []).length && !L.sway && !figureOwnSkirt(L)) return [];
+  if (!L || !(L.props || []).length && !L.sway && !figureOwnSkirt(L) && L.chair !== 'solid') return [];
   pose = pose || figurePose(L); sk = sk || fig3dFigure(L.model).skeleton;
-  const hide = figureHidden(L), J = poseJoints(pose, sk), fwd = poseCamera(pose.camera).fwd, out = figureSwayParts(L, pose, sk);
+  const hide = figureHidden(L), J = poseJoints(pose, sk), fwd = poseCamera(pose.camera).fwd, out = [...figureChairParts(L, pose, sk), ...figureSwayParts(L, pose, sk)];
   for (const s of ['left', 'right']){
     if (hide.includes(s + 'LowerArm')) continue;
     const H = figGrip(J, s);
@@ -6549,7 +6639,7 @@ const FIG_BODY_CACHE = new Map();
 export function figureBody(L, pose = figurePose(L)){
   const hide = figureHidden(L), hair = L.hair !== false, jointLines = L.jointLines !== false, held = (L.props || []).filter(k => fig3dProp(k));
   const key = JSON.stringify([L.model, L.build, L.face !== false, hair, jointLines, hide, pose.root, pose.bones, pose.camera,
-    L.sway || null, held, held.map(k => [figHandOf(L, k), FIG_PROP_ANGLES[k] ? figurePropAngle(L, k) : null])]);
+    L.sway || null, L.chair === 'solid' && fig3dPackReady('chair'), held, held.map(k => [figHandOf(L, k), FIG_PROP_ANGLES[k] ? figurePropAngle(L, k) : null])]);
   let v = FIG_BODY_CACHE.get(key);
   if (!v){
     const mesh = fig3dFigure(L.model);
@@ -6740,7 +6830,7 @@ export function figureExtras(L, box, pose = figurePose(L)){
   const V = figurePlacement(L, box, pose), sk = fig3dFigure(L.model).skeleton, to = poseProjector(pose.camera), J = poseJoints(pose, sk), C = poseCamera(pose.camera);
   const P = q => [V.ox + q.x * V.k, V.oy + q.y * V.k], T = p => P(to(p));
   const R = FIG_UNIT * V.k, sc = R / 30, LW = 3 * sc, hidden = figureHidden(L), back = [], front = [], props = [];
-  if (L.chair){   // 椅子の目安（破線）。座面は腰の少し下、脚の先は床（足の低い方）まで
+  if (L.chair && !(L.chair === 'solid' && figureChairReady())){   // 椅子の目安（破線）。椅子の形のファイルをまだ読めていないときも、これで描く。座面は腰の少し下、脚の先は床（足の低い方）まで
     const hp = T(v3add(J.joints.hips, [0, -.05, 0])), floor = Math.max(...['leftFoot', 'rightFoot'].map(b => T(J.joints[b])[1]), ...['leftToe', 'rightToe'].map(b => T(J.tips[b])[1]));
     back.push({ t:'stroke', d:`M${fp(hp[0] - R * 2.2)} ${fp(hp[1])}h${fp(R * 4.4)}M${fp(hp[0] - R * 1.8)} ${fp(hp[1])}V${fp(floor)}M${fp(hp[0] + R * 1.8)} ${fp(hp[1])}V${fp(floor)}`, w:LW, c:'ink', dash:[7 * sc, 6 * sc], butt:true });
   }
