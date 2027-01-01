@@ -18,6 +18,12 @@ Watari・Dora の人形データと、持ち物（剣・花・本・カバン・
 gatyoukatyou が Meshy Pro（有料プラン）で作成し、このプロジェクトの一部として
 Apache License 2.0 で配布します。
 
+The dressed figures in figures/ (maid, sailor, nurse, hoodie, suit and
+tracksuit) were made in the same way and are distributed under the same
+license.
+服を着た人形（figures/ の6体）も、同じ方法で作り、同じライセンスで配布
+します。
+
 --------------------------------------------------------------------------
 Pose list from Karada Pose (karada-poses.js)
 Karada Pose のポーズの一覧（karada-poses.js）

@@ -102,13 +102,13 @@ try {
     console.log('--- C. 選択肢は core の表から ---');
     const c = await page.evaluate(() => {
       const q = (sel, attr) => [...document.querySelectorAll(sel)].map(e => [e.getAttribute(attr), e.textContent]);
-      return { groups: q('#fig-groups button', 'data-fig-group'), bodies: q('#fig-bodies [data-fig-body]', 'data-fig-body'), modes: q('#fig-modes [data-fig-mode]', 'data-fig-mode'),
+      return { groups: q('#fig-groups button', 'data-fig-group'), bodies: q('#fig-bodies [data-fig-body]', 'data-fig-body'), dressed: q('#fig-dressed [data-fig-body]', 'data-fig-body'), edit: q('#figedit-bodies button', 'data-figedit-body').map(r => r[0]), modes: q('#fig-modes [data-fig-mode]', 'data-fig-mode'),
         marks: q('#fig-marks button', 'data-fig-v'), props: q('#fig-props button', 'data-fig-v'), parts: q('#fig-parts button', 'data-fig-v'),
         oline: q('#o-linestyle button', 'data-oline'), frame: q('#g-framestyle option', 'value'),
         panelFrame: q('#panel-frame option', 'value').filter(r => r[0]), mirror: !!document.getElementById('fig-mirror') };
     });
     check(same(c.groups, core.FIG_GROUPS) && same(c.marks, core.FIG_MARKS) && same(c.props, core.FIG_PROPS) && same(c.parts, core.FIG_PARTS), '人形の棚・漫符・持ち物・外す部位は core の表どおり');
-    check(same(c.bodies.map(r => r[0]), core.FIG3D_BODIES) && same(c.modes, core.FIG_MODES) && c.mirror, '人形と表示のボタンも core の表から（左右反転は残る）', JSON.stringify([c.bodies, c.modes]));
+    check(same(c.bodies.map(r => r[0]), core.FIG3D_BODIES) && same(c.dressed, Object.entries(core.FIG3D_PACK).map(([k, v]) => [k, v.label])) && same(c.edit, core.FIG3D_MODELS) && same(c.modes, core.FIG_MODES) && c.mirror, '人形と表示のボタンも core の表から（左右反転は残る）', JSON.stringify([c.bodies, c.modes]));
     const ls = core.LINE_STYLES.map(k => [k, core.LINE_STYLE_LABEL[k]]);
     check(same(c.oline, ls), '吹き出しの線種の選択肢は LINE_STYLES・LINE_STYLE_LABEL どおり');
     // コマ枠は吹き出しと別の一覧（1.1.0）。選択肢は「表示名（用途）」
@@ -216,7 +216,7 @@ try {
       check(same(rng('balloon', 'lh'), [RANGES.balloonLh.min, RANGES.balloonLh.max]) && same(rng('balloon', 'cols'), [RANGES.balloonCols.min, RANGES.balloonCols.max])
         && same(rng('balloon', 'rot'), [RANGES.fxRot.min, RANGES.fxRot.max]) && same(rng('balloon', 'tail'), [RANGES.balloonTail.min, RANGES.balloonTail.max]), 'balloon の範囲は RANGES');
       check(same(rng('setPage', 'titleSize'), [RANGES.titleSize.min, RANGES.titleSize.max]) && same(rng('setPage', 'authorSize'), [RANGES.authorSize.min, RANGES.authorSize.max]), '見出し・作者名の大きさの範囲は RANGES');
-      check(same(en('figure', 'model'), core.FIG3D_BODIES) && same(en('figure', 'mode'), core.FIG_MODES.map(m => m[0])) && same(rng('figure', 'scale'), [RANGES.figScale.min, RANGES.figScale.max]), '人形・表示・範囲は core');
+      check(same(en('figure', 'model'), core.FIG3D_MODELS) && same(en('figure', 'mode'), core.FIG_MODES.map(m => m[0])) && same(rng('figure', 'scale'), [RANGES.figScale.min, RANGES.figScale.max]), '人形・表示・範囲は core');
       check(same(en('export', 'what'), core.EXPORT_KINDS), '書き出しの種類は EXPORT_KINDS');
       const a = props('assets');
       check(same(a.subject.enum, ids(core.ASSET_SUBJECTS)) && same(a.fx.enum, ids(core.ASSET_FX)) && same(a.kind.enum, ids(core.ASSET_KINDS)) && same(a.format.enum, ids(core.STOCK_FMTS)), '素材の選択肢は core');

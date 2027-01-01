@@ -4,6 +4,15 @@ Komacut の利用者に届けた版の記録です。新しい版が上にあり
 
 [English](#english)
 
+## 1.8.0（公開日：2027年1月2日）
+
+### 新しくできること
+
+- **服を着た人形**：メイド服・セーラー服・ナース服・パーカー・スーツ・ジャージの6体から選べます。襟やポケット、ひだの線も描かれます。スカートは布で、座ると腿に乗り、風でなびきます。AI（MCP・CLI）からも使えます。
+
+服を着た人形を使うには、アプリの `studio.html` と同じフォルダに `figures` フォルダが要ります。
+服を着た人形を使った作品は、1.7.0 までの Komacut では開けません。
+
 ## 1.7.0（公開日：2027年1月1日）
 
 ### 新しくできること
@@ -121,6 +130,15 @@ AI を使う機能（シナリオの表の案と組み立て、構成AI、画像
 ## English
 
 A record of the versions delivered to Komacut users. The newest version is at the top.
+
+## 1.8.0 (release date: January 2, 2027)
+
+### New
+
+- **Dressed figures**: choose from six figures wearing a maid outfit, a sailor uniform, a nurse uniform, a hoodie, a suit or a tracksuit. Collars, pockets and pleats are drawn as lines. Skirts are cloth: they rest on the legs when the figure sits and move in the wind. AI agents can use them too (MCP and CLI).
+
+Dressed figures need the `figures` folder in the same folder as `studio.html`.
+Works that use dressed figures cannot be opened in Komacut 1.7.0 or earlier.
 
 ## 1.7.0 (release date: January 1, 2027)
 
