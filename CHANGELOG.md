@@ -4,6 +4,28 @@ Komacut の利用者に届けた版の記録です。新しい版が上にあり
 
 [English](#english)
 
+## 1.6.0（公開日：2027年1月1日）
+
+### 新しくできること
+
+- **風でなびくポニーテールとマント**：人形を選んで「なびき」から付けます。風の強さ・向き・吹き上げを変えると、ポーズに合わせて垂れ方と流れ方が決まります。「波の形を変える」で、同じ風のまま形だけを選び直せます。コマ撮りでは波も動きます。AI（MCP・CLI）からも使えます。
+
+なびきを使った作品は、1.5.0 までの Komacut では開けません。
+
+## 1.5.0（1.6.0 と同時に公開：2027年1月1日）
+
+### 新しくできること
+
+- **からんだ2人を、正しい前後で描く**：抱き合う・つかむ・首を絞めるなど、2人の体が重なる場面で、腕は手前・胴は奥のように、部分ごとの前後を自動で決めて描きます。コマに人形を2体置き、「もう1体と組にする」を押します。組にした2体は一緒に動き、「この1体だけ動かす」「この1体を手前へ」「この1体を奥へ」で間合いを直せます。
+- **二人組のポーズを、さがして置く**：[Booca All Sports](https://booca.org/)（CC BY 4.0）の動きから選んだ233ポーズを、名前や分類でさがせます。うち102は、投げる・組み合う・打つ・踊るなど2人が組んだポーズで、見本を押すと2体が組んだ形で置かれます。AI（MCP・CLI）からも使えます。
+
+### 直したこと
+
+- 陰影・トゥーン・青鉛筆の人形で、大きく伸ばした手足や剣の先が切れることがあったのを直しました。
+
+ポーズをさがすには、アプリの `studio.html` と同じフォルダに `karada-poses.js` と `booca-poses.js` が要ります。
+組にした2体が入った作品は、1.4.0 までの Komacut では開けません。
+
 ## 1.4.0（公開日：2026年12月30日）
 
 ### 新しくできること
@@ -90,6 +112,28 @@ AI を使う機能（シナリオの表の案と組み立て、構成AI、画像
 ## English
 
 A record of the versions delivered to Komacut users. The newest version is at the top.
+
+## 1.6.0 (release date: January 1, 2027)
+
+### New
+
+- **Ponytail and cape in the wind:** Select a figure and add them under “Hair and cape in the wind”. Set the wind strength, direction and updraft, and the way they hang and stream follows the pose. “Change the wave” picks another shape in the same wind. In stop motion, the waves move too. Also available to AI through MCP and the CLI.
+
+Works that use this cannot be opened in Komacut 1.5.0 or earlier.
+
+## 1.5.0 (released together with 1.6.0: January 1, 2027)
+
+### What's new
+
+- **Tangled figures drawn in the right order:** When two bodies overlap, as in a hug, a grab or a choke hold, Komacut now decides front and back for each part, so an arm can be in front while the torso stays behind. Place two figures in a panel and click "Pair with another figure". Paired figures move together, and "Move only this one", "Closer" and "Farther" adjust the distance between them.
+- **Find and place two-person poses:** Search 233 poses selected from the motions of [Booca All Sports](https://booca.org/) (CC BY 4.0) by name or category. 102 of them are two-person poses such as throws, grapples, strikes and dances; click a thumbnail to place both figures already locked together. AI tools can use them too (MCP and CLI).
+
+### Fixed
+
+- Outstretched limbs and sword tips could be cut off on shaded, toon and blue-pencil figures.
+
+Searching poses needs `karada-poses.js` and `booca-poses.js` in the same folder as `studio.html`.
+Work that contains paired figures cannot be opened in Komacut 1.4.0 or earlier.
 
 ## 1.4.0 (release date: December 30, 2026)
 

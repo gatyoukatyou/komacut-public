@@ -152,7 +152,7 @@ export class StudioDriver {
     // ポーズのファイル（figure add・set の posePath）。Karada Pose の保存ファイルと Pose JSON
     if (verb === 'figure' && args && args.posePath !== undefined) {
       const { posePath, ...rest } = args;
-      if (['pose', 'preset', 'packPose', 'karadaPose'].some(k => rest[k] !== undefined)) return err('BAD_FIGURE', 'posePath は pose・preset・packPose・karadaPose と一緒に渡せません', '');
+      if (['pose', 'preset', 'packPose', 'karadaPose', 'boocaPose'].some(k => rest[k] !== undefined)) return err('BAD_FIGURE', 'posePath は pose・preset・packPose・karadaPose・boocaPose と一緒に渡せません', '');
       const r = poseFile(posePath);
       if (!r.ok) return r;
       args = { ...rest, pose: r.pose };

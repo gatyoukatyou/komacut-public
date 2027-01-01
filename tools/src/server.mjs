@@ -298,11 +298,11 @@ export function createServer({ studio, sessionFile, extraHosts, chatgpt } = {}) 
       return res.end(html);
     }
 
-    // Karada Pose のポーズの一覧。画面が、はじめて使うときに読む（公開の素材だけで、作品の中身は入っていない）
-    if (req.method === 'GET' && u.pathname === '/karada-poses.js') {
-      let js;
-      try { js = fs.readFileSync(path.join(path.dirname(STUDIO), 'karada-poses.js')); }
-      catch (_) { return json(res, 404, { ok:false, error:{ code:'POSE_LIBRARY_NOT_FOUND', message:'karada-poses.js がありません', hint:'studio.html と同じフォルダに置いてください' } }); }
+    // ほかの道具のポーズの一覧（Karada Pose・Booca）。画面が、はじめて使うときに読む（公開の素材だけで、作品の中身は入っていない）
+    if (req.method === 'GET' && ['/karada-poses.js', '/booca-poses.js'].includes(u.pathname)) {
+      const name = u.pathname.slice(1); let js;
+      try { js = fs.readFileSync(path.join(path.dirname(STUDIO), name)); }
+      catch (_) { return json(res, 404, { ok:false, error:{ code:'POSE_LIBRARY_NOT_FOUND', message:`${name} がありません`, hint:'studio.html と同じフォルダに置いてください' } }); }
       res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'x-content-type-options': 'nosniff' });
       return res.end(js);
     }

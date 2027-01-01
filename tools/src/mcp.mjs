@@ -18,7 +18,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { StudioDriver, warnStderr } from './driver.mjs';
 import { checkOutPath } from './outpath.mjs';
-import { APP_VERSION, PANEL_NAME_MAX, SPEAKER_HINT, INTENT_CHOICES, INTENT_WHO_MAX, INTENT_NOTE_MAX, CAST_POSITIONS, MAX_CAST, FIG_MOTION_MAX, FONTS, LINE_STYLES, FRAME_STYLES, FRAME_STYLE_VALUES, FRAME_STYLE_LABEL, FRAME_STYLE_USE, PAGE_BACKGROUNDS, FIG_POSES, POSE_PACK_LIMITS, POSE_FILE_BYTES, KARADA_POSE_FORMAT, FIG_MARKS, FIG_PROPS, FIG_PARTS, FIG_MODES, FIG3D_BODIES, FIG3D_BONES, POSE_CAMERA_PRESETS, FIG_PROP_HAND, FIG_PROP_ANGLES, FIG_TWO_HANDED, SCENARIO_LIMITS, RANGES, rangeText, PAGES, FXSTYLES,
+import { APP_VERSION, PANEL_NAME_MAX, SPEAKER_HINT, INTENT_CHOICES, INTENT_WHO_MAX, INTENT_NOTE_MAX, CAST_POSITIONS, MAX_CAST, FIG_MOTION_MAX, FONTS, LINE_STYLES, FRAME_STYLES, FRAME_STYLE_VALUES, FRAME_STYLE_LABEL, FRAME_STYLE_USE, PAGE_BACKGROUNDS, FIG_POSES, POSE_PACK_LIMITS, POSE_FILE_BYTES, KARADA_POSE_FORMAT, FIG_MARKS, FIG_PROPS, FIG_PARTS, FIG_MODES, FIG3D_BODIES, FIG3D_BONES, POSE_CAMERA_PRESETS, FIG_PROP_HAND, FIG_PROP_ANGLES, FIG_TWO_HANDED, FIG_SWAY, SCENARIO_LIMITS, RANGES, rangeText, PAGES, FXSTYLES,
   BALLOON_TYPES, BALLOON_ALIGN_H, BALLOON_ALIGN_V, EXPORT_KINDS, COLORKIT_ASPECTS, MOVING_STRENGTHS, NOMBLE_POSITIONS, STOCK_FMTS, PAINT_TOOLS, PAINT_TIPS, ASSET_SUBJECTS, ASSET_FX, ASSET_KINDS } from '../../src/core.mjs';
 
 // 選択肢と数値の範囲は core の表から作る（#139 の 4。ここに値を書き写さない）
@@ -78,6 +78,13 @@ const FIGURE_SHAPE = {
 };
 // コマ撮り（#76 第3段階）の1枚。人形の値のうち、姿勢に関わるものだけ
 const FIGURE_KEY_SHAPE = { ...FIGURE_SHAPE, scale: num('figScale').optional(), opacity: num('opacity').optional() };
+FIGURE_SHAPE.sway = z.object({
+  items: z.array(z.enum(FIG_SWAY.map(x => x[0]))).optional().describe('付ける物（tail＝ポニーテール・cape＝マント）。空で消す'),
+  power: num('swayPower').optional().describe('風の強さ（0 は風なし）'),
+  dir: num('swayDir').optional().describe('風の向き（度。0＝人形の後ろへ・90＝人形の左へ・-90＝右へ・180＝前へ）。走るなら 0'),
+  rise: num('swayRise').optional().describe('吹き上げ（度。90＝真上へ）。落ちる場面は 60〜90'),
+  shape: num('swayShape').optional().describe('波の形の番号'),
+}).strict().nullable().optional().describe('なびく物。渡した値だけ変わり、null で消す。コマ撮りでは波も動く');
 FIGURE_SHAPE.motion = z.object({
   keys: z.array(z.object(FIGURE_KEY_SHAPE).strict()).max(FIG_MOTION_MAX).describe('記録した姿勢。各1枚は渡した項目だけ今の人形から変わる'),
   smooth: z.boolean().optional().describe('記録の間を補う（既定 true）。false なら1枚ずつ切り替える'),
@@ -255,12 +262,15 @@ const S = {
     tail: num('balloonTail').finite().optional().describe(`set用。しっぽの角度（${rangeText('balloonTail')}）`)
   },
   figure: {
-    action: z.enum(['add', 'set', 'delete', 'packs', 'poses', 'poseFile']).describe('必須。add=置く／set=変える（渡した項目だけ）／delete=消す／packs=ポーズパックの一覧・読む・外す（op）／poses=Karada Pose の1,824ポーズからさがす（query）／poseFile=いまのポーズを Karada Pose で開ける JSON で返す'),
+    action: z.enum(['add', 'set', 'delete', 'packs', 'poses', 'poseFile']).describe('必須。add=置く／set=変える（渡した項目だけ）／delete=消す／packs=ポーズパックの一覧・読む・外す（op）／poses=ほかの道具のポーズの一覧からさがす（library・query）／poseFile=いまのポーズを Karada Pose で開ける JSON で返す'),
     query: z.string().max(200).optional().describe('poses用。名前と言葉でさがす（日本語か英語。空白で区切るとすべて含むもの）。例: "スマッシュ"・"sitting chair"'),
-    category: z.enum(['basic', 'gesture', 'scene', 'action', 'sports', 'dance', 'yoga', 'stretch', 'strength']).optional().describe('poses用。分類で絞る'),
+    library: z.enum(['karada', 'booca']).optional().describe('poses用。karada（既定）＝Karada Pose の1,824ポーズ（CC0・1人）／booca＝Booca All Sports の動きから選んだ233ポーズ（CC BY 4.0・people:2 は2人が組んだポーズ。投げる・組み合う・打つなど）'),
+    category: z.enum(['basic', 'gesture', 'scene', 'action', 'sports', 'dance', 'yoga', 'stretch', 'strength', 'pair-throw', 'pair-grapple', 'pair-strike', 'pair-sports', 'martial', 'ball', 'athletics']).optional().describe('poses用。分類で絞る。karada は basic〜strength、booca は pair-*・martial・ball・athletics・dance'),
     limit: z.number().int().min(1).max(100).optional().describe('poses用。返す件数。既定20'),
     karadaPose: z.string().optional().describe('add・set用。poses が返した id。全身に当たる（preset は custom）。add は見本の向きのカメラで置き、set はカメラを保つ'),
-    karadaView: z.boolean().optional().describe('karadaPose用。見本の向きにするか。既定は add が true・set が false'),
+    boocaPose: z.string().optional().describe('add・set用。poses（library:"booca"）が返した id。people:2 は2体を組で置く（add は2体を足す。set は layerId の人形を1人目にし、組の相手がいなければ足す）。相手の id は partnerLayerId'),
+    pairWith: z.string().nullable().optional().describe('set用。同じコマのもう1体の layerId。組にすると、抱き合う・つかむなど、からんだ腕や体の前後を奥行きで正しく描く。位置・大きさ・カメラは2体そろって変わり、2体の間の位置は pose.root で変える。null で外す'),
+    karadaView: z.boolean().optional().describe('karadaPose・boocaPose用。見本の向きにするか。既定は add が true・set が false'),
     op: z.enum(['list', 'add', 'remove']).optional().describe('packs用。既定 list'),
     posePath: z.string().optional().describe(`add・set用。ポーズのファイル（1ファイルに1ポーズ）のパス。Karada Pose（https://hanageruge.github.io/karada-pose/）の「ポーズを保存（JSON）」か、Komacut の Pose JSON。全身に当たり、カメラは保つ。${POSE_FILE_BYTES / 1024}KiB まで`),
     packPath: z.string().optional().describe(`packs add用。ポーズパックの JSON ファイルのパス（推奨。中身を会話に載せずに済む。${POSE_PACK_LIMITS.bytes / 1024}KiB まで）`),
