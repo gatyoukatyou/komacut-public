@@ -650,6 +650,7 @@
   .bgrid.f{grid-template-columns:1fr}
 
   .chips{display:flex;flex-wrap:wrap;gap:4px}
+  #pal-figure .chips[hidden]{display:none}
   /* 人形（#76）のポーズの棚。見本は紙の色の上に描く（暗い配色でも人形の形が見えるように） */
   .fig-shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:4px;margin-top:6px}
   .fig-shelf button{display:flex;flex-direction:column;align-items:center;gap:0;padding:4px;border:1px solid var(--line);border-radius:5px;background:var(--figPaper);color:var(--figInk);font-size:10px;line-height:1.2;cursor:pointer}
@@ -1809,7 +1810,7 @@
           <div class="chips mt4" id="fig-packs" hidden></div>
           <p class="hint keep note mt4" id="fig-pack-info" data-i18n-built hidden></p>
           <div class="fig-shelf" id="fig-shelf"></div>
-          <div class="chips mt8"><button class="chip" type="button" id="fig-karada-open" aria-expanded="false" aria-controls="fig-karada">Karada Pose からさがす</button></div>
+          <div class="chips mt8"><button class="chip" type="button" id="fig-karada-open" aria-expanded="false" aria-controls="fig-karada">Karada Pose からさがす</button><button class="chip" type="button" id="fig-booca-open" aria-expanded="false" aria-controls="fig-karada" title="投げる・組み合う・打つなど、2人が組んだポーズもあります">Booca からさがす（二人組も）</button></div>
           <div id="fig-karada" class="mt4" hidden>
             <input type="search" id="fig-karada-q" placeholder="例：スマッシュ、座る、考える" aria-label="ポーズをさがす" autocomplete="off">
             <select id="fig-karada-cat" class="mt4" aria-label="ポーズの分類"></select>
@@ -1824,6 +1825,7 @@
           <div class="chips" id="fig-bodies"><button class="chip" type="button" id="fig-mirror">⇄ 左右反転</button></div>
           <div class="row mt8"><label>大きさ</label><input type="range" id="fig-scale"><span class="v" id="fig-scale-v">100%</span></div>
           <div class="row"><label>縦軸の回転</label><input type="range" id="fig-spin"><span class="v" id="fig-spin-v">0°</span></div>
+          <div class="chips mt4" id="fig-pair-box"><button class="chip" type="button" id="fig-pair" title="同じコマのもう1体と、からんだ腕や体の前後を正しく描きます。2体は一緒に動きます">もう1体と組にする</button><button class="chip" type="button" id="fig-solo" aria-pressed="false" title="組の相手を動かさずに、選んでいる人形だけをドラッグで動かします">この1体だけ動かす</button><button class="chip" type="button" id="fig-near">この1体を手前へ</button><button class="chip" type="button" id="fig-far">この1体を奥へ</button></div>
           <h3>表示</h3>
           <div class="chips" id="fig-modes"><button class="chip" type="button" id="fig-face">アタリ</button><button class="chip" type="button" id="fig-hair">髪</button><button class="chip" type="button" id="fig-joint-lines">関節の線</button></div>
           <div class="chips mt4"><button class="chip" type="button" id="fig-floor">床と地平線</button><button class="chip" type="button" id="fig-floor-ex" hidden>書き出さない</button></div>
@@ -1833,6 +1835,15 @@
           <div class="chips" id="fig-props"></div>
           <div id="fig-hands" class="mt8"></div>
           <p class="hint note mt4">初めは 右手：剣・銃・花／左手：本・カバン／左の前腕：盾。持ち物ごとに持つ手を変えられます（剣・銃・本は両手でも）</p>
+          <h3>なびき</h3>
+          <div class="chips" id="fig-sway"></div>
+          <div id="fig-sway-box" class="mt8" hidden>
+            <div class="row"><label>風の強さ</label><input type="range" id="fig-sway-power"><span class="v" id="fig-sway-power-v">55%</span></div>
+            <div class="row"><label>風の向き</label><input type="range" id="fig-sway-dir"><span class="v" id="fig-sway-dir-v">0°</span></div>
+            <div class="row"><label>吹き上げ</label><input type="range" id="fig-sway-rise"><span class="v" id="fig-sway-rise-v">0°</span></div>
+            <div class="chips mt4"><button class="chip" type="button" id="fig-sway-shape">波の形を変える</button></div>
+            <p class="hint note mt4">風の向きは人形から見た向きです（0°＝後ろへ・90°＝人形の左へ・−90°＝右へ・±180°＝前へ）。コマ撮りでは、波も動きます。</p>
+          </div>
           <h3>外す部位</h3>
           <div class="chips" id="fig-parts"></div>
           <div class="chips mt8"><button class="chip" type="button" id="fig-clip">コマからはみ出す</button><button class="chip" type="button" id="fig-chair">椅子の目安</button></div>
@@ -2527,7 +2538,7 @@
    */
 
   // アプリの版番号。画面ヘッダー・describe・作品の appVersion（1.2.0 から。保存した版）の正本。更新手順は docs/versioning.md
-  const APP_VERSION = '1.4.0';
+  const APP_VERSION = '1.6.0';
   /** 版の番号を比べる（a が新しい 1・同じ 0・古い -1・読めない null）。-beta などの付いた版は、付かない同じ番号より古い */
   function compareAppVersion(a, b){
     const p = s => { const m = /^(\d+)\.(\d+)\.(\d+)(-.+)?$/.exec(typeof s === 'string' ? s.trim() : ''); return m && [+m[1], +m[2], +m[3], m[4] ? 0 : 1]; };
@@ -2577,6 +2588,10 @@
     figTwist:    { min:-90,  max:90,   def:0 },     // かんたんモード：体のひねり（度）
     figBend:     { min:-30,  max:90,   def:0 },     // かんたんモード：前かがみ／反る（度）
     figLean:     { min:-45,  max:45,   def:0 },     // かんたんモード：横に傾く（度）
+    swayDir:     { min:-180, max:180,  def:0 },            // なびき：風の向き（度。0＝人形の後ろへ・90＝人形の左へ）
+    swayRise:    { min:-90,  max:90,   def:0 },            // なびき：吹き上げ（度。90＝真上へ・負で吹き下ろし）
+    swayPower:   { min:0,    max:100,  def:55 },           // なびき：風の強さ（0＝風なし）
+    swayShape:   { min:0,    max:99,   def:0 },            // なびき：波の形の番号
     figRoll:     { min:-180, max:180,  def:0 },            // 持ち物の向き（度）
     figYaw:      { min:0,    max:360,  def:0 },            // 縦軸の回転のスライダー（カメラの向き。0＝正面・180＝背中）
     figMotionStep:{ min:100, max:2000, def:500 },          // コマ撮りの1枚の長さ（ミリ秒。#76 第3段階）
@@ -7327,6 +7342,21 @@
     const words = karadaFold(query).split(/\s+/).filter(Boolean);
     return rows.filter(r => (!cat || r[3] === cat) && (!words.length || (t => words.every(w => t.includes(w)))(karadaFold([r[0], r[1], r[2], r[5]].join(' ')))));
   }
+  /** Booca All Sports（https://github.com/marcohildebrandmh-ops/booca-all-sports ・動きのデータは CC BY 4.0）から選んだポーズの一覧（booca-poses.js。tools/booca/build-library.mjs が作る）。
+      1件＝[id, 日本語名, 英語名, 分類, すすめる向き（度）, さがす言葉, [1人ずつの姿勢]]。姿勢は Komacut の骨17本の回転（int16・xyzw）と腰の位置（int16・0.1mm）。
+      2人のポーズは、同じ床・同じ原点に立つ2体の姿勢（位置関係も入っている） */
+  const BOOCA_LIBRARY_FORMAT = 'komacut-booca-library/1';
+  /** 一覧の1件を、人数ぶんの {bones, root} にする。読めなければ null */
+  function boocaLibraryPoses(row){
+    try {
+      const n = FIG3D_BONE_NAMES.length * 4 + 3, out = row[6].map(b64 => {
+        const s = atob(b64); if (s.length !== n * 2) throw 0;
+        const v = new DataView(Uint8Array.from(s, c => c.charCodeAt(0)).buffer), at = i => v.getInt16(i * 2, true);
+        return { bones:Object.fromEntries(FIG3D_BONE_NAMES.map((b, i) => [b, qUnit([0, 1, 2, 3].map(k => at(i * 4 + k) / 32767))])), root:{ position:[0, 1, 2].map(k => at(n - 3 + k) / 10000) } };
+      });
+      return out.length === 1 || out.length === 2 ? out : null;
+    } catch (_){ return null; }
+  }
   /** ポーズのファイル（JSON の文字かオブジェクト）を読み、人形に全身ごと当てる形にする。
       返り値 {ok:true, pose:{bones（17本。無い骨は null＝回転なし）, root}} か {ok:false, code, message, hint}。カメラは持たない（人形の層のものを保つ）。
       読める形を増やすときは、ここに format の分かれ道を足す */
@@ -8249,11 +8279,11 @@
       propAngles:structuredClone(p.propAngles || {}),
       scale:base.scale ?? 100, x:base.x || 0, y:base.y || 0, opacity:base.opacity ?? 100, visible:base.visible !== false, clip:base.clip !== false,
       ...(base.motion ? { motion:structuredClone(base.motion) } : {}),   // 棚のポーズを選び直しても、コマ撮りの記録は残す
-      ...(base.floor ? { floor:base.floor } : {}),
+      ...(base.floor ? { floor:base.floor } : {}), ...(base.pair ? { pair:base.pair } : {}), ...(base.sway ? { sway:structuredClone(base.sway) } : {}),
     };
   }
 
-  const FIG_KEYS = ['preset','pose','model','build','facing','mode','face','hair','jointLines','marks','props','propHands','propAngles','missing','chair','floor','scale','x','y','opacity','visible','clip','motion'];
+  const FIG_KEYS = ['preset','pose','model','build','facing','mode','face','hair','jointLines','marks','props','propHands','propAngles','missing','chair','floor','scale','x','y','opacity','visible','clip','motion','pair','sway'];
   /** 2Dの人形の項目（作業ファイルの版5まで）。命令で送られたら、3Dの書き方を添えて断る */
   const FIG_2D_KEYS = {
     body:"model:'watari'|'dora'（人形）と build:0〜1（体型）", joints:'pose:{bones:{骨の名前:[x,y,z,w]}}（Pose JSON。骨は VRM 1.0 の17本）',
@@ -8310,6 +8340,22 @@
     // 床のグリッドと地平線：on（書き出しにも出す）・screen（画面だけ）。off は項目ごと消す（出さない層は保存の中身を変えない）
     if (raw.floor !== undefined){ if (!['off','on','screen'].includes(raw.floor)) return bad(`不明な床: ${raw.floor}`, 'off / on / screen（画面だけ・書き出さない）のどれかです'); if (raw.floor === 'off') delete L.floor; else L.floor = raw.floor; }
     if (L.jointLines === undefined) L.jointLines = true;
+    // 組（同じコマの2体が同じ文字を持つ）。null で外す
+    if (raw.pair !== undefined){ if (raw.pair === null) delete L.pair; else if (typeof raw.pair !== 'string' || !/^[\w-]{1,40}$/.test(raw.pair)) return bad('pair は組の印（英数字40字まで）か null です', '2体を組にするときは figure の pairWith を使ってください'); else L.pair = raw.pair; }
+    // なびき：{items:['tail','cape'], dir, rise, power, shape}。渡した値だけ変わり、items が空か null で項目ごと消す（使わない層は保存の中身を変えない）
+    if (raw.sway !== undefined){
+      const v = raw.sway, ids = FIG_SWAY.map(x => x[0]), hint = `{items:['${ids.join("','")}'], dir:風の向き, rise:吹き上げ, power:強さ, shape:波の形の番号}。null で消す`;
+      if (v !== null && !isPlainObj(v)) return bad('sway はオブジェクトか null です', hint);
+      const next = { items:[], dir:RANGES.swayDir.def, rise:RANGES.swayRise.def, power:RANGES.swayPower.def, shape:RANGES.swayShape.def, ...(L.sway || {}) };
+      for (const [k, x] of Object.entries(v || {})){
+        if (k === 'items'){ if (!Array.isArray(x) || x.some(i => !ids.includes(i))) return bad(`sway.items は ${ids.join(' / ')} の配列です`, hint); next.items = ids.filter(i => x.includes(i)); continue; }
+        const g = { dir:'swayDir', rise:'swayRise', power:'swayPower', shape:'swayShape' }[k];
+        if (!g) return bad(`sway の不明な項目: ${k}`, hint);
+        if (!num(x)) return bad(`sway.${k} は有限の数値です`, hint);
+        next[k] = Math.round(fclamp(x, RANGES[g].min, RANGES[g].max));
+      }
+      if (v && next.items.length) L.sway = next; else delete L.sway;
+    }
     for (const [k, list] of [['marks',FIG_MARKS],['props',FIG_PROPS],['missing',FIG_PARTS]]){
       if (raw[k] === undefined) continue;
       const ids = list.map(x => x[0]);
@@ -8468,6 +8514,7 @@
     const A = keys[i], B = keys[(i + 1) % keys.length];
     const t = smooth ? (1 - Math.cos(Math.PI * f)) / 2 : 0;
     const out = { ...L, ...structuredClone(A) };
+    if (L.sway) out.sway = { ...L.sway, at:Math.round(48 * (((ms % total) + total) % total) / total) / 48 };   // 1周でちょうど波が戻る（48 に区切って、計算した形を使い回す）
     if (t > 0){
       for (const k of ['scale','x','y','opacity','build']) if (typeof A[k] === 'number' && typeof B[k] === 'number') out[k] = A[k] + (B[k] - A[k]) * t;
       out.propAngles = Object.fromEntries(Object.keys(FIG_PROP_ANGLES).map(k => { const a = figurePropAngle(A, k), b = figurePropAngle(B, k); return [k, Object.fromEntries(FIG_ANGLE_PARTS.map((f, i) => [f, a[i] + fnorm(b[i] - a[i]) * t]))]; }));
@@ -8518,8 +8565,9 @@
   /** 1m を k px にして、腰（基準の姿勢の hips）を (ax, ay) に置く。注視点（写した原点）は (ox, oy)。flip は左向き、fwd はカメラの奥の向き。
       lw は線画の細い線の太さ（px。外側の輪郭は 2.6 倍で、形の外へ 1.3 倍はみ出す） */
   function figurePlacement(L, box, pose = L.pose){
-    const mesh = fig3dFigure(L.model), H = (mesh.skeleton.tips.headTop && mesh.skeleton.tips.headTop[1]) || 1.72;
-    const k = (L.scale / 100) * FIG_STAND_RATIO * box.h / H, a = poseProjector(pose.camera)(fig3dFigure(L.model).skeleton.rest.hips);
+    // 組の2体は、人形が違っても同じ縮尺・同じ原点で置く（1つの場面として奥行きを比べるため）
+    const mesh = fig3dFigure(L.pair ? FIG3D_BODIES[0] : L.model), H = (mesh.skeleton.tips.headTop && mesh.skeleton.tips.headTop[1]) || 1.72;
+    const k = (L.scale / 100) * FIG_STAND_RATIO * box.h / H, a = poseProjector(pose.camera)(mesh.skeleton.rest.hips);
     const ax = box.x + box.w / 2 + L.x, ay = box.y + box.h / 2 + L.y;
     return { k, ax, ay, ox:ax - a.x * k, oy:ay - a.y * k, flip:L.facing === 'left', fwd:poseCamera(pose.camera).fwd, lw:Math.max(.6, k * .008) };
   }
@@ -8544,11 +8592,128 @@
     return { ...pose, bones:{ ...pose.bones, [o + 'UpperArm']:qUnit(qMul(qConj(J.rot.chest), RU)), [o + 'LowerArm']:qUnit(qMul(qConj(RU), RL)) } };
   }
 
+  /* ---- なびき（ポニーテール・マント） ----
+     風と重力でなびく物を、ポーズごとに「その一瞬の形」まで計算し、3D の小物と同じ部品にする（体との前後・線・陰影は小物の描き方がそのまま効く）。
+     1. 位置ベースの方法で、垂れ方と流れる向きを決める（点どうしの距離を保つ・体の丸い当たりから押し出す）。同じ値なら、いつも同じ形になる
+     2. 物理だけだと板のように真っすぐになるので、先へ行くほど大きい S 字の波を足す（漫画の絵としての形。shape で波の位置が変わる） */
+  const FIG_SWAY = [['tail', 'ポニーテール'], ['cape', 'マント']];
+  /** 体の当たり：[始点x,y,z, 終点x,y,z, 半径] */
+  function swayBody(J){
+    const j = J.joints, h = v => v3add(j.head, qRot(J.rot.head, v)), c = [[h([0, .1, .015]), h([0, .13, 0]), .105], [j.neck, j.head, .05], [j.hips, j.chest, .115], [j.chest, j.neck, .1], [j.leftUpperArm, j.rightUpperArm, .06]];
+    for (const s of ['left', 'right']) c.push([j[s + 'UpperArm'], j[s + 'LowerArm'], .045], [j[s + 'LowerArm'], j[s + 'Hand'], .035], [j[s + 'UpperLeg'], j[s + 'LowerLeg'], .082], [j[s + 'LowerLeg'], j[s + 'Foot'], .055]);
+    return c.map(([a, b, r]) => [...a, ...b, r]);
+  }
+  /** 点 i が体の中なら表面まで押し出す */
+  function swayOut(P, i, body, pad){
+    const o = 3 * i;
+    for (const [ax, ay, az, bx, by, bz, r] of body){
+      const ux = bx - ax, uy = by - ay, uz = bz - az, px = P[o] - ax, py = P[o + 1] - ay, pz = P[o + 2] - az;
+      const t = fclamp((px * ux + py * uy + pz * uz) / (ux * ux + uy * uy + uz * uz || 1), 0, 1), ex = px - ux * t, ey = py - uy * t, ez = pz - uz * t, l = Math.sqrt(ex * ex + ey * ey + ez * ez), R = r + pad;
+      if (l < R){ const k = R / (l || 1e-6) - 1; P[o] += ex * k; P[o + 1] += ey * k; P[o + 2] += ez * k; }
+    }
+  }
+  /** P（x,y,z の並び）を、風 wind（m/s²）と重力で動かして落ち着かせる。floor は床からの高さ（厚みの分）、pin は動かない点、links は [点, 点, 強さ] */
+  function swaySettle(P, pin, links, body, wind, keep, phase, floor){
+    const n = pin.length, Q = P.slice(), dt2 = 1 / 3600, sp = Math.hypot(...wind), w = sp ? wind.map(v => v / sp) : [0, 0, 0], m = links.length;
+    const A = new Int32Array(m), B = new Int32Array(m), D = new Float64Array(m), W = new Float64Array(m);
+    links.forEach(([a, b, k], i) => { A[i] = 3 * a; B[i] = 3 * b; W[i] = k; D[i] = Math.hypot(P[3 * a] - P[3 * b], P[3 * a + 1] - P[3 * b + 1], P[3 * a + 2] - P[3 * b + 2]); });
+    for (let i = 1; i < 3 * n; i += 3) if (P[i] < floor) P[i] = Q[i] = floor;   // 仰向けなどで、付け根が床の下に来るとき
+    const K = P.slice(), free = Float64Array.from({ length:3 * n }, (_, i) => pin[i / 3 | 0] ? 0 : 1);
+    for (let s = 0; s < 90; s++){
+      const T = s / 60 + phase;
+      for (let i = 0; i < n; i++){
+        if (pin[i]) continue;
+        const o = 3 * i, x = P[o], y = P[o + 1], z = P[o + 2], d = x * w[0] + y * w[1] + z * w[2];
+        const g = sp * (1 + .45 * Math.sin(9 * d - 7 * T + 4 * y) + .2 * Math.sin(17 * y + 5 * x - 11 * T)), f = [w[0] * g, w[1] * g - 9.8 + .35 * sp * Math.sin(8 * d - 6 * T), w[2] * g];
+        for (let k = 0; k < 3; k++){ const c = P[o + k]; P[o + k] = c + (c - Q[o + k]) * .955 + f[k] * dt2; Q[o + k] = c; }
+      }
+      for (let it = 0; it < 14; it++){
+        for (let i = 0; i < m; i++){
+          const a = A[i], b = B[i], fa = free[a], fb = free[b], t = fa + fb; if (!t) continue;
+          const x = P[b] - P[a], y = P[b + 1] - P[a + 1], z = P[b + 2] - P[a + 2], l = Math.sqrt(x * x + y * y + z * z) || 1e-6, k = (l - D[i]) / l * W[i] / t;
+          P[a] += x * k * fa; P[a + 1] += y * k * fa; P[a + 2] += z * k * fa; P[b] -= x * k * fb; P[b + 1] -= y * k * fb; P[b + 2] -= z * k * fb;
+        }
+        for (const [i, k] of keep) for (let c = 3 * i; c < 3 * i + 3; c++) P[c] += (K[c] - P[c]) * k;
+        if (it % 3 === 2) for (let i = 0; i < n; i++) if (!pin[i]){ swayOut(P, i, body, .012); if (P[3 * i + 1] < floor) P[3 * i + 1] = floor; }
+      }
+    }
+  }
+  /** S 字の波を足す。at(i) は根元からの割合（0〜1）、side(i) は波の向き */
+  function swayWave(P, pin, body, power, { at, side, amp, cycles, phase, floor }){
+    const g = Math.min(1, power * 1.7);
+    if (g) for (let i = 0; i < pin.length; i++) if (!pin[i]){
+      const u = at(i), d = side(i), k = amp * g * Math.pow(u, .8) * Math.sin(2 * Math.PI * u * cycles + phase);
+      for (let c = 0; c < 3; c++) P[3 * i + c] += d[c] * k;
+      swayOut(P, i, body, .01); if (P[3 * i + 1] < floor) P[3 * i + 1] = floor;
+    }
+  }
+  const swayPart = (k, name, pos, idx) => { const p = new Float32Array(pos), x = new Uint16Array(idx); return { key:`prop:${k}:${name}`, prop:k, accent:false, part:{ name, pos:p, idx:x, ...fig3dTopology(p, x) }, mat:new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]) }; };
+  /** 髪の房：点の並び P を通り、先へ向けて細くなる平たい管 */
+  function swayLock(P, n, width, flat, name){
+    const S = 6, pos = [], idx = [], at = i => [P[3 * i], P[3 * i + 1], P[3 * i + 2]];
+    for (let i = 0; i < n; i++){
+      const d = v3unit(v3sub(at(Math.min(n - 1, i + 1)), at(Math.max(0, i - 1)))) || [0, -1, 0], a = v3unit(v3cross(d, flat)) || v3unit(v3cross(d, [1, 0, 0])) || [0, 0, 1], b = v3cross(a, d), u = i / (n - 1);
+      const k = width * Math.pow(1 - u, .6) * (.75 + .5 * Math.sin(Math.PI * Math.min(1, u * 1.5))) + .0008;
+      for (let s = 0; s < S; s++){ const t = 2 * Math.PI * s / S; pos.push(...v3add(at(i), a.map((v, c) => v * Math.cos(t) * k + b[c] * Math.sin(t) * k * .45))); }
+    }
+    for (let i = 0; i < n - 1; i++) for (let s = 0; s < S; s++){ const a = i * S + s, b = i * S + (s + 1) % S; idx.push(a, a + S, b, b, a + S, b + S); }
+    const c = pos.length / 3, q = (n - 1) * S; pos.push(...at(0), ...at(n - 1));
+    for (let s = 0; s < S; s++) idx.push(c, s, (s + 1) % S, c + 1, q + (s + 1) % S, q + s);
+    return swayPart('tail', name, pos, idx);
+  }
+  function swayBuild(L, J){
+    const { items, dir, rise, power, shape, at = 0 } = L.sway, a = dir * Math.PI / 180, e = rise * Math.PI / 180, p = power / 100, sp = 20 * p, out = [], body = swayBody(J), j = J.joints;
+    const wind = [Math.sin(a) * Math.cos(e) * sp, Math.sin(e) * sp, -Math.cos(a) * Math.cos(e) * sp], ph = shape * 2.39996, wave = ph - 2 * Math.PI * at;
+    const w = v3unit(wind) || [0, 0, -1], h = v3unit(v3cross([0, 1, 0], w)) || [1, 0, 0], z = v3cross(w, h);   // 流れる向き・水平の横・それに直交する上
+    const hides = figureHidden(L);
+    if (items.includes('tail') && !hides.includes('head')){
+      const H = v => qRot(J.rot.head, v), root = v3add(j.head, H([0, .15, -.115])), n = 18, flat = v3unit(H([0, .05, -1]));
+      for (let i = 0; i < 4; i++){
+        const t = i * 2 * Math.PI / 3, r = i < 3 ? .016 : 0, len = .5 * (1 - .08 * (i % 3)), d = v3unit(H([Math.cos(t) * .15, .25 + Math.sin(t) * .1, -1])), o = v3add(root, H([Math.cos(t) * r, Math.sin(t) * r, 0]));
+        const P = new Float64Array(3 * n), pin = [], links = [], keep = [];
+        for (let k = 0; k < n; k++){ P.set(v3add(o, d.map(v => v * len * k / (n - 1))), 3 * k); pin.push(k < 2); if (k) links.push([k - 1, k, 1]); if (k > 1) links.push([k - 2, k, .3]); if (k > 1 && k < 5) keep.push([k, .02]); }
+        swaySettle(P, pin, links, body, wind, keep, ph + i * .15, .055);
+        swayWave(P, pin, body, p, { at:k => k / (n - 1), side:() => z, amp:len * .17, cycles:1.05, phase:wave + i * .4, floor:.055 });
+        out.push(swayLock(P, n, .045, flat, 'lock' + i));
+      }
+    }
+    if (items.includes('cape')){
+      const R = J.rot.chest, nu = 26, nv = 20, n = nu * nv, P = new Float64Array(3 * n), pin = [], links = [], id = (u, v) => v * nu + u;
+      for (let v = 0; v < nv; v++) for (let u = 0; u < nu; u++){
+        const q = u / (nu - 1) - .5, y = v / (nv - 1), t = -q * Math.PI * 1.15, r = .17 + .16 * y;
+        P.set(v3add(j.neck, qRot(R, [Math.sin(t) * r, -.06 * Math.abs(q) - y, -Math.cos(t) * (.1 + .1 * y) - .03])), 3 * id(u, v)); pin.push(v === 0);
+        if (u){ links.push([id(u - 1, v), id(u, v), .9]); if (v) links.push([id(u - 1, v - 1), id(u, v), .25], [id(u, v - 1), id(u - 1, v), .25]); }
+        if (v) links.push([id(u, v - 1), id(u, v), 1]); if (u > 1) links.push([id(u - 2, v), id(u, v), .12]); if (v > 1) links.push([id(u, v - 2), id(u, v), .12]);
+      }
+      swaySettle(P, pin, links, body, wind.map(v => v * 1.1), [], ph, .01);
+      swayWave(P, pin, body, p, { at:i => (i / nu | 0) / (nv - 1), side:i => z.map((v, c) => v + h[c] * .5 * Math.sin((i % nu) / (nu - 1) * 9)), amp:.16, cycles:1.15, phase:wave, floor:.01 });
+      // 表と裏の2枚を縁でつないで、薄い厚みのある閉じた形にする（縁に輪郭線が出る）
+      const at = i => [P[3 * i], P[3 * i + 1], P[3 * i + 2]], T = [], N = Array.from({ length:n }, () => [0, 0, 0]), idx = [];
+      for (let v = 0; v + 1 < nv; v++) for (let u = 0; u + 1 < nu; u++) T.push([id(u, v), id(u, v + 1), id(u + 1, v)], [id(u + 1, v), id(u, v + 1), id(u + 1, v + 1)]);
+      for (const t of T){ const m = v3cross(v3sub(at(t[1]), at(t[0])), v3sub(at(t[2]), at(t[0]))); for (const k of t) N[k] = v3add(N[k], m); idx.push(...t, t[0] + n, t[2] + n, t[1] + n); }
+      const pos = [1, -1].flatMap(s => N.flatMap((m, i) => v3add(at(i), (v3unit(m) || [0, 0, 1]).map(v => v * s * .004))));
+      const edge = (a, b) => idx.push(b, a, b + n, a, a + n, b + n);
+      for (let u = 0; u + 1 < nu; u++){ edge(id(u + 1, 0), id(u, 0)); edge(id(u, nv - 1), id(u + 1, nv - 1)); }
+      for (let v = 0; v + 1 < nv; v++){ edge(id(0, v), id(0, v + 1)); edge(id(nu - 1, v + 1), id(nu - 1, v)); }
+      out.push(swayPart('cape', 'cloth', pos, idx));
+    }
+    return out;
+  }
+  const FIG_SWAY_CACHE = new Map();
+  /** なびく物の部品（fig3dHeldProps と同じ形）。体の向きやカメラでは変わらないので、ポーズとなびきの値が同じなら作り直さない */
+  function figureSwayParts(L, pose = figurePose(L), sk = fig3dFigure(L.model).skeleton){
+    if (!L.sway) return [];
+    const key = JSON.stringify([L.model, L.sway, pose.root, pose.bones, figureHidden(L).includes('head')]);
+    let v = FIG_SWAY_CACHE.get(key);
+    if (!v){ v = swayBuild(L, poseJoints(pose, sk)); FIG_SWAY_CACHE.set(key, v); if (FIG_SWAY_CACHE.size > 64) FIG_SWAY_CACHE.delete(FIG_SWAY_CACHE.keys().next().value); }
+    return [...v];
+  }
+
   /** 手に持つ 3D 小物の部品と行列（剣・花・本・カバン・盾。銃は 2D の絵のまま）。カバンは世界の真下（-y）に垂らす */
   function fig3dHeldProps(L, pose, sk){
-    if (!L || !(L.props || []).length) return [];
+    if (!L || !(L.props || []).length && !L.sway) return [];
     pose = pose || figurePose(L); sk = sk || fig3dFigure(L.model).skeleton;
-    const hide = figureHidden(L), J = poseJoints(pose, sk), fwd = poseCamera(pose.camera).fwd, out = [];
+    const hide = figureHidden(L), J = poseJoints(pose, sk), fwd = poseCamera(pose.camera).fwd, out = figureSwayParts(L, pose, sk);
     for (const s of ['left', 'right']){
       if (hide.includes(s + 'LowerArm')) continue;
       const H = figGrip(J, s);
@@ -8574,7 +8739,7 @@
   function figureBody(L, pose = figurePose(L)){
     const hide = figureHidden(L), hair = L.hair !== false, jointLines = L.jointLines !== false, held = (L.props || []).filter(k => fig3dProp(k));
     const key = JSON.stringify([L.model, L.build, L.face !== false, hair, jointLines, hide, pose.root, pose.bones, pose.camera,
-      held, held.map(k => [figHandOf(L, k), FIG_PROP_ANGLES[k] ? figurePropAngle(L, k) : null])]);
+      L.sway || null, held, held.map(k => [figHandOf(L, k), FIG_PROP_ANGLES[k] ? figurePropAngle(L, k) : null])]);
     let v = FIG_BODY_CACHE.get(key);
     if (!v){
       const mesh = fig3dFigure(L.model);
@@ -8621,6 +8786,80 @@
   /** 大きさ・カメラ・人形が変わっても、床の位置が動かない位置（x, y） */
   function figureKeepFeet(prev, next, box){
     return { x:next.x, y:Math.round(next.y + figFloorDrop(prev, box) - figFloorDrop(next, box)) };
+  }
+
+  /* ---- 組にした2体（人物どうしが重なる場面） ----
+     組の2体は、カメラ・大きさ・位置・左右の向き・透明度・はみ出しが同じで、違うのは姿勢と腰の位置（pose.root）だけ。
+     だから1つの3Dの場面とみなせて、腕は手前・胴は奥のような前後を、画素ごとの奥行きで決められる（描くのは画面の drawFigurePair） */
+  /** 組の相手の層（見えていなくても返す）。相手がちょうど1体でなければ null */
+  function figurePartner(layers, L){
+    if (!L || L.kind !== 'figure' || !L.pair) return null;
+    const m = (layers || []).filter(x => x !== L && x.kind === 'figure' && x.pair === L.pair);
+    return m.length === 1 ? m[0] : null;
+  }
+  const FIG_PAIR_SAME = ['scale', 'x', 'y', 'facing', 'opacity', 'clip'];
+  /** 相手 M を L に合わせるときに変わる項目（置き場所とカメラ） */
+  const figurePairFollow = (L, M) => ({ ...Object.fromEntries(FIG_PAIR_SAME.map(k => [k, L[k]])), pose:{ ...M.pose, camera:structuredClone(L.pose.camera) } });
+  /** 2体を1つの場面として描けるか（コマ撮りの途中で、カメラや位置がずれていれば別々に描く） */
+  const figurePairReady = (A, B) => FIG_PAIR_SAME.every(k => A[k] === B[k]) && ['yaw', 'pitch', 'fov'].every(k => A.pose.camera[k] === B.pose.camera[k]);
+  const figRound = n => Math.round(n * 10) / 10;
+  /** next の大きさと位置を、prev と同じ縮尺・同じ原点に見えるように直す（組にする・外すときは、縮尺の基準の人形が変わるため） */
+  function figureRepin(prev, next, box){
+    const a = figurePlacement(prev, box);
+    next.scale = fclamp(next.scale * a.k / figurePlacement(next, box).k, FIG_SCALE_MIN, FIG_SCALE_MAX);
+    const b = figurePlacement(next, box);
+    next.x += a.ox - b.ox; next.y += a.oy - b.oy;
+    return next;
+  }
+  /** 床の上で（縦軸のまわりに）deg 度回し、[x, y, z] だけ動かした姿勢 */
+  function poseTurn(pose, rest, deg, move = [0, 0, 0]){
+    const q = quatAxisAngle([0, 1, 0], deg), at = qRot(q, v3add(rest, pose.root.position)), lim = POSE_RANGES.root;
+    return { ...pose, bones:{ ...pose.bones, hips:qStore(qMul(q, pose.bones.hips || Q_ID)) }, root:{ position:v3sub(v3add(at, move), rest).map(v => +fclamp(v, -lim, lim).toFixed(6)) } };
+  }
+  /** 見た目を保ったまま、左右の向き（facing）を反対にした層。持つ手と外した部位も入れ替える */
+  function figureUnflip(L){
+    const o = { left:'right', right:'left', both:'both' }, pose = poseMirror(L.pose), hands = {};
+    pose.camera = { ...pose.camera, yaw:-pose.camera.yaw }; delete pose.camera.preset;
+    for (const k of L.props || []) if (FIG_PROP_HAND[k]) hands[k] = o[(L.propHands || {})[k] || FIG_PROP_HAND[k]];
+    const r = normalizeFigure({ pose, facing:o[L.facing], propHands:hands, missing:(L.missing || []).map(p => p.replace(/^(left|right)/, s => o[s])) }, L);
+    return r.ok ? r.layer : L;
+  }
+  /** M を L の組に入れる。返り値 {a, b}（L と M の新しい層）。見えている位置と向きはなるべく保つ。
+      カメラと大きさは L に合わせ、M の左右・上下のずれは腰の位置で持つ。近くにいる2体は、上の層（front）の側を手前に離す */
+  function figurePairJoin(L, M, box, pair, front = true){
+    const a = figureRepin(L, { ...structuredClone(L), pair }, box);
+    let b = structuredClone(M); if (b.facing !== a.facing) b = figureUnflip(b);
+    const rest = fig3dFigure(b.model).skeleton.rest.hips, V0 = figurePlacement(b, box), to0 = poseProjector(b.pose.camera), under = p => [rest[0] + p.root.position[0], 0, rest[2] + p.root.position[2]], was = to0(under(b.pose));   // 腰の真下の床の点
+    const c0 = b.pose.camera.yaw, turned = poseTurn(b.pose, rest, a.pose.camera.yaw - c0);
+    b.pair = pair; b.pose = turned; Object.assign(b, figurePairFollow(a, b));
+    const V = figurePlacement(a, box), C = poseCamera(a.pose.camera), now = poseProjector(a.pose.camera)(under(b.pose));
+    const dx = ((V0.ox + was.x * V0.k) - (V.ox + now.x * V.k)) / V.k, dy = ((V0.oy + was.y * V0.k) - (V.oy + now.y * V.k)) / V.k;
+    const f = v3unit([C.fwd[0], 0, C.fwd[2]]) || [0, 0, -1], hipsA = poseJoints(a.pose, fig3dFigure(a.model).skeleton).joints.hips;
+    const side = v3dot(v3sub(v3add(v3add(rest, b.pose.root.position), C.right.map(v => v * dx)), hipsA), C.right);
+    const gap = Math.abs(side) < .4 ? (front ? -.25 : .25) : 0;
+    b.pose = poseTurn(b.pose, rest, 0, [0, 1, 2].map(i => C.right[i] * dx + (i === 1 ? -dy : 0) + f[i] * gap));
+    return { a, b };
+  }
+  /** 組から外した層。見えている位置を保つ（横と奥行きのずれは、層の位置に移す） */
+  function figurePairLeave(L, box){
+    const V = figurePlacement(L, box), to = poseProjector(L.pose.camera), rest = fig3dFigure(L.model).skeleton.rest.hips, p = L.pose.root.position;
+    const was = to(v3add(rest, p)), now = to(v3add(rest, [0, p[1], 0])), next = structuredClone(L); delete next.pair;
+    next.pose.root.position = [0, p[1], 0];
+    next.x += (was.x - now.x) * V.k * (V.flip ? -1 : 1); next.y += (was.y - now.y) * V.k;
+    const shifted = { ...L, x:next.x, y:next.y }; figureRepin(shifted, next, box);
+    for (const k of ['scale', 'x', 'y']) next[k] = figRound(next[k]);
+    return next;
+  }
+  /** 組の人形に棚などの全身のポーズを当てるとき、立っている場所と体の向きを前の姿勢から引き継ぐ */
+  function figurePairKeepStand(prev, next){
+    const head = P => { const f = qRot(P.bones.hips || Q_ID, [0, 0, 1]); return Math.hypot(f[0], f[2]) > .3 ? Math.atan2(f[0], f[2]) * 180 / Math.PI : null; };
+    const rest = fig3dFigure(next.model).skeleton.rest.hips, turned = poseTurn(next.pose, rest, (head(prev.pose) ?? 0) - (head(next.pose) ?? 0)), p = prev.pose.root.position;
+    return { ...turned, root:{ position:[p[0], turned.root.position[1], p[2]] } };
+  }
+  /** 組の1体だけを、画面の上で (dx, dy) px 動かした姿勢。depth は奥へ動かす距離（m。負で手前） */
+  function figurePairShift(L, box, dx = 0, dy = 0, depth = 0){
+    const V = figurePlacement(L, box), C = poseCamera(L.pose.camera), f = v3unit([C.fwd[0], 0, C.fwd[2]]) || [0, 0, -1], x = dx / V.k * (V.flip ? -1 : 1);
+    return poseTurn(L.pose, fig3dFigure(L.model).skeleton.rest.hips, 0, [0, 1, 2].map(i => C.right[i] * x + (i === 1 ? -dy / V.k : 0) + f[i] * depth));
   }
   // 点 p と線分 AB の距離
   function segDist(p, A, B){
@@ -9393,7 +9632,7 @@ const SLIDER_RANGES = {
   'vw-rot':'viewRot', 'p-scale':'imageScale', 'p-rot':'imageRot', 'p-speed':'imageSpeed', 'p-offset':'imageOffset',
   'fx-size':'fxSize', 'fx-rot':'fxRot', 'o-size':'balloonSize', 'o-lh':'balloonLh', 'o-cols':'balloonCols',
   'o-w':'balloonW', 'o-h':'balloonH', 'o-tail':'balloonTail', 'p-bgop':'opacity',
-  'fig-scale':'figScale', 'fig-spin':'figYaw', 'fig-mstep':'figMotionStep',
+  'fig-scale':'figScale', 'fig-spin':'figYaw', 'fig-sway-power':'swayPower', 'fig-sway-dir':'swayDir', 'fig-sway-rise':'swayRise', 'fig-mstep':'figMotionStep',
   'figedit-x':'figRoll', 'figedit-y':'figRoll', 'figedit-z':'figRoll', 'figedit-twist':'figRoll', 'figedit-build':'figBuild',
   'fe-twist':'figTwist', 'fe-bend':'figBend', 'fe-lean':'figLean',
   'g-titlesize':'titleSize', 'g-authorsize':'authorSize', 'g-titlegap':'titleGap', 'g-titlespace':'titleSpace', 'g-creditsize':'creditSize', 'g-gutter':'gutter', 'g-tiergap':'tierGap', 'g-margin':'margin', 'g-stroke':'stroke', 'g-radius':'radius',
@@ -9438,6 +9677,7 @@ function buildCoreChoices(){
   $('fig-marks').innerHTML = chips(FIG_MARKS, 'data-fig-v');
   $('fig-props').innerHTML = chips(FIG_PROPS, 'data-fig-v');
   $('fig-parts').innerHTML = chips(FIG_PARTS, 'data-fig-v');
+  $('fig-sway').innerHTML = chips(FIG_SWAY, 'data-fig-sway');
   $('o-linestyle').innerHTML = LINE_STYLES.map((k,i)=>`<button class="chip${i?'':' on'}" data-oline="${k}">${escHtml(LINE_STYLE_LABEL[k])}</button>`).join('');
   { const opts = FRAME_STYLES.map(k=>`<option value="${k}">${escHtml(frameOptionText(k))}</option>`).join('');
     $('g-framestyle').innerHTML = opts;
@@ -10265,17 +10505,21 @@ function drawPanelLayer(c, p, li, poly){
   } else if (L.kind==='figure'){
     const f=panelFloors(p, L, RENDER_UI);
     if (f.length){ c.save(); pathPanel(c, poly, p.id, panelFrameStyle(p)); c.clip(); f.forEach(F=>drawFigureFloor(c, FIG_MOTION.play || FIG_MOTION.export ? figureAt(F, ANIM.t) : F, bbox(poly))); c.restore(); }
-    drawFigureLayer(c, L, poly);
+    const M=figureShownPartner(layers, L);   // 組の2体は、後の層の番でまとめて描く
+    if (!M || layers.indexOf(M)<li) drawFigureLayer(c, L, poly, M);
   }
 }
 // 床を描く人形の層（floor）。コマで最初に描く人形の前に、まとめて描く（後から描く人形に床の線が重ならない）。ui が偽なら画面だけの床は外す
 function panelFloors(p, L, ui){ const v=(p.layers||[]).filter(F=>F.kind==='figure' && F.visible!==false); return v[0]===L ? v.filter(F=>F.floor==='on' || ui && F.floor==='screen') : []; }
 /* 人形の層（#76・3Dデッサン人形 docs/figure3d）。形は core が Pose JSON から組み立て、ここは色を付けて描くだけ。
    位置と大きさはコマの外接矩形が基準（画像の層と同じく、コマを動かすと付いてくる） */
-function drawFigureLayer(c, L, poly){
+// 組の相手（見えているときだけ）
+function figureShownPartner(layers, L){ const M=figurePartner(layers, L); return M && M.visible!==false ? M : null; }
+function drawFigureLayer(c, L, poly, M){
   if (!L || L.visible===false) return;
-  if (FIG_MOTION.play || FIG_MOTION.export) L = figureAt(L, ANIM.t);   // コマ撮り（#76 第3段階）
-  drawFigure(c, L, bbox(poly), { ink:state.ink, paper:state.paper, accent:FIG_COLORS.accent });
+  if (FIG_MOTION.play || FIG_MOTION.export){ L = figureAt(L, ANIM.t); M = M && figureAt(M, ANIM.t); }   // コマ撮り（#76 第3段階）
+  const col={ ink:state.ink, paper:state.paper, accent:FIG_COLORS.accent };
+  if (M) drawFigurePair(c, M, L, bbox(poly), col); else drawFigure(c, L, bbox(poly), col);
 }
 // 床のグリッドと地平線（core の figureFloor）を青鉛筆の色で薄く描く。グリッドは地平線に近づくほど消える。左向きの人形は床も反転する
 function drawFigureFloor(c, L, box){
@@ -10302,24 +10546,74 @@ function drawFigure(c, L, box, col){
   if (V.flip){ c.translate(V.ax, 0); c.scale(-1, 1); c.translate(-V.ax, 0); }
   drawFigureParts(c, X.back, cc);
   // 陰影の絵は、書き出しの倍率でも粗くならない大きさで描く（注視点が真ん中・高さ 2.2m が H）
-  const m=c.getTransform(), H=Math.max(16, Math.min(2048, Math.ceil(2.2*V.k*Math.hypot(m.a, m.b))));
+  // 体がその範囲を出るとき（高く跳ぶ・手足を伸ばす・組の相手と離れている）は、範囲を wide 倍に広げる
+  const m=c.getTransform(), wide=(L.mode==='shaded' || look) ? figureWide([L]) : 1, H=Math.max(16, Math.min(wide>1 ? 3072 : 2048, Math.ceil(2.2*wide*V.k*Math.hypot(m.a, m.b))));
   const props=(L.mode==='shaded' || look) ? fig3dHeldProps(L, pose, mesh.skeleton) : [];
-  let img=(L.mode==='shaded' || look) && figure3dShaded(mesh, pose, mesh.skeleton, H, H, { hide:figureHidden(L), face:L.face!==false, build:L.build||0, hair:L.hair!==false, props,
+  let img=(L.mode==='shaded' || look) && figure3dShaded(mesh, pose, mesh.skeleton, H, H, { hide:figureHidden(L), face:L.face!==false, build:L.build||0, hair:L.hair!==false, props, wide,
     accentColor:look && look.ink ? look.color : ac, accentShade:look && look.ink ? look.shade : ac.map(v=>v*.64), ...look });
-  const s=V.k*POSE_VIEW.frame/H;
-  if (img && look) img=figureLookImage(img, figureBody(L, pose), H, lw/s, col.ink);
+  const s=V.k*POSE_VIEW.frame*wide/H;
+  if (img && look) img=figureLookImage(img, figureBody(L, pose), H, lw/s, col.ink, wide);
   if (img){ c.drawImage(img, V.ox-s*H/2, V.oy-s*H/2, s*H, s*H); extra.forEach(e=>e.draw()); }
   else drawFigure3d(c, figureBody(L, pose), { k:V.k, ox:V.ox, oy:V.oy, mode:sil ? 'silhouette' : 'line', lw, ink:col.ink, paper:col.paper, accent:look && look.ink ? col.paper : col.accent, extra });
   drawFigureParts(c, X.front, cc);
   c.restore();
 }
+// 陰影の絵に要る範囲（高さ 2.2m の何倍か。1〜4）。体が収まっていれば 1
+function figureWide(Ls){
+  let n=0;
+  for (const L of Ls){
+    const half=POSE_VIEW.frame/2;
+    for (const q of figureBody(L)) for (const v of q.fill) if (Math.abs(v)>n*half) n=Math.abs(v)/half;   // 体と、手に持つ物の先まで
+  }
+  return n>1 ? Math.min(4, Math.ceil((n+.06)*10)/10) : 1;
+}
+/* 組にした2体を描く（腕は手前・胴は奥のように、からんだ体の前後を画素ごとに決める）。
+   1体ずつ普段どおりの絵を作り、「相手の方が手前に見えている所」をくり抜いて合わせる。相手が見えている所は、
+   WebGL で先に自分の奥行きだけを描いてから相手を描くと取れる。境目には線を引く。
+   カメラや位置がそろっていないとき（コマ撮りの途中など）と、黒いシルエットどうし・WebGL が無いときは、奥の層から順に描くだけ */
+function drawFigurePair(c, A, B, box, col){
+  const Ls=[A, B];
+  if (!figurePairReady(A, B) || Ls.every(L=>L.mode==='silhouette') || !figure3dGl()){ Ls.forEach(L=>drawFigure(c, L, box, col)); return; }
+  const V=figurePlacement(A, box), wide=figureWide(Ls), m=c.getTransform(), R=Math.max(16, Math.min(3072, Math.ceil(POSE_VIEW.frame*wide*V.k*Math.hypot(m.a, m.b)))), s=V.k*POSE_VIEW.frame*wide/R;
+  const cv=i=>{ const v=drawFigurePair.cv || (drawFigurePair.cv=[]), k=v[i] || (v[i]=document.createElement('canvas')); if (k.width!==R || k.height!==R){ k.width=R; k.height=R; } const x=k.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation='source-over'; x.globalAlpha=1; x.clearRect(0, 0, R, R); return x; };
+  const D=Ls.map(L=>{ const pose=figurePose(L), mesh=fig3dFigure(L.model); return { L, pose, mesh, opt:{ hide:figureHidden(L), face:false, build:L.build||0, hair:L.hair!==false, props:fig3dHeldProps(L, pose, mesh.skeleton), wide, ...FIG_LOOKS[L.mode] } }; });
+  const gl=(d, o)=>figure3dShaded(d.mesh, d.pose, d.mesh.skeleton, R, R, { ...d.opt, ...o });
+  const seen=[0, 1].map(i=>{ const x=cv(i); gl(D[1-i], { depth:true }); x.drawImage(gl(D[i], { keep:true }), 0, 0); return x; });   // それぞれの、見えている所
+  const at=x=>x.setTransform(1/s, 0, 0, 1/s, R/2-V.ox/s, R/2-V.oy/s), out=cv(2), inkOf=L=>(FIG_LOOKS[L.mode]||{}).ink || col.ink;
+  D.forEach((d, i)=>{
+    const x=cv(3); at(x); drawFigure(x, { ...d.L, opacity:100, facing:'right' }, box, col);
+    x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation='destination-out'; x.drawImage(seen[1-i].canvas, 0, 0);
+    out.drawImage(x.canvas, 0, 0);
+  });
+  // 境目の線：見えている所を線の半分ずつ太らせた、2体の重なり
+  const w=V.lw*1.1/s, fat=i=>{ const x=cv(3+i); for (let k=0; k<16; k++) x.drawImage(seen[i].canvas, Math.cos(k*Math.PI/8)*w, Math.sin(k*Math.PI/8)*w); return x; };
+  const e=fat(0); e.globalCompositeOperation='destination-in'; e.drawImage(fat(1).canvas, 0, 0);
+  if (Ls.every(L=>L.mode==='shaded')){ e.globalCompositeOperation='source-in'; e.fillStyle='rgba(64,64,64,.55)'; e.fillRect(0, 0, R, R); }   // 陰影どうしは輪郭線が無いので、薄い境目だけ
+  else { e.globalCompositeOperation='source-in'; e.fillStyle=inkOf(Ls.find(L=>L.mode!=='shaded')); e.fillRect(0, 0, R, R); }
+  out.drawImage(e.canvas, 0, 0);
+  // くり抜いた縁の半透明を、体の地の色で埋める
+  D.forEach((d, i)=>{ const x=seen[i]; if (d.L.mode==='line' || d.L.mode==='silhouette' || !d.L.mode){ x.globalCompositeOperation='source-in'; x.fillStyle=d.L.mode==='silhouette' ? col.ink : col.paper; x.fillRect(0, 0, R, R); }
+    out.globalCompositeOperation='destination-over'; out.drawImage(x.canvas, 0, 0); });
+  // 2Dの絵の持ち物（銃）と漫符は奥行きの絵に入らないので、手前にあるものを上から描き直す
+  out.globalCompositeOperation='source-over'; at(out);
+  D.forEach((d, i)=>{
+    const o=D[1-i], X=figureExtras({ ...d.L, facing:'right' }, box, d.pose), z=poseProjector(o.pose.camera)(poseJoints(o.pose, o.mesh.skeleton).joints.chest).z, ink=inkOf(d.L);
+    const cc=d.L.mode==='silhouette' ? { ...col, paper:col.ink, accent:col.ink } : ink!==col.ink ? { ...col, ink, accent:ink } : col;
+    X.props.filter(q=>q.z<z).forEach(q=>drawFigureParts(out, q.parts, cc)); drawFigureParts(out, X.front, cc);
+  });
+  c.save();
+  if (A.opacity!=null && A.opacity<100) c.globalAlpha=Math.max(0, Math.min(1, A.opacity/100));
+  if (V.flip){ c.translate(V.ax, 0); c.scale(-1, 1); c.translate(-V.ax, 0); }
+  c.drawImage(out.canvas, V.ox-s*R/2, V.oy-s*R/2, s*R, s*R);
+  c.restore();
+}
 // 陰影の絵（H×H）に、同じ大きさで描いた線画を乗算で重ねる。線画は部品を白で塗るので隠れた線は出ず、陰影はそのまま残る。キャンバスは使い回す
-function figureLookImage(img, parts, H, lw, ink){
+function figureLookImage(img, parts, H, lw, ink, wide=1){
   const [a, b]=[0, 1].map(i=>{ const v=figureLookImage.cv || (figureLookImage.cv=[document.createElement('canvas'), document.createElement('canvas')]);
     if (v[i].width!==H || v[i].height!==H){ v[i].width=H; v[i].height=H; } return v[i]; });
   const x=a.getContext('2d'), y=b.getContext('2d');
   x.clearRect(0, 0, H, H); x.drawImage(img, 0, 0); y.clearRect(0, 0, H, H);
-  drawFigure3d(y, parts, { k:H/POSE_VIEW.frame, ox:H/2, oy:H/2, lw, ink, paper:'#ffffff' });
+  drawFigure3d(y, parts, { k:H/(POSE_VIEW.frame*wide), ox:H/2, oy:H/2, lw, ink, paper:'#ffffff' });
   x.globalCompositeOperation='multiply'; x.drawImage(b, 0, 0); x.globalCompositeOperation='source-over';
   return a;
 }
@@ -10426,8 +10720,9 @@ function figure3dGlMesh(gl, mesh){
 }
 // 陰影で描いた W×H のキャンバス（注視点が真ん中・高さ 2.2m が H）。WebGL が使えなければ null。hide の骨は行列を 0 にして消す。
 // 印の線は深さを比べて描く（隠れた所は出ない）。face:false でアタリを描かない。build は体型。
+// wide は描く範囲の倍率（高さ 2.2m の何倍か）。depth は色を描かず奥行きだけを残し、keep は残した奥行きの上に描く（組の2体の前後。続けて呼ぶ）。
 // step を渡すと、影の色 shade から color へ、step の明るさで2段に分ける（0 はなだらか）。そのときは印の線を描かない（上に線画を重ねる）
-function figure3dShaded(mesh, pose, skeleton, W, H, { hide = [], face = true, build = 0, hair = true, props = [], color = [.94, .93, .91], shade = [0, 0, 0], accentColor, accentShade, step = -1 } = {}){
+function figure3dShaded(mesh, pose, skeleton, W, H, { hide = [], face = true, build = 0, hair = true, props = [], color = [.94, .93, .91], shade = [0, 0, 0], accentColor, accentShade, step = -1, wide = 1, keep = false, depth = false } = {}){
   const G = figure3dGl();
   if (!G) return null;
   const { gl, canvas, loc } = G;
@@ -10435,10 +10730,12 @@ function figure3dShaded(mesh, pose, skeleton, W, H, { hide = [], face = true, bu
   let B = G.meshes.get(mesh);
   if (!B){ B = figure3dGlMesh(gl, mesh); G.meshes.set(mesh, B); }
   const sc = fig3dScales(mesh, build), bones = poseBoneMatrices(pose, skeleton, sc), { view, proj } = poseViewProjection(pose.camera, W, H);
+  proj[0] /= wide; proj[5] /= wide;
   // 法線は拡大の2乗で割ってから動かす（行列に拡大が入っているので、R・S⁻¹ で回すのと同じ）
   const inv = new Float32Array(FIG3D_BONES.flatMap(([b]) => ((sc && sc[b]) || [1, 1, 1]).map(v => 1 / (v * v))));
   FIG3D_BONES.forEach(([b], i) => { if (hide.includes(b)) bones.fill(0, 16 * i, 16 * i + 16); });
-  gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); if (!keep) gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.colorMask(!depth, !depth, !depth, !depth);
   gl.enable(gl.DEPTH_TEST); gl.useProgram(G.prog);
   const bind = M => { for (const [key, size] of [['pos', 3], ['nrm', 3], ['bone', 1]]){ gl.bindBuffer(gl.ARRAY_BUFFER, M[key]); gl.enableVertexAttribArray(loc[key]); gl.vertexAttribPointer(loc[key], size, gl.FLOAT, false, 0, 0); } gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, M.idx); };
   bind(B);
@@ -10458,7 +10755,8 @@ function figure3dShaded(mesh, pose, skeleton, W, H, { hide = [], face = true, bu
     }
     bones.set(b0, 0); gl.uniformMatrix4fv(loc.bones, false, bones);
   }
-  if (step >= 0) return canvas;
+  gl.colorMask(true, true, true, true);
+  if (step >= 0 || depth) return canvas;
   gl.disableVertexAttribArray(loc.nrm); gl.vertexAttrib3f(loc.nrm, 0, 0, 1);
   for (const [key, size] of [['lpos', 3], ['lbone', 1]]){ gl.bindBuffer(gl.ARRAY_BUFFER, B[key]); gl.vertexAttribPointer(loc[key === 'lpos' ? 'pos' : 'bone'], size, gl.FLOAT, false, 0, 0); }
   gl.uniform1f(loc.lift, .00001); gl.uniform1f(loc.flat, 1);   // 面との丸め誤差だけを避ける（大きく持ち上げると体の裏の線が透ける）
@@ -12584,6 +12882,33 @@ Karada Pose 用に保存|Save for Karada Pose|儲存為 Karada Pose 格式|保�
 いまのポーズを、Karada Pose の「保存したポーズを開く」で読めるファイルにします。Karada Pose で直して保存し、「ポーズファイルを当てる」で戻せます|Saves the current pose as a file that “Open pose file” in Karada Pose can read. Edit and save it there, then bring it back with “Apply pose file”|將目前姿勢存成 Karada Pose 可開啟的檔案。在 Karada Pose 調整並儲存後，可用「套用姿勢檔案」帶回來|将当前姿势存成 Karada Pose 可打开的文件。在 Karada Pose 调整并保存后，可用“应用姿势文件”带回来|현재 포즈를 Karada Pose에서 열 수 있는 파일로 저장합니다. Karada Pose에서 고쳐 저장한 뒤 “포즈 파일 적용”으로 되돌릴 수 있습니다|Enregistre la pose actuelle dans un fichier lisible par Karada Pose. Modifiez-la là-bas, puis ramenez-la avec « Appliquer un fichier de pose »|Guarda la pose actual en un archivo que Karada Pose puede abrir. Edítala allí y tráela de vuelta con «Aplicar archivo de pose»|Salva a pose atual em um arquivo que o Karada Pose pode abrir. Edite lá e traga de volta com “Aplicar arquivo de pose”
 例：スマッシュ、座る、考える|e.g. smash, sitting, thinking|例如 smash、sitting（英文）|例如 smash、sitting（英文）|예: smash, sitting (영어)|ex. : smash, sitting (en anglais)|p. ej.: smash, sitting (en inglés)|ex.: smash, sitting (em inglês)
 ポーズをさがす|Search poses|搜尋姿勢|搜索姿势|포즈 찾기|Chercher une pose|Buscar poses|Buscar poses
+Booca からさがす（二人組も）|Search Booca (pairs too)|從 Booca 搜尋（含雙人）|从 Booca 搜索（含双人）|Booca에서 찾기 (2인 포함)|Chercher dans Booca (duos aussi)|Buscar en Booca (también parejas)|Buscar no Booca (também duplas)
+投げる・組み合う・打つなど、2人が組んだポーズもあります|Includes two-person poses such as throws, grapples and strikes|也有摔、纏抱、打擊等雙人姿勢|也有摔、缠抱、打击等双人姿势|던지기, 맞붙기, 타격 등 두 사람이 함께한 포즈도 있습니다|Inclut des poses à deux : projections, corps à corps, frappes|Incluye poses de dos personas: proyecciones, agarres y golpes|Inclui poses de duas pessoas: projeções, agarrões e golpes
+もう1体と組にする|Pair with another figure|與另一個人偶成對|与另一个人偶成对|다른 인형과 짝짓기|Associer à une autre figurine|Emparejar con otra figura|Formar par com outra figura
+組を外す|Unpair|解除成對|解除成对|짝 해제|Dissocier|Deshacer la pareja|Desfazer o par
+同じコマのもう1体と、からんだ腕や体の前後を正しく描きます。2体は一緒に動きます|Draws tangled arms and bodies in the correct front-to-back order with another figure in the same panel. The two move together|與同一格的另一個人偶成對，正確描繪交纏的手臂和身體的前後。兩者會一起移動|与同一格的另一个人偶成对，正确描绘交缠的手臂和身体的前后。两者会一起移动|같은 칸의 다른 인형과 얽힌 팔과 몸의 앞뒤를 올바르게 그립니다. 둘은 함께 움직입니다|Dessine dans le bon ordre les bras et les corps enlacés avec une autre figurine de la même case. Les deux bougent ensemble|Dibuja en el orden correcto los brazos y cuerpos entrelazados con otra figura de la misma viñeta. Las dos se mueven juntas|Desenha na ordem correta os braços e corpos entrelaçados com outra figura do mesmo quadro. As duas se movem juntas
+この1体だけ動かす|Move only this one|只移動這一個|只移动这一个|이 인형만 움직이기|Déplacer seulement celle-ci|Mover solo esta|Mover só esta
+組の相手を動かさずに、選んでいる人形だけをドラッグで動かします|Drag only the selected figure without moving its partner|拖曳時只移動所選人偶，不移動另一個|拖动时只移动所选人偶，不移动另一个|짝을 움직이지 않고 선택한 인형만 드래그로 움직입니다|Fait glisser seulement la figurine sélectionnée, sans déplacer l'autre|Arrastra solo la figura seleccionada sin mover a su pareja|Arrasta só a figura selecionada, sem mover a outra
+なびき|Hair and cape in the wind|飄動|飘动|나부낌|Au vent|Al viento|Ao vento
+ポニーテール|Ponytail|馬尾|马尾|포니테일|Queue de cheval|Cola de caballo|Rabo de cavalo
+マント|Cape|披風|披风|망토|Cape|Capa|Capa
+風の強さ|Wind strength|風力|风力|바람 세기|Force du vent|Fuerza del viento|Força do vento
+風の向き|Wind direction|風向|风向|바람 방향|Direction du vent|Dirección del viento|Direção do vento
+吹き上げ|Updraft|上升氣流|上升气流|위로 부는 바람|Vent ascendant|Viento ascendente|Vento ascendente
+波の形を変える|Change the wave|改變波浪形狀|改变波浪形状|물결 모양 바꾸기|Changer l'ondulation|Cambiar la ondulación|Mudar a ondulação
+風の向きは人形から見た向きです（0°＝後ろへ・90°＝人形の左へ・−90°＝右へ・±180°＝前へ）。コマ撮りでは、波も動きます。|The direction is relative to the figure (0° = backward, 90° = to the figure's left, −90° = to its right, ±180° = forward). In stop motion, the waves move too.|風向以人偶為準（0°＝向後、90°＝向人偶左側、−90°＝向右側、±180°＝向前）。在定格動畫中，波浪也會動。|风向以人偶为准（0°＝向后、90°＝向人偶左侧、−90°＝向右侧、±180°＝向前）。在定格动画中，波浪也会动。|방향은 인형 기준입니다(0°=뒤로, 90°=인형의 왼쪽으로, −90°=오른쪽으로, ±180°=앞으로). 스톱모션에서는 물결도 움직입니다.|La direction est relative à la figurine (0° = vers l'arrière, 90° = vers sa gauche, −90° = vers sa droite, ±180° = vers l'avant). En stop motion, les ondulations bougent aussi.|La dirección es relativa a la figura (0° = hacia atrás, 90° = a su izquierda, −90° = a su derecha, ±180° = hacia delante). En stop motion, las ondas también se mueven.|A direção é relativa à figura (0° = para trás, 90° = à esquerda dela, −90° = à direita, ±180° = para a frente). No stop motion, as ondas também se movem.
+この1体を手前へ|Closer|往前|往前|앞으로|Vers l'avant|Más cerca|Mais perto
+この1体を奥へ|Farther|往後|往后|뒤로|Vers le fond|Más lejos|Mais longe
+出典の表示：|Attribution:|出處標示：|出处标注：|출처 표시:|Attribution :|Atribución:|Atribuição:
+選んだ瞬間を、Komacut の人形に合わせて変換しています|Selected moments, converted for the Komacut figure|選取動作的瞬間，並轉換為 Komacut 人偶|选取动作的瞬间，并转换为 Komacut 人偶|고른 순간을 Komacut 인형에 맞게 변환했습니다|Instants choisis, convertis pour la figurine Komacut|Momentos elegidos, convertidos para la figura de Komacut|Momentos escolhidos, convertidos para a figura do Komacut
+二人・投げる|Two people: throws|雙人：摔|双人：摔|2인・던지기|À deux : projections|Dos personas: proyecciones|Duas pessoas: projeções
+二人・組み合う|Two people: grapples|雙人：纏抱|双人：缠抱|2인・맞붙기|À deux : corps à corps|Dos personas: agarres|Duas pessoas: agarrões
+二人・打つ、ける|Two people: strikes|雙人：打、踢|双人：打、踢|2인・타격|À deux : frappes|Dos personas: golpes|Duas pessoas: golpes
+二人・スポーツとダンス|Two people: sports and dance|雙人：運動與舞蹈|双人：运动与舞蹈|2인・스포츠와 댄스|À deux : sport et danse|Dos personas: deporte y baile|Duas pessoas: esporte e dança
+格闘技|Martial arts|格鬥技|格斗技|격투기|Arts martiaux|Artes marciales|Artes marciais
+球技|Ball games|球類|球类|구기|Jeux de balle|Juegos de pelota|Jogos de bola
+陸上・体操・ほか|Athletics, gymnastics and more|田徑、體操等|田径、体操等|육상, 체조 등|Athlétisme, gymnastique, etc.|Atletismo, gimnasia y más|Atletismo, ginástica e mais
+ダンス・音楽|Dance and music|舞蹈、音樂|舞蹈、音乐|댄스, 음악|Danse et musique|Baile y música|Dança e música
 ポーズの分類|Pose category|姿勢分類|姿势分类|포즈 분류|Catégorie de poses|Categoría de poses|Categoria de poses
 すべてのポーズ|All poses|所有姿勢|所有姿势|모든 포즈|Toutes les poses|Todas las poses|Todas as poses
 見本と同じ向きにする|Match the thumbnail's angle|使用縮圖的角度|使用缩略图的角度|견본과 같은 방향으로|Même angle que la vignette|Mismo ángulo que la miniatura|Mesmo ângulo da miniatura
@@ -12599,7 +12924,7 @@ Karada Pose 用に保存|Save for Karada Pose|儲存為 Karada Pose 格式|保�
 もっと見る|Show more|顯示更多|显示更多|더 보기|Voir plus|Ver más|Ver mais
 {n}件|{n} results|{n} 筆|{n} 条|{n}개|{n} résultats|{n} resultados|{n} resultados
 読み込んでいます…|Loading…|讀取中…|读取中…|불러오는 중…|Chargement…|Cargando…|Carregando…
-ポーズの一覧（karada-poses.js）を読めません。このアプリのファイルと同じフォルダに置いてください|Could not read the pose list (karada-poses.js). Put it in the same folder as this app's file|無法讀取姿勢清單（karada-poses.js）。請放在與本應用程式檔案相同的資料夾|无法读取姿势列表（karada-poses.js）。请放在与本应用文件相同的文件夹|포즈 목록(karada-poses.js)을 읽을 수 없습니다. 이 앱의 파일과 같은 폴더에 두세요|Impossible de lire la liste des poses (karada-poses.js). Placez-la dans le même dossier que l'application|No se puede leer la lista de poses (karada-poses.js). Colócala en la misma carpeta que esta aplicación|Não foi possível ler a lista de poses (karada-poses.js). Coloque-a na mesma pasta deste aplicativo`);
+ポーズの一覧（{f}）を読めません。このアプリのファイルと同じフォルダに置いてください|Could not read the pose list ({f}). Put it in the same folder as this app's file|無法讀取姿勢清單（{f}）。請放在與本應用程式檔案相同的資料夾|无法读取姿势列表（{f}）。请放在与本应用文件相同的文件夹|포즈 목록({f})을 읽을 수 없습니다. 이 앱의 파일과 같은 폴더에 두세요|Impossible de lire la liste des poses ({f}). Placez-la dans le même dossier que l'application|No se puede leer la lista de poses ({f}). Colócala en la misma carpeta que esta aplicación|Não foi possível ler a lista de poses ({f}). Coloque-a na mesma pasta deste aplicativo`);
 i18nRows(`ポーズパックを読む|Load pose pack|讀取姿勢包|读取姿势包|포즈 팩 읽기|Charger un pack de poses|Cargar paquete de poses|Carregar pacote de poses
 このパックを外す|Remove this pack|移除此姿勢包|移除此姿势包|이 팩 제거|Retirer ce pack|Quitar este paquete|Remover este pacote
 確かめて読む|Confirm and load|確認後讀取|确认后读取|확인하고 읽기|Confirmer et charger|Confirmar y cargar|Confirmar e carregar
@@ -13913,7 +14238,7 @@ canvas.addEventListener('pointerdown', e=>{
     const fg=hitFigure(pt);
     if (fg){
       state.sel={kind:'panel', i:fg.pi}; state.selLayer=fg.L.id; syncInspector({ keepLayerSelection:true });
-      drag={mode:'fig-move', pi:fg.pi, L:fg.L, ox:pt[0], oy:pt[1], x0:fg.L.x, y0:fg.L.y, pending:true};
+      drag={mode:'fig-move', pi:fg.pi, L:fg.L, ox:pt[0], oy:pt[1], x0:fg.L.x, y0:fg.L.y, pose0:fg.L.pose, pending:true};
       render(); return;
     }
   }
@@ -14028,7 +14353,9 @@ canvas.addEventListener('pointermove', e=>{
   }
   else if (drag.mode==='fig-move' || drag.mode==='fig-prop'){
     const L=drag.L;
-    if (drag.mode==='fig-move'){ L.x=Math.round(drag.x0+pt[0]-drag.ox); L.y=Math.round(drag.y0+pt[1]-drag.oy); }
+    const mate=figurePartner(state.panels[drag.pi]?.layers, L), fbox=figureBoxOf(drag.pi);
+    if (drag.mode==='fig-move' && mate && FIGUI.solo && fbox){ L.pose=figurePairShift({ ...L, pose:drag.pose0 }, fbox, pt[0]-drag.ox, pt[1]-drag.oy); L.preset='custom'; }   // 組の1体だけ
+    else if (drag.mode==='fig-move'){ L.x=Math.round(drag.x0+pt[0]-drag.ox); L.y=Math.round(drag.y0+pt[1]-drag.oy); if (mate) Object.assign(mate, figurePairFollow(L, mate)); }
     else {   // 持ち物の先のつまみ：その持ち物の向きだけ変わる（#167 の 2。手を中心とする球の上で、先がカーソルについてくる）
       const box=figureBoxOf(drag.pi), a=box && figureDragProp(L, drag.key, pt, box, drag.from);
       if (a) L.propAngles={ ...L.propAngles, [drag.key]:a };
@@ -16241,7 +16568,7 @@ textUndo('fx-text', ()=>!!(state.sel&&state.sel.kind==='obj'));
    持ち物の先のドラッグとスライダーは連続操作なので直接書き換え、Undo は1ジェスチャー1段（他の層と同じ）。
    関節を手で動かす画面は、ポーズ編集の画面（docs/figure3d の PR6）で作る。それまでポーズは棚と AI の操作で変える
    ========================================================================= */
-const FIGUI = { group:'daily', shelfKey:'' };
+const FIGUI = { group:'daily', shelfKey:'', solo:false };
 const posePackName = q => (q.names||{})[{ zhTW:'zh-TW', zhCN:'zh-CN' }[I18N.lang] || I18N.lang] || q.name;
 function selectedFigure(){
   const s=state.sel; if(!s || s.kind!=='panel') return null;
@@ -16300,6 +16627,17 @@ function drawFigureHandles(c){
   }
   c.restore();
 }
+const otherBody = m => FIG3D_BODIES.find(b => b !== m) || m;
+// 組の2体を合わせて、床をコマの下端近く・左右の真ん中に置く位置。scale は、2体がコマからはみ出すなら収まる大きさ（fit が偽なら今のまま）
+function figurePairOffset(A, B, box, fit=true){
+  const span=L=>{ const Z={ ...L, x:0, y:0 }, a=figureBounds(Z, box), b=figureBounds({ ...B, ...figurePairFollow(Z, B) }, box); return { x0:Math.min(a.x, b.x), x1:Math.max(a.x+a.w, b.x+b.w), y0:Math.min(a.y, b.y), g:figureGroundedOffset(L, box) }; };
+  let s=span(A), scale=A.scale;
+  if (fit){
+    const k=Math.min(1, box.w*.96/(s.x1-s.x0), box.h*.92/(box.y+box.h*.96-(s.y0+s.g.y)));
+    if (k<1){ scale=clampRange('figScale', Math.floor(A.scale*k)); s=span({ ...A, scale }); }
+  }
+  return { scale, x:Math.round(box.x+box.w/2-(s.x0+s.x1)/2), y:s.g.y };
+}
 // 棚の見本：ポーズを小さなキャンバスに線画で描く（選んだ人形と向きで）
 function figureShelfThumb(cv, id, L){
   // 表示の大きさ × 画素比で描く（小さな絵を引き伸ばさない）
@@ -16308,8 +16646,13 @@ function figureShelfThumb(cv, id, L){
   cv.width = Math.round(w * d); cv.height = Math.round(h * d); c.setTransform(d, 0, 0, d, 0, 0);
   const F = { ...figureFromPose(typeof id === 'string' ? id : 'stand', { model:L.model, facing:L.facing }), mode:'line' }, box = { x:0, y:Math.round(h * .07), w, h:Math.round(h * .84) };
   if (typeof id !== 'string') F.pose = { ...F.pose, bones:id.bones, root:id.root, ...(id.yaw ? { camera:{ ...F.pose.camera, yaw:id.yaw } } : {}) };   // ポーズパックと Karada Pose のポーズ
+  const col = { ink:FIG_COLORS.ink, paper:FIG_COLORS.paper, accent:FIG_COLORS.accent };
+  if (id.mate){   // 2人のポーズ：相手も一緒に、2人の真ん中を見本の真ん中に
+    F.pair = 'thumb'; const M = { ...F, model:otherBody(L.model) }; M.pose = { ...F.pose, ...id.mate };
+    Object.assign(F, figurePairOffset(F, M, box)); Object.assign(M, figurePairFollow(F, M)); return drawFigurePair(c, M, F, box, col);
+  }
   Object.assign(F, figureGroundedOffset(F, box));
-  drawFigure(c, F, box, { ink:FIG_COLORS.ink, paper:FIG_COLORS.paper, accent:FIG_COLORS.accent });
+  drawFigure(c, F, box, col);
 }
 function syncFigurePalette(){
   if (!$('pal-figure')) return;
@@ -16339,7 +16682,7 @@ function syncFigurePalette(){
     $('fig-shelf').innerHTML=list.map(x=>`<button type="button" data-pose="${escHtml(x.id)}" aria-pressed="false" title="${escHtml(x.name)}"><canvas aria-hidden="true"></canvas><span>${escHtml(x.name)}</span></button>`).join('');
     $('fig-shelf').querySelectorAll('canvas').forEach((cv, i)=>figureShelfThumb(cv, list[i].pose || list[i].id, L));
   }
-  syncKaradaShelf();
+  syncKaradaShelf(); syncFigurePair(f);
   $('fig-shelf').querySelectorAll('[data-pose]').forEach(b=>b.setAttribute('aria-pressed', String(!pk && b.dataset.pose===L.preset)));
   document.querySelectorAll('[data-fig-group]').forEach(b=>b.classList.toggle('on', b.dataset.figGroup===FIGUI.group));
   document.querySelectorAll('[data-fig-body]').forEach(b=>b.classList.toggle('on', b.dataset.figBody===L.model));
@@ -16361,6 +16704,8 @@ function syncFigurePalette(){
     return `<div class="row fig-hand"><label>${escHtml(t(label))}</label><span class="chips" role="group" aria-label="${escHtml(t(label))}">${opts.map(([v, l])=>
       `<button class="chip${v===cur?' on':''}" type="button" data-fig-hand="${k}" data-v="${v}" aria-pressed="${v===cur}">${escHtml(t(l))}</button>`).join('')}</span></div>`;
   }).join('');
+  { const w=L.sway; $('fig-sway-box').hidden=!w; $('fig-sway').querySelectorAll('[data-fig-sway]').forEach(b=>b.classList.toggle('on', !!w && w.items.includes(b.dataset.figSway)));
+    if (w){ setR('fig-sway-power', w.power, w.power+'%'); setR('fig-sway-dir', w.dir, w.dir+'°'); setR('fig-sway-rise', w.rise, w.rise+'°'); } }
   $('fig-clip').classList.toggle('on', L.clip===false);
   $('fig-chair').classList.toggle('on', !!L.chair);
   $('fig-floor').classList.toggle('on', !!L.floor); $('fig-floor-ex').hidden=!L.floor; $('fig-floor-ex').classList.toggle('on', L.floor==='screen');
@@ -16464,48 +16809,67 @@ $('fig-pose-save').onclick=async ()=>{
   dl(new Blob([JSON.stringify(r.poseFile)], { type:'application/json' }), 'pose.json');
   msg(t('✅ 保存しました。Karada Pose の「保存」→「保存したポーズを開く」で開けます'));
 };
-/* Karada Pose のポーズの一覧（karada-poses.js・約740KB）。はじめて使うときだけ、アプリと同じ場所から読む。
-   script で読むのは、保存したファイル（file://）でも動かすため。よそのサイトへは通信しない */
-let KARADA_LOADING=null;
-function loadKaradaPoses(){
-  const got=()=>{ const L=globalThis.KOMACUT_KARADA_POSES; return L && L.format===KARADA_LIBRARY_FORMAT && Array.isArray(L.poses) ? L : null; };
+/* ほかの道具のポーズの一覧。はじめて使うときだけ、アプリと同じ場所から読む。
+   karada＝Karada Pose（CC0・約740KB・1人）／booca＝Booca All Sports の動きから選んだ瞬間（CC BY 4.0・約90KB・2人のポーズもある） */
+const POSE_LIBS={
+  karada:{ global:'KOMACUT_KARADA_POSES', file:'karada-poses.js', format:KARADA_LIBRARY_FORMAT, poses:r=>{ const p=readPoseFile(karadaLibraryFrame(r)); return p.ok ? [p.pose] : null; },
+    cats:[['basic','基本の姿勢'],['gesture','手のしぐさ'],['scene','場面・仕事'],['action','動きのある姿勢'],['sports','スポーツ'],['dance','ダンス'],['yoga','ヨガ'],['stretch','ストレッチ'],['strength','筋トレ']] },
+  booca:{ global:'KOMACUT_BOOCA_POSES', file:'booca-poses.js', format:BOOCA_LIBRARY_FORMAT, poses:boocaLibraryPoses,
+    cats:[['pair-throw','二人・投げる'],['pair-grapple','二人・組み合う'],['pair-strike','二人・打つ、ける'],['pair-sports','二人・スポーツとダンス'],['martial','格闘技'],['ball','球技'],['athletics','陸上・体操・ほか'],['dance','ダンス・音楽']] },
+};
+const POSE_LIB_LOADING={};
+function loadPoseLib(k){
+  const D=POSE_LIBS[k], got=()=>{ const L=globalThis[D.global]; return L && L.format===D.format && Array.isArray(L.poses) ? L : null; };
   if (got()) return Promise.resolve(got());
-  return KARADA_LOADING ||= new Promise(done=>{
-    const s=document.createElement('script'), end=()=>{ s.remove(); KARADA_LOADING=null; done(got()); };
-    s.src='karada-poses.js?v='+APP_VERSION; s.onload=s.onerror=end; document.head.append(s);
+  return POSE_LIB_LOADING[k] ||= new Promise(done=>{
+    const s=document.createElement('script'), end=()=>{ s.remove(); POSE_LIB_LOADING[k]=null; done(got()); };
+    s.src=D.file+'?v='+APP_VERSION; s.onload=s.onerror=end; document.head.append(s);
   });
 }
-const KARADA_CATS=[['basic','基本の姿勢'],['gesture','手のしぐさ'],['scene','場面・仕事'],['action','動きのある姿勢'],['sports','スポーツ'],['dance','ダンス'],['yoga','ヨガ'],['stretch','ストレッチ'],['strength','筋トレ']];
-const KARADA_PAGE=24, KARADA_UI={ on:false, n:KARADA_PAGE, key:'' };
+const KARADA_PAGE=24, KARADA_UI={ lib:'', n:KARADA_PAGE, key:'' };   // lib：開いている一覧（空なら閉じている）
 const karadaName=r=>I18N.lang==='ja' ? r[1] : r[2];   // 名前は日本語と英語だけ
 async function syncKaradaShelf(){
-  const f=selectedFigure(); $('fig-karada').hidden=!KARADA_UI.on; $('fig-karada-open').setAttribute('aria-expanded', String(KARADA_UI.on)); $('fig-karada-open').classList.toggle('on', KARADA_UI.on);
-  if (!KARADA_UI.on || !f) return;
-  const cat=$('fig-karada-cat').value, opts='<option value="">'+escHtml(t('すべてのポーズ'))+'</option>'+KARADA_CATS.map(([v, l])=>`<option value="${v}">${escHtml(t(l))}</option>`).join('');
-  if (KARADA_UI.lang!==I18N.lang){ KARADA_UI.lang=I18N.lang; $('fig-karada-cat').innerHTML=opts; $('fig-karada-cat').value=cat; }
-  if (!globalThis.KOMACUT_KARADA_POSES) $('fig-karada-n').textContent=t('読み込んでいます…');
-  const lib=await loadKaradaPoses();
-  if (!lib){ $('fig-karada-n').textContent=t('ポーズの一覧（karada-poses.js）を読めません。このアプリのファイルと同じフォルダに置いてください'); return; }
-  const q=$('fig-karada-q').value, key=[q, $('fig-karada-cat').value, KARADA_UI.n, f.L.model, f.L.facing, I18N.lang].join('\n');
+  const f=selectedFigure(); which=KARADA_UI.lib, D=POSE_LIBS[which]; $('fig-karada').hidden=!D;
+  for (const k of ['karada', 'booca']){ $(`fig-${k}-open`).setAttribute('aria-expanded', String(which===k)); $(`fig-${k}-open`).classList.toggle('on', which===k); }
+  if (!D || !f) return;
+  const cat=$('fig-karada-cat').value, opts='<option value="">'+escHtml(t('すべてのポーズ'))+'</option>'+D.cats.map(([v, l])=>`<option value="${v}">${escHtml(t(l))}</option>`).join('');
+  if (KARADA_UI.lang!==I18N.lang+which){ KARADA_UI.lang=I18N.lang+which; $('fig-karada-cat').innerHTML=opts; $('fig-karada-cat').value=D.cats.some(c=>c[0]===cat) ? cat : ''; }
+  if (!globalThis[D.global]) $('fig-karada-n').textContent=t('読み込んでいます…');
+  const lib=await loadPoseLib(which); if (KARADA_UI.lib!==which) return;
+  if (!lib){ $('fig-karada-n').textContent=t('ポーズの一覧（{f}）を読めません。このアプリのファイルと同じフォルダに置いてください').replace('{f}', D.file); return; }
+  const q=$('fig-karada-q').value, key=[which, q, $('fig-karada-cat').value, KARADA_UI.n, f.L.model, f.L.facing, I18N.lang].join('\n');
   if (key===KARADA_UI.key) return; KARADA_UI.key=key;
   const found=searchKaradaPoses(lib.poses, q, $('fig-karada-cat').value), list=found.slice(0, KARADA_UI.n), box=$('fig-karada-shelf'), top=box.scrollTop;
-  $('fig-karada-n').innerHTML=escHtml(t('{n}件').replace('{n}', found.length))+` · <a href="${escHtml(lib.source)}" target="_blank" rel="noopener noreferrer">${escHtml(lib.title)}</a> (${escHtml(lib.author)} / ${escHtml(lib.license)})`;
+  $('fig-karada-n').innerHTML=escHtml(t('{n}件').replace('{n}', found.length))+` · <a href="${escHtml(lib.source)}" target="_blank" rel="noopener noreferrer">${escHtml(lib.title)}</a> (${escHtml(lib.author)} / ${lib.licenseUrl ? `<a href="${escHtml(lib.licenseUrl)}" target="_blank" rel="noopener noreferrer">${escHtml(lib.license)}</a>` : escHtml(lib.license)})`
+    +(lib.credit ? '<br>'+escHtml(t('出典の表示：')+' '+lib.credit)+'<br>'+escHtml(t('選んだ瞬間を、Komacut の人形に合わせて変換しています')) : '');
   box.innerHTML=list.map(r=>`<button type="button" data-karada="${escHtml(r[0])}" title="${escHtml(karadaName(r))}"><canvas aria-hidden="true"></canvas><span>${escHtml(karadaName(r))}</span></button>`).join('')+(found.length>list.length ? `<button type="button" data-karada-more>${escHtml(t('もっと見る'))}</button>` : '');
   box.scrollTop=KARADA_UI.n>KARADA_PAGE ? top : 0;
   const cvs=[...box.querySelectorAll('canvas')];
   for (let i=0;i<cvs.length;i+=6){   // 見本は少しずつ描く（入力を止めない）
     if (KARADA_UI.key!==key) return;
-    cvs.slice(i, i+6).forEach((cv, k)=>{ const r=list[i+k], p=readPoseFile(karadaLibraryFrame(r)); if (p.ok) figureShelfThumb(cv, { ...p.pose, yaw:r[4] }, f.L); });
+    cvs.slice(i, i+6).forEach((cv, k)=>{ const r=list[i+k], p=D.poses(r); if (p) figureShelfThumb(cv, { ...p[0], yaw:r[4], ...(p[1] ? { mate:p[1] } : {}) }, f.L); });
     await new Promise(r=>requestAnimationFrame(r));
   }
 }
-$('fig-karada-open').onclick=()=>{ KARADA_UI.on=!KARADA_UI.on; syncKaradaShelf(); if (KARADA_UI.on) $('fig-karada-q').focus({ preventScroll:true }); };
+for (const k of ['karada', 'booca']) $(`fig-${k}-open`).onclick=()=>{ KARADA_UI.lib=KARADA_UI.lib===k ? '' : k; KARADA_UI.n=KARADA_PAGE; syncKaradaShelf(); if (KARADA_UI.lib) $('fig-karada-q').focus({ preventScroll:true }); };
 $('fig-karada-q').oninput=$('fig-karada-cat').onchange=()=>{ KARADA_UI.n=KARADA_PAGE; syncKaradaShelf(); };
 $('fig-karada-shelf').addEventListener('click', e=>{
   if (e.target.closest('[data-karada-more]')){ KARADA_UI.n+=KARADA_PAGE; syncKaradaShelf(); return; }
   const b=e.target.closest('[data-karada]'), f=selectedFigure(); if (!b || !f) return;
-  figCall({ action:'set', layerId:f.L.id, karadaPose:b.dataset.karada, karadaView:$('fig-karada-view').checked });
+  figCall({ action:'set', layerId:f.L.id, [KARADA_UI.lib==='booca' ? 'boocaPose' : 'karadaPose']:b.dataset.karada, karadaView:$('fig-karada-view').checked });
 });
+// 組（からんだ2体の前後を正しく描く）。相手は、同じコマの組になっていない人形のうち、いちばん手前
+const figPairCandidate=f=>(f.p.layers||[]).filter(x=>x!==f.L && x.kind==='figure' && x.visible!==false && !figurePartner(f.p.layers, x)).pop();
+function syncFigurePair(f){
+  const M=figurePartner(f.p.layers, f.L), ok=!!M || !!figPairCandidate(f);
+  $('fig-pair-box').hidden=!ok; $('fig-pair').textContent=t(['もう1体と組にする','組を外す'][M?1:0]); $('fig-pair').classList.toggle('on', !!M);
+  if (!M) FIGUI.solo=false;
+  for (const id of ['fig-solo','fig-near','fig-far']) $(id).hidden=!M;
+  $('fig-solo').classList.toggle('on', FIGUI.solo); $('fig-solo').setAttribute('aria-pressed', String(FIGUI.solo));
+}
+$('fig-pair').onclick=()=>{ const f=selectedFigure(); if(!f) return; const M=figurePartner(f.p.layers, f.L) ? null : figPairCandidate(f); figCall({ action:'set', layerId:f.L.id, pairWith:M ? M.id : null }); };
+$('fig-solo').onclick=()=>{ FIGUI.solo=!FIGUI.solo; syncFigurePalette(); };
+for (const [id, d] of [['fig-near', -.1], ['fig-far', .1]]) $(id).onclick=()=>{ const f=selectedFigure(), box=f && figureBoxOf(f.pi); if (box) figCall({ action:'set', layerId:f.L.id, pose:{ root:figurePairShift(f.L, box, 0, 0, d).root } }); };
 $('fig-pack-del').onclick=async ()=>{ const r=await KomaAPI.call('figure', { action:'packs', op:'remove', packId:FIGUI.group }); if (r.ok===false) msg('⚠ '+em(r.error)); syncFigurePalette(); };
 $('fig-packs').addEventListener('click', e=>{ const b=e.target.closest('[data-fig-pack]'); if (b){ FIGUI.group=b.dataset.figPack; syncFigurePalette(); } });
 document.querySelectorAll('[data-fig-group]').forEach(b=>b.addEventListener('click', ()=>{ FIGUI.group=b.dataset.figGroup; syncFigurePalette(); }));
@@ -16530,12 +16894,19 @@ for (const [box, key] of [['fig-marks','marks'],['fig-props','props'],['fig-part
     figCall({ action:'set', layerId:f.L.id, [key]: cur.includes(v) ? cur.filter(x=>x!==v) : [...cur, v] });
   });
 }
+// なびき：付ける物の入り切りと、波の形（番号を進める）
+$('fig-sway').addEventListener('click', e=>{
+  const b=e.target.closest('[data-fig-sway]'), f=selectedFigure(); if(!b || !f) return;
+  const cur=f.L.sway ? f.L.sway.items : [], v=b.dataset.figSway;
+  figCall({ action:'set', layerId:f.L.id, sway:{ items:cur.includes(v) ? cur.filter(x=>x!==v) : [...cur, v] } });
+});
+$('fig-sway-shape').onclick=()=>{ const f=selectedFigure(); if(f && f.L.sway) figCall({ action:'set', layerId:f.L.id, sway:{ shape:(f.L.sway.shape+1)%(RANGES.swayShape.max+1) } }); };
 // スライダー：連続操作なので直接書き換える。大きさは床の位置を保って拡大縮小する
 function bindFigureSlider(id, unit, apply, fmt){
   const el=$(id);
   el.oninput=()=>{
     const f=selectedFigure(); if(!f) return;
-    apply(f, +el.value); $(id+'-v').textContent=fmt(+el.value);
+    apply(f, +el.value); { const M=figurePartner(f.p.layers, f.L); if (M) Object.assign(M, figurePairFollow(f.L, M)); } $(id+'-v').textContent=fmt(+el.value);
     render();
   };
   el.addEventListener('change', ()=>{ if (selectedFigure()) drawLayers(); });
@@ -16545,6 +16916,7 @@ bindFigureSlider('fig-scale', '%', (f,v)=>{ const box=figureBoxOf(f.pi); if(!box
   Object.assign(f.L, figureKeepFeet(f.L, { ...f.L, scale:v }, box), { scale:v }); }, v=>v+'%');
 // 縦軸の回転＝カメラの向き（Pose JSON の camera.yaw）。角度の名前（preset）は外す
 bindFigureSlider('fig-spin', '°', (f,v)=>{ const { preset, ...c }=f.L.pose.camera; f.L.pose={ ...f.L.pose, camera:{ ...c, yaw:v>180 ? v-360 : v } }; }, v=>v+'°');
+for (const [k, unit] of [['power','%'],['dir','°'],['rise','°']]) bindFigureSlider('fig-sway-'+k, unit, (f,v)=>{ if (f.L.sway) f.L.sway={ ...f.L.sway, [k]:v }; }, v=>v+unit);
 /* =========================================================================
    ポーズ編集（PR6・GUI専用。ロジックは core の poseRotate / poseEuler / figure3dPartAt など）
    ・開いたときの層を複製して draft を編集する。完了で figure set を1回だけ呼ぶ（undo 1段）。
@@ -16569,6 +16941,8 @@ function figeditPreview(){
   const E = { ...d, x:0, y:0, scale:FIGEDIT.fit }, g = figureGroundedOffset(E, FIGEDIT.box);
   return { ...E, y:g.y };
 }
+// 組の相手（一緒に描いて、当たり方を見ながら直せるように）
+function figeditMate(){ const ls = state.panels[FIGEDIT.pi]?.layers || []; return figureShownPartner(ls, ls.find(x => x.id === FIGEDIT.layerId)); }
 function figeditQRot(q, v){
   const [x, y, z, w] = q, tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]);
   return [v[0] + w * tx + (y * tz - z * ty), v[1] + w * ty + (z * tx - x * tz), v[2] + w * tz + (x * ty - y * tx)];
@@ -16683,7 +17057,8 @@ function figeditRender(){
   ctx.beginPath(); ctx.moveTo(box.x, box.y + box.h * .96); ctx.lineTo(box.x + box.w, box.y + box.h * .96); ctx.stroke(); ctx.restore();
   ctx.save();
   ctx.translate(FIGEDIT.view.panX, FIGEDIT.view.panY); ctx.scale(FIGEDIT.view.zoom, FIGEDIT.view.zoom);
-  drawFigure(ctx, E, box, { ink:FIG_COLORS.ink, paper:FIG_COLORS.paper, accent:FIG_COLORS.accent });
+  { const mate = figeditMate(), col = { ink:FIG_COLORS.ink, paper:FIG_COLORS.paper, accent:FIG_COLORS.accent };
+    if (mate) drawFigurePair(ctx, { ...mate, ...figurePairFollow(E, mate) }, E, box, col); else drawFigure(ctx, E, box, col); }
   if (FIGEDIT.mode === 'detailed') figeditDrawOverlay(ctx, E, box);
   ctx.restore();
   if (FIGEDIT.mode === 'easy') figeditDrawEasyHandles(ctx, E);
@@ -16898,6 +17273,7 @@ function figeditApplyShelf(id){
   figeditPush();
   const F = figureFromPose(id, FIGEDIT.draft);
   delete F.propHands; F.preset = id;
+  if (figeditMate()) F.pose = figurePairKeepStand(FIGEDIT.draft, F);   // 組なら、立っている場所と体の向きを保つ
   FIGEDIT.draft = F;
   if (FIGEDIT.limit){ const r = poseLimit(FIGEDIT.draft.pose); FIGEDIT.draft.pose = r.pose; }
   figeditSyncAll(); figeditSchedule();
@@ -18089,7 +18465,8 @@ function movingPageData(){
       // 人形は形のデータのまま入れ、HTML の中でその場で描く（コマ撮りがあればループで動く。位置は書き出したときのコマが基準＝ページに止まる）
       const b=bbox(poly), box={ x:b.x, y:b.y, w:b.w, h:b.h };
       panelFloors(p, L, false).forEach(F=>items.push({ k:'floor', L:structuredClone(F), box, clip:i }));
-      items.push({ k:'fig', L:structuredClone(L), box, clip:clipped ? i : -1 });
+      const M=figureShownPartner(p.layers, L);
+      if (!M || p.layers.indexOf(M)<j) items.push({ k:'fig', L:structuredClone(L), ...(M ? { M:structuredClone(M) } : {}), box, clip:clipped ? i : -1 });
     } else if (L.kind==='image'){
       const a=L.src && animCache.get(L.src);
       if (!a){ img(c=>drawPanelLayer(c, p, j, poly), clipped ? i : -1, -1, L.blend); return; }
@@ -18152,7 +18529,7 @@ function movingRender(ctx, D, Q, ms){
     if (it.k==='paper'){ ctx.fillStyle=D.paper; ctx.fillRect(0,0,pg.W,pg.H); }
     else if (it.k==='tone') drawBg(ctx, own, it.tone, it.op, it.mode);
     else if (it.k==='frame') strokeFrame(ctx, own, pg.ids[it.p], pg.styles ? pg.styles[it.p] : 'straight', D.paper);
-    else if (it.k==='fig'){ const L=figureAt(it.L, now); if (L.visible!==false) drawFigure(ctx, L, it.box, { ink:D.ink, paper:D.paper, accent:FIG_COLORS.accent }); }
+    else if (it.k==='fig'){ const L=figureAt(it.L, now); const col={ ink:D.ink, paper:D.paper, accent:FIG_COLORS.accent }; if (it.M) drawFigurePair(ctx, figureAt(it.M, now), L, it.box, col); else if (L.visible!==false) drawFigure(ctx, L, it.box, col); }
     else if (it.k==='floor') drawFigureFloor(ctx, figureAt(it.L, now), it.box);
     else if (it.k==='anim'){
       const total=it.frames.reduce((a, f)=>a+f.dur, 0); let t=total ? ((now % total)+total) % total : 0, n=0;
@@ -18177,7 +18554,7 @@ function movingRender(ctx, D, Q, ms){
 }
 // HTML の中で使う、画面側の関数（コマの角丸・枠線の線種・トーン・人形・1枚を描く処理）。core は丸ごと入れる
 const MOVING_HELPERS = [pathPoly, polyPoints, _polyKey, _styled, strokeStyledPolys, frameOpts, _frameShape, traceCmds, paintFrameOps, pathPanel, strokeFrame, drawBg,
-  drawFigureParts, drawFigure3d, figure3dGl, figure3dGlMesh, figure3dShaded, figureLookImage, drawFigure, drawFigureFloor, movingRender];
+  drawFigureParts, drawFigure3d, figure3dGl, figure3dGlMesh, figure3dShaded, figureLookImage, figureWide, drawFigurePair, drawFigure, drawFigureFloor, movingRender];
 function movingCoreSource(){
   for (const sc of document.scripts){
     const t=sc.textContent||'', i=t.indexOf('ここから src/core.mjs の内容'), e=t.indexOf('/* ====== core ここまで ====== */');
@@ -22039,21 +22416,23 @@ const KomaAPI = (()=>{
   const objById   = id => state.objects.findIndex(o=>o.id===id);
 
   /* ポーズパック（figure の packs。docs/workflow/design.md §3 ②）。一覧・読む・外す。作品と一緒に保存し、undo は1段 */
-  // Karada Pose のポーズの一覧（karada-poses.js）。さがす（poses）と、1件を人形の形にする
-  const karadaLib = async ()=> await loadKaradaPoses() || err('POSE_LIBRARY_NOT_FOUND','ポーズの一覧（karada-poses.js）を読めません','studio.html と同じフォルダに karada-poses.js を置いてください');
+  // ほかの道具のポーズの一覧（POSE_LIBS）。さがす（poses）と、1件を人数ぶんの姿勢にする
+  const poseLib = async k=> await loadPoseLib(k) || err('POSE_LIBRARY_NOT_FOUND',`ポーズの一覧（${POSE_LIBS[k].file}）を読めません`,`studio.html と同じフォルダに ${POSE_LIBS[k].file} を置いてください`);
   const figurePoses = async a=>{
-    const { query='', category='', limit=20 } = a;
+    const { query='', category='', limit=20, library='karada' } = a;
+    if (!V.figure.choices.library.oneOf.includes(library)) return badChoice('figure','library',library);
     if (typeof query!=='string' || query.length>200) return err('BAD_ARG','query は200字までの文字です','例: "スマッシュ"・"sitting chair"');
-    if (category!=='' && !KARADA_CATS.some(c=>c[0]===category)) return err('BAD_ARG',`不明な分類: ${category}`, `${KARADA_CATS.map(c=>c[0]).join(' / ')} のどれかです`);
+    const cats=POSE_LIBS[library].cats.map(c=>c[0]);
+    if (category!=='' && !cats.includes(category)) return err('BAD_ARG',`不明な分類: ${category}`, `${library} は ${cats.join(' / ')} のどれかです`);
     if (!Number.isInteger(limit) || limit<1 || limit>100) return err('BAD_ARG','limit は1〜100の整数です','');
-    const lib=await karadaLib(); if (lib.ok===false) return lib;
+    const lib=await poseLib(library); if (lib.ok===false) return lib;
     const found=searchKaradaPoses(lib.poses, query, category);
-    return ok({ total:found.length, poses:found.slice(0, limit).map(r=>({ id:r[0], name:r[1], nameEn:r[2], category:r[3], yaw:r[4] })), title:lib.title, author:lib.author, source:lib.source, license:lib.license });
+    return ok({ library, total:found.length, poses:found.slice(0, limit).map(r=>({ id:r[0], name:r[1], nameEn:r[2], category:r[3], yaw:r[4], ...(library==='booca' ? { people:r[6].length } : {}) })), title:lib.title, author:lib.author, source:lib.source, license:lib.license, ...(lib.credit ? { credit:lib.credit } : {}) });
   };
-  const karadaPoseById = async id=>{
-    const lib=await karadaLib(); if (lib.ok===false) return lib;
-    const row=lib.poses.find(r=>r[0]===id), r=row && readPoseFile(karadaLibraryFrame(row));
-    return r && r.ok ? { pose:r.pose, yaw:row[4] } : err('POSE_NOT_FOUND','そのポーズは一覧にありません','figure {action:"poses", query} で id を確かめてください');
+  const libPoseById = async (k, id)=>{
+    const lib=await poseLib(k); if (lib.ok===false) return lib;
+    const row=lib.poses.find(r=>r[0]===id), poses=row && POSE_LIBS[k].poses(row);
+    return poses ? { poses, yaw:row[4], credit:lib.credit||'' } : err('POSE_NOT_FOUND','そのポーズは一覧にありません',`figure {action:"poses", library:"${k}", query} で id を確かめてください`);
   };
   const figurePacks = a=>{
     const L=POSE_PACK_LIMITS, op=a.op===undefined ? 'list' : a.op, packs=state.posePacks;
@@ -23078,10 +23457,13 @@ const KomaAPI = (()=>{
       destructive:true, destructiveIf:[ { action:['delete'] } ],
       args:{ action:oneOf(['add','set','delete','packs','poses','poseFile'],'（必須）'),
              query:'string（poses用。Karada Pose（hanageruge さん作・CC0）のポーズの一覧から、名前と言葉でさがす。日本語か英語。空白で区切るとすべて含むもの。返る poses の id を karadaPose に渡す）',
-             category:`'${KARADA_CATS.map(c=>c[0]).join("'|'")}'（poses用。分類で絞る）`,
+             library:oneOf(['karada','booca'],'（poses用。既定 karada。booca は Booca All Sports の動きから選んだ瞬間（CC BY 4.0）で、people:2 は2人が組んだポーズ。返る id を boocaPose に渡す）'),
+             category:`${Object.entries(POSE_LIBS).map(([k, d])=>`${k}：'${d.cats.map(c=>c[0]).join("'|'")}'`).join('／')}（poses用。分類で絞る）`,
              limit:'1〜100（poses用。既定20。total に全部の件数）',
              karadaPose:'string（add・set用。poses が返した id。全身に当たり preset は custom。add は見本の向き（yaw）のカメラで置き、set はカメラを保つ）',
-             karadaView:'boolean（karadaPose用。見本の向きにするか。既定は add が true・set が false）',
+             boocaPose:'string（add・set用。poses {library:"booca"} が返した id。people:1 は karadaPose と同じ。people:2 は2体を組で置く：add は2体を足し、set は layerId の人形を1人目にして、組の相手（いなければ新しく足す）を2人目にする。相手の id は partnerLayerId で返す。作品やサイトでの出典の表示は credit）',
+             pairWith:'string|null（set用。同じコマのもう1体の layerId。2体を組にすると、からんだ腕や体の前後を奥行きで正しく描き、位置・大きさ・カメラ・左右反転・透明度・はみ出しがそろって変わる。2体の間の位置は pose.root で変える。見た目はなるべく保つ。null で組を外す）',
+             karadaView:'boolean（karadaPose・boocaPose用。見本の向きにするか。既定は add が true・set が false）',
              op:"'list'|'add'|'remove'（packs用。既定 list）",
              pack:`{format:'${POSE_PACK_FORMAT}', version:1, title, author?, source?（http(s) の URL。開くだけ）, license, credit?（表示の文）, poses:[{id, name, names?:{言語:名前}, tags?, pose:Pose JSON}]}（packs add用。JSON の文字でもよい。読めないポーズは飛ばして skipped で数を返す。上限 ${POSE_PACK_LIMITS.packs} パック・合計 ${POSE_PACK_LIMITS.poses} ポーズ・1パック ${POSE_PACK_LIMITS.bytes/1024}KiB）`,
              packId:'string（packs remove用。packs が返す。外しても、当てた人形のポーズは残る）',
@@ -23103,6 +23485,7 @@ const KomaAPI = (()=>{
              missing:`[${FIG_PARTS.map(x=>`'${x[0]}'`).join('|')}]（外す部位。左右は人形から見た左右）`,
              chair:'boolean（椅子の目安を描く）', floor:"'on'|'screen'|'off'（床のグリッドと地平線。人形のカメラで足元の平面を写す。screen は画面だけで書き出さない。コマで最初に描く人形の前に描く。カメラが床より下ならグリッドは出ない）", 
              propAngles:`{${Object.keys(FIG_PROP_ANGLES).join('|')}: {v, h, twist}}（持ち物の向き・度。持つ手（盾は前腕）が基準。v=上下（前腕の面の中で回す。正で反時計回り。剣は前腕に対する角度で既定 ${FIG_SWORD_ANGLE_DEFAULT}、ほかは元の向きから回す角度）、h=左右（手前・奥へ倒す。±90 で真横）、twist=軸まわりのひねり。渡した持ち物の渡した値だけ変わり、null で既定に戻す。棚のポーズを選び直すとそのポーズの値に戻る）`,
+             sway:`{items:[${FIG_SWAY.map(x=>`'${x[0]}'`).join('|')}], power, dir, rise, shape}|null（なびく物。tail＝ポニーテール・cape＝マント。power＝風の強さ ${rangeText('swayPower')}（0 は風なし。既定 ${RANGES.swayPower.def}）、dir＝風の向き（度 ${rangeText('swayDir')}。0＝人形の後ろへ・90＝人形の左へ・-90＝右へ・180＝前へ。カメラを回しても人形に対する向きは同じ）、rise＝吹き上げ（度 ${rangeText('swayRise')}。落ちる場面は 60〜90）、shape＝波の形の番号 ${rangeText('swayShape')}。走るなら dir:0。渡した値だけ変わり、items:[] か null で消す。コマ撮りでは波も動く）`,
              opacity:'number 0〜100', visible:'boolean', clip:'boolean（false でコマからはみ出して描く）',
              motion:`{keys:[姿勢…], smooth:boolean, step:number}|null（コマ撮り。姿勢は上の preset・pose・x・y・scale・marks など（id・visible・clip・motion は入れない）。各1枚は渡した項目だけ今の人形から変わる。${FIG_MOTION_MAX}枚まで。2枚以上で、1枚 step ミリ秒（${rangeText('figMotionStep')}。既定 ${RANGES.figMotionStep.def}）ずつ動き、最後から最初へ戻って繰り返す。smooth（既定 true）は記録の間を補う（骨は球面の補間・カメラは近い向きへ回る）。画面では止まっていて、export の gif・webm で動く。null で消す）` },
       run: async a=>{
@@ -23111,8 +23494,10 @@ const KomaAPI = (()=>{
         if (!V.figure.choices.action.oneOf.includes(act)) return badChoice('figure','action',act);
         if (act==='packs') return figurePacks(a);
         if (act==='poses') return figurePoses(a);
-        const { action, panelId, layerId, mirrorPose, ik, packPose, karadaPose, karadaView, ...fields } = a;
-        let credit='';
+        const { action, panelId, layerId, mirrorPose, ik, packPose, karadaPose, boocaPose, pairWith, karadaView, ...fields } = a;
+        let credit='', mate=null;
+        if (fields.pair!==undefined) return err('BAD_FIGURE','pair は直接は渡せません','2体を組にするときは pairWith に相手の layerId を渡してください（null で外す）');
+        if (pairWith!==undefined && (act!=='set' || boocaPose!==undefined || !(pairWith===null || typeof pairWith==='string' && pairWith))) return err('BAD_FIGURE','pairWith は set で使い、相手の layerId か null です','boocaPose と一緒には渡せません');
         if (packPose!==undefined){
           const k=state.posePacks.find(x=>x.id===(packPose||{}).packId), q=k && k.poses.find(x=>x.id===packPose.poseId);
           if (!q) return err('POSE_NOT_FOUND','ポーズパックのポーズが見つかりません','figure {action:"packs"} で packId と poseId を確かめてください');
@@ -23120,12 +23505,17 @@ const KomaAPI = (()=>{
           fields.pose={ bones:Object.fromEntries(FIG3D_BONES.map(([b])=>[b, q.pose.bones[b]||null])), root:q.pose.root };
           credit=posePackCredit(k);
         }
-        if (karadaPose!==undefined && act!=='delete' && act!=='poseFile'){
-          if (['pose','preset'].some(k=>fields[k]!==undefined) || packPose!==undefined) return err('BAD_FIGURE','karadaPose は pose・preset・packPose と一緒に渡せません','向きや一部の骨は、当てたあとに set の pose で変えられます');
+        const libKey=karadaPose!==undefined ? 'karada' : boocaPose!==undefined ? 'booca' : '';
+        if (libKey && act!=='delete' && act!=='poseFile'){
+          if (['pose','preset'].some(k=>fields[k]!==undefined) || packPose!==undefined || (karadaPose!==undefined && boocaPose!==undefined)) return err('BAD_FIGURE',`${libKey}Pose は pose・preset・packPose などほかのポーズと一緒に渡せません`,'向きや一部の骨は、当てたあとに set の pose で変えられます');
           if (karadaView!==undefined && typeof karadaView!=='boolean') return err('BAD_FIGURE','karadaView は真偽値です','true で見本の向きにします');
-          const r=await karadaPoseById(karadaPose); if (r.ok===false) return r;
-          fields.pose={ ...r.pose, ...((karadaView ?? act==='add') ? { camera:{ yaw:r.yaw } } : {}) };
+          const r=await libPoseById(libKey, karadaPose ?? boocaPose); if (r.ok===false) return r;
+          fields.pose={ ...r.poses[0], ...((karadaView ?? act==='add') ? { camera:{ yaw:r.yaw } } : {}) };
+          credit=r.credit; mate=r.poses[1] || null;
+          if (mate && (mirrorPose!==undefined || ik!==undefined)) return err('BAD_FIGURE','2人のポーズは mirrorPose・ik と一緒に渡せません','左右反転は facing で2人まとめて変えられます');
         }
+        // 2人目の層：1人目と同じ置き場所・表示で、もう一方の人形にする
+        const mateLayer = (L, M)=>{ const N=M ? structuredClone(M) : figureFromPose('stand', { model:otherBody(L.model), mode:L.mode, face:L.face, hair:L.hair, jointLines:L.jointLines }); N.pair=L.pair; N.preset='custom'; N.chair=false; N.pose={ ...N.pose, ...structuredClone(mate) }; return Object.assign(N, figurePairFollow(L, N)); };
         if (mirrorPose!==undefined && typeof mirrorPose!=='boolean') return err('BAD_FIGURE','mirrorPose は真偽値です','true でポーズ全体を左右反転します（層の facing とは別）');
         const IK_KEYS = ['hips', 'leftHand', 'rightHand', 'leftFoot', 'rightFoot', 'leftElbow', 'rightElbow', 'leftKnee', 'rightKnee', 'leftElbowPole', 'rightElbowPole', 'leftKneePole', 'rightKneePole', 'lookAt'];
         if (ik!==undefined){
@@ -23153,12 +23543,19 @@ const KomaAPI = (()=>{
           if (fields.x===undefined) L.x=g.x;
           if (fields.y===undefined) L.y=g.y;
           L.id=uid('l');
+          let M=null;
+          if (mate){
+            if (!layerRoom([...p.layers, L],'figure').ok) return err('TOO_MANY_LAYERS','2人を置く空きがありません','層を減らしてください');
+            L.pair=uid('g'); M=mateLayer(L); M.id=uid('l');
+            const o=figurePairOffset(L, M, box, fields.scale===undefined); L.scale=o.scale; if (fields.x===undefined) L.x=o.x; if (fields.y===undefined) L.y=o.y;
+            Object.assign(M, figurePairFollow(L, M));
+          }
           pushUndo();   // 検証を終えてから1段だけ積む
           // 吹き出し（据え置きの object 層）より奥に入れる
           let at=p.layers.length; while(at>0 && p.layers[at-1].kind==='object') at--;
-          p.layers.splice(at, 0, L);
+          p.layers.splice(at, 0, ...(M ? [M, L] : [L]));
           refreshAll();
-          return ok({ layerId:L.id, panelId:p.id, preset:L.preset, x:L.x, y:L.y, scale:L.scale, ...(credit ? { credit } : {}), ...(r.warnings.length ? { warnings:r.warnings } : {}) });
+          return ok({ layerId:L.id, ...(M ? { partnerLayerId:M.id } : {}), panelId:p.id, preset:L.preset, x:L.x, y:L.y, scale:L.scale, ...(credit ? { credit } : {}), ...(r.warnings.length ? { warnings:r.warnings } : {}) });
         }
         // set・delete：いまのページのコマから層を探す（panelId があればそのコマだけ）
         let pi=-1, idx=-1;
@@ -23173,8 +23570,10 @@ const KomaAPI = (()=>{
         const p=state.panels[pi], L=idx>=0 ? p.layers[idx] : null;
         if (!L || L.kind!=='figure') return err('LAYER_NOT_FOUND',`人形の層が見つかりません: ${layerId}`,'state detail:true の layers（kind:"figure"）で id を確認してください');
         if (act==='poseFile') return ok({ layerId, panelId:p.id, poseFile:karadaFrame(L.pose, L.facing) });
+        const box=bbox(panelShape(pi)), partner=figurePartner(p.layers, L), put=(X, N)=>{ for (const k of Object.keys(X)) if (!(k in N)) delete X[k]; Object.assign(X, N); };
         if (act==='delete'){
           pushUndo();
+          if (partner) put(partner, figurePairLeave(partner, box));   // 残る1体は、見えている位置のまま
           p.layers.splice(idx,1);
           if (state.selLayer===L.id) state.selLayer=defaultSelLayer(p);
           refreshAll();
@@ -23182,19 +23581,42 @@ const KomaAPI = (()=>{
         }
         if (fields.id!==undefined) return err('BAD_FIGURE','層のIDは変えられません','');
         const r=normalizeFigure(fields, L); if(!r.ok) return err(r.code, r.message, r.hint);
-        const next=r.layer;
-        if (mirrorPose===true){ next.pose=poseMirror(next.pose); next.preset='custom'; }
+        const next=r.layer; let mateNext=null;
+        // 組の1体に棚などの全身のポーズを当てたら、立っている場所と体の向きは保つ
+        if (partner && !mate && (fields.preset!==undefined || packPose!==undefined || libKey || fields.pose?.format===KARADA_POSE_FORMAT)) next.pose=figurePairKeepStand(L, next);
+        if (mirrorPose===true){ next.pose=poseMirror(next.pose); next.preset='custom'; if (next.sway && fields.sway===undefined) next.sway.dir=-next.sway.dir||0; }
         applyIK(next);
         // 大きさ・カメラ・棚のポーズ・人形を変えたときは、床の位置を保つ。x・y を渡したらその値
         if (fields.x===undefined && fields.y===undefined && ['preset','pose','model','scale'].some(k=>fields[k]!==undefined))
-          Object.assign(next, figureKeepFeet(L, next, bbox(panelShape(pi))));
-        if (JSON.stringify(figureFields(next))===JSON.stringify(figureFields(L)))
+          Object.assign(next, figureKeepFeet(L, next, box));
+        if (mate){
+          if (!partner){ if (!layerRoom(p.layers,'figure').ok) return err('TOO_MANY_LAYERS','2人目を置く空きがありません','層を減らしてください'); const V0=figurePlacement(next, box); next.pair=uid('g'); next.scale=clampRange('figScale', next.scale*V0.k/figurePlacement(next, box).k); if (fields.x===undefined && fields.y===undefined) Object.assign(next, figureKeepFeet(L, { ...next, y:L.y }, box)); }
+          mateNext=mateLayer(next, partner);
+          // 2体がコマからはみ出すなら、収まる大きさと位置に置き直す（大きさや位置を渡したときは、そのまま）
+          if (['x','y','scale'].every(k=>fields[k]===undefined) && next.clip!==false){
+            const u=[next, mateNext].map(N=>figureBounds(N, box));
+            if (Math.min(...u.map(b=>b.x))<box.x || Math.max(...u.map(b=>b.x+b.w))>box.x+box.w || Math.min(...u.map(b=>b.y))<box.y){ Object.assign(next, figurePairOffset(next, mateNext, box)); Object.assign(mateNext, figurePairFollow(next, mateNext)); }
+          }
+        } else if (pairWith===null){
+          if (partner){ Object.assign(next, figurePairLeave(next, box)); mateNext=figurePairLeave({ ...partner, ...figurePairFollow(next, partner) }, box); } delete next.pair;
+        } else if (pairWith!==undefined){
+          const M=p.layers.find(x=>x.id===pairWith && x.kind==='figure' && x!==L);
+          if (!M) return err('LAYER_NOT_FOUND',`同じコマに人形が見つかりません: ${pairWith}`,'組にできるのは、同じコマのもう1体の人形です');
+          if (M!==partner && (partner || figurePartner(p.layers, M))) return err('BAD_FIGURE','どちらかの人形は、もうほかの人形と組になっています','先に pairWith:null で外してください');
+          if (M!==partner){ const j=figurePairJoin(next, M, box, uid('g'), p.layers.indexOf(M)>idx); put(next, j.a); mateNext=j.b; }
+          else mateNext={ ...partner, ...figurePairFollow(next, partner) };
+        } else if (partner) mateNext={ ...partner, ...figurePairFollow(next, partner) };
+        const mateLayerNow=mateNext && (partner || p.layers.find(x=>x.id===mateNext.id) || null);
+        const mateSame=!mateNext || mateLayerNow && JSON.stringify(figureFields(mateNext))===JSON.stringify(figureFields(mateLayerNow));
+        if (mateSame && JSON.stringify(figureFields(next))===JSON.stringify(figureFields(L)))
           return ok({ layerId, panelId:p.id, unchanged:true });   // 同じ値なら何も積まない（冪等）
         pushUndo();
-        for (const k of Object.keys(L)) if (!(k in next)) delete L[k];
-        Object.assign(L, next);
+        put(L, next);
+        if (mateNext && mateLayerNow) put(mateLayerNow, mateNext);
+        else if (mateNext){ mateNext.id=uid('l'); p.layers.splice(idx, 0, mateNext); }
+        const nowMate=figurePartner(p.layers, L);
         refreshAll();
-        return ok({ layerId, panelId:p.id, preset:L.preset, x:L.x, y:L.y, scale:L.scale, ...(credit ? { credit } : {}), ...(r.warnings.length ? { warnings:r.warnings } : {}) });
+        return ok({ layerId, ...(nowMate ? { partnerLayerId:nowMate.id } : {}), panelId:p.id, preset:L.preset, x:L.x, y:L.y, scale:L.scale, ...(credit ? { credit } : {}), ...(r.warnings.length ? { warnings:r.warnings } : {}) });
       } },
 
     applyPlan: { doc:'1ページ分の構成をまとめて流し込む（AIが最も少ない往復で組めるコマンド）。action:"plan" は構成AIに構成だけ作らせる（適用しない。GUIの ai-run と同じ設定を使う）。action:"scenario" はストーリー・ページ割り表・描く範囲を書く、action:"layout" は表からページを作る（AI を使わない。読むのは state。目次と行ごとの状態は state {detail:true}）。'

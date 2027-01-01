@@ -32,6 +32,28 @@ karada-poses.js には、hanageruge さんの Karada Pose のポーズの名前�
 います。もとにしたコミットは、ファイルの中に書いてあります。
 
 --------------------------------------------------------------------------
+Pose list from Booca All Sports (booca-poses.js)
+Booca All Sports の動きから選んだポーズの一覧（booca-poses.js）
+--------------------------------------------------------------------------
+
+Motions and muscle data: Booca All Sports, booca.org, CC BY 4.0
+https://github.com/marcohildebrandmh-ops/booca-all-sports
+https://creativecommons.org/licenses/by/4.0/
+
+booca-poses.js is NOT covered by the Apache License of Komacut. It is
+adapted from the motion data of Booca All Sports (Copyright 2026 Booca,
+Inc.) and is provided under CC BY 4.0. Changes: single moments were
+selected from the hand-made motions, converted to the 17-bone Komacut
+figure and given Japanese and English names. The muscle data, the
+figure, the texts and the motions based on motion recordings are not
+included. Booca does not endorse Komacut.
+booca-poses.js は、Komacut の Apache License の対象ではありません。
+Booca All Sports の動きのデータ（CC BY 4.0）をもとにしたもので、同じ
+CC BY 4.0 で配布します。変えた点：手作りの動きから瞬間を選び、Komacut の
+人形の17本の骨に直し、日本語と英語の名前を付けました。筋肉の値・人形・
+文章と、動作の記録をもとにした動きは入っていません。
+
+--------------------------------------------------------------------------
 Vocabulary references for the panel "direction" fields (intent)
 コマの演出意図（intent）の語彙について
 --------------------------------------------------------------------------
