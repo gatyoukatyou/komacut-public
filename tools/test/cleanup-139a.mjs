@@ -50,7 +50,7 @@ console.log('--- G. 複写を戻さない ---');
   check(count(tpl, /bindCanvasStrokes\(/g) === 4, '紙面に重ねた面のポインタ処理は bindCanvasStrokes（定義1＋呼び出し3）', String(count(tpl, /bindCanvasStrokes\(/g)));
   check(count(tpl, /\$\('paint-in-(undo|cancel|ok)'\)\)? *\.onclick *=/g) === 3, '手描きの帯のボタンは1回ずつだけ結び付ける');
   check(!/Math\.max\(b\.w\/iw|Math\.max\(b\.w\/ERASE_UI/.test(tpl) && count(coreSrc, /Math\.max\(bw\/iw, bh\/ih\)/g) === 1, '画像層の倍率の式は core の layerScale だけ');
-  check(count(coreSrc, /redraw it applying ONLY/g) === 1 && count(coreSrc, /CHARREF_KEEP/g) === 4, '描き直しの英文は1か所（3つの組み立ては REDRAW_KEEP・CHARREF_KEEP を使う）', String(count(coreSrc, /CHARREF_KEEP/g)));
+  check(count(coreSrc, /redraw it applying ONLY/g) === 1 && count(coreSrc, /CHARREF_KEEP/g) === 5, '描き直しの英文は1か所（3つの組み立てと人形の下絵は REDRAW_KEEP・CHARREF_KEEP を使う）', String(count(coreSrc, /CHARREF_KEEP/g)));
   check(count(coreSrc, /requestId は1〜\$\{PAINT_REQUEST_ID_MAX\}文字/g) === 1 && count(coreSrc, /points に不正な座標があります/g) === 1, '手描きと消しゴムの共通の検査は1か所');
   check(count(tpl, /同じrequestIdで内容が異なります/g) === 1, '再送の扱いは1か所（replayRecord）');
   check(count(tpl, /if \(bl\.fxStyle && FXSTYLES\[bl\.fxStyle\]\) o\.fx = bl\.fxStyle;/g) === 1, 'applySpec の吹き出しの属性の取り込みは1か所');

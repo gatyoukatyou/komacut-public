@@ -13,7 +13,7 @@
  */
 
 // アプリの版番号。画面ヘッダー・describe・作品の appVersion（1.2.0 から。保存した版）の正本。更新手順は docs/versioning.md
-export const APP_VERSION = '1.9.0';
+export const APP_VERSION = '1.10.0';
 /** 版の番号を比べる（a が新しい 1・同じ 0・古い -1・読めない null）。-beta などの付いた版は、付かない同じ番号より古い */
 export function compareAppVersion(a, b){
   const p = s => { const m = /^(\d+)\.(\d+)\.(\d+)(-.+)?$/.exec(typeof s === 'string' ? s.trim() : ''); return m && [+m[1], +m[2], +m[3], m[4] ? 0 : 1]; };
@@ -109,6 +109,14 @@ export function colorKitFrame(w, h, aspect){
   const [a, b] = aspect ? aspect.split(':').map(Number) : [w, h], wide = w*b >= h*a;
   const W = wide ? w : Math.round(h*a/b), H = wide ? Math.round(w*b/a) : h;
   return { w:W, h:H, content:{ x:Math.floor((W-w)/2), y:Math.floor((H-h)/2), w, h } };
+}
+/* 人形の下絵（画像AIに、ポーズと構図の見本として渡す絵）の縦横比。Google の imageConfig.aspectRatio のうち、公式 SDK の説明に載っている値だけを使う
+   （4:5・4:1 などは、モデルや資料によって載っていない） */
+export const FIGURE_GUIDE_ASPECTS = ['1:1','2:3','3:2','3:4','4:3','9:16','16:9','21:9'];
+/** コマ（w×h）にいちばん近い縦横比 */
+export function figureGuideAspect(w, h){
+  const off = a => { const [x, y] = a.split(':').map(Number); return Math.abs(Math.log(w/h/(x/y))); };
+  return FIGURE_GUIDE_ASPECTS.reduce((m, a) => off(a) < off(m) ? a : m);
 }
 const ckBox = r => !!r && typeof r === 'object' && ['x','y','w','h'].every(k => Number.isFinite(r[k])) && r.w > 0 && r.h > 0;
 /** 札の形の問題。良ければ null */
@@ -2961,6 +2969,8 @@ export function validateSpec(spec){
         problems.push({ code:'BAD_TONE', message:`${where} コマ${k+1}: 不明なトーン ${pl.bg}`, hint:`使えるのは ${tones.join(', ')}` });
       if (pl.style !== undefined && pl.style !== null && typeof pl.style !== 'string')
         problems.push({ code:'BAD_STYLE', message:`${where} コマ${k+1}: style は文字列です`, hint:'そのコマだけの画風です。無ければ作品ぜんぶの画風を使います' });
+      if (pl.figureGuide !== undefined && pl.figureGuide !== null && typeof pl.figureGuide !== 'boolean')
+        problems.push({ code:'BAD_FIGURE_GUIDE', message:`${where} コマ${k+1}: figureGuide は true か false です`, hint:'false で、人形を画像AIの下絵にしません。無ければ下絵にします' });
       { const bad = panelNameProblem(pl.name);
         if (bad) problems.push({ code:'BAD_PANEL_NAME', message:`${where} コマ${k+1}: ${bad}`, hint:`コマの呼び名です（${PANEL_NAME_MAX}文字まで・改行なし）。無ければ「コマ N」で呼びます` }); }
       { const bad = intentShapeProblem(pl.intent);
@@ -3680,13 +3690,26 @@ export function redrawInstructionCombined(characterRefs){
   return s;
 }
 
+/* 人形の下絵。写すのはポーズ・構図・位置だけ。余白の説明は、縦横比をそろえるために足した白い所まで背景を描いてもらうため */
+const REF_ORDINALS = ['FIRST', 'SECOND', 'THIRD', 'FOURTH'];
+export function figureGuideInstruction(index, chars){
+  let s = `the ${REF_ORDINALS[index-1]} attached image is a POSE AND LAYOUT GUIDE made with plain posing mannequins. Match it exactly for: each figure's pose and limb positions, the camera angle, the framing, and the position and size of every figure in the frame. `
+    + 'Use it ONLY for that. Do NOT copy the mannequin itself: no bald head, no bare feet, no blank face, no doll body, and do not trace its lines. Draw the characters described in the text above, with their own face, hair, clothes and shoes. '
+    + 'Blank areas of the guide are empty space, not borders: fill the whole frame edge to edge with the scene';
+  if (chars > 0)
+    s += `. the later attached images (from the ${REF_ORDINALS[index]} onward) are character references: ${CHARREF_KEEP}, in the poses of the guide`;
+  return s;
+}
+
 /* 参照の末尾に足す文を、送る構成に合わせて選ぶ。番号は実際に送る配列に合わせる。
    - 見本あり・描き直し・別画像 → 見本が1枚目、元画像が2枚目、人物参照は3枚目以降
    - 見本と描き直し元が同一画像 → 1枚目が兼用、人物参照は2枚目以降（2枚目は無い）
    - 見本あり・通常生成 → 見本が1枚目、人物参照は2枚目以降
+   - 人形の下絵あり（通常生成だけ）→ 見本があれば見本が1枚目、下絵がその次、人物参照は下絵のあと
    - 見本なし → 従来どおり（人物参照のみ） */
-export function imageRefInstruction({ styleRefIncluded, currentIsStyle, redraw, characterCount }){
+export function imageRefInstruction({ styleRefIncluded, currentIsStyle, redraw, characterCount, guideIndex = 0 }){
   const chars = Math.max(0, characterCount | 0);
+  if (guideIndex > 0) return (styleRefIncluded ? STYLEREF_INSTRUCTION + '. ' : '') + figureGuideInstruction(guideIndex, chars);
   if (redraw){
     if (currentIsStyle) return redrawInstructionCombined(chars);
     return styleRefIncluded ? redrawInstructionStyled(chars) : redrawInstruction(chars);
@@ -3705,22 +3728,29 @@ export function imageRefInstruction({ styleRefIncluded, currentIsStyle, redraw, 
    - 描き直しの元画像（currentSrc）は見本の次
    - MAX_REFS は「実際に送る画像全体」で見る。見本を足すと超えるときは見本を足さず理由を返す
    - 参照を使えない提供元では見本を送らず、理由を返す（黙って無視しない）
+   - 人形の下絵（guideSrc）は見本の次。枚数に数える。送れないとき（参照を使えない提供元・上限超過）は、下絵なしで続けず断る
    戻り値: { ok, refs, styleRefIncluded, hasCurrent, characterCount, notices } または
            { ok:false, error:{code,message,hint}, ... } */
-export function composeImageRefs({ styleSrc, currentSrc, assetSrcs, supportsRefs = true, maxRefs = MAX_REFS }){
-  const notices = [];
+export function composeImageRefs({ styleSrc, currentSrc, assetSrcs, supportsRefs = true, maxRefs = MAX_REFS, guideSrc = null }){
+  const notices = [], guide = (typeof guideSrc === 'string' && guideSrc) ? guideSrc : null;
   const cur = (typeof currentSrc === 'string' && currentSrc) ? currentSrc : null;
   const assets = (Array.isArray(assetSrcs) ? assetSrcs : []).filter(s => typeof s === 'string' && s);
   // 人物参照（元画像と重複するものは除く）
   const chars = [];
   for (const s of assets) if (s !== cur && !chars.includes(s)) chars.push(s);
-  const base = (cur ? [cur] : []).concat(chars);
+  const base = (cur ? [cur] : []).concat(guide ? [guide] : [], chars);
+  const guideOff = 'または、「人形を下絵にする」をオフにすると、下絵なしで作れます';
 
   if (base.length > maxRefs)
     return { ok:false, styleRefIncluded:false, currentIsStyle:false, hasCurrent:!!cur, characterCount:chars.length, refs:[],
-             notices, supportsRefs,
-             error:{ code:'TOO_MANY_REFS', message:`参照できるのは ${maxRefs} 枚までです（元画像と素材で ${base.length} 枚）`,
+             notices, supportsRefs, guideIndex:0,
+             error: guide ? { code:'TOO_MANY_REFS', message:`人形の下絵を足すと、参照できる画像の上限（${maxRefs}枚）を超えます`, hint:'参照する素材を減らしてください。' + guideOff }
+               : { code:'TOO_MANY_REFS', message:`参照できるのは ${maxRefs} 枚までです（元画像と素材で ${base.length} 枚）`,
                      hint:'参照する素材を減らしてください' } };
+
+  if (guide && !supportsRefs)
+    return { ok:false, styleRefIncluded:false, currentIsStyle:false, hasCurrent:!!cur, characterCount:chars.length, refs:[], notices, supportsRefs, guideIndex:0,
+             error:{ code:'FIGURE_GUIDE_UNSUPPORTED', message:'この提供元では、人形を下絵として画像AIに送れません（参照はGoogleのみ）', hint:'画像AIに「Google（Gemini画像）」を選んでください。' + guideOff } };
 
   const style = (typeof styleSrc === 'string' && styleSrc) ? styleSrc : null;
   const sameAsCurrent = !!(style && cur && style === cur);   // 見本と描き直し元が同一画像
@@ -3743,17 +3773,18 @@ export function composeImageRefs({ styleSrc, currentSrc, assetSrcs, supportsRefs
   const refs = [];
   if (styleRefIncluded) refs.push(style);
   for (const s of base) if (!refs.includes(s)) refs.push(s);
-  const characterCount = refs.filter(s => s !== style && s !== cur).length;
+  const characterCount = refs.filter(s => s !== style && s !== cur && s !== guide).length;
   // 参照を使えない提供元に素材の参照が残っていると、そのまま送れない（callImage が明示して止める）
   if (!supportsRefs && refs.length > 0 && !styleRefIncluded)
     notices.push({ code:'REFS_UNSUPPORTED',
       message:'この提供元では参照画像と描き直しを使えません（参照はGoogleのみ）。素材の参照も送れません' });
-  return { ok:true, refs, styleRefIncluded, currentIsStyle, hasCurrent:!!cur, characterCount, notices, supportsRefs };
+  return { ok:true, refs, styleRefIncluded, currentIsStyle, hasCurrent:!!cur, characterCount, notices, supportsRefs, guideIndex:guide ? refs.indexOf(guide) + 1 : 0 };
 }
 
 // refs は data URL（data:image/...;base64,xxx）の配列。不正な形は例外で教える。
 // instruction を渡すと、参照があるときに末尾へ足す文をそれに差し替える（描き直し用）
-export function googleImageBody(prompt, refs, instruction){
+// aspect を渡すと、できる絵の縦横比を指定する（人形の下絵を送るときだけ。省くと本文は今までと同じ）
+export function googleImageBody(prompt, refs, instruction, aspect){
   const list = (Array.isArray(refs) ? refs : []).filter(r => r != null && r !== '');
   const tail = typeof instruction === 'string' && instruction ? instruction : referenceInstruction(list.length);
   const parts = [{ text: list.length ? prompt + joinSuffix([tail]) : String(prompt || '') }];
@@ -3763,7 +3794,7 @@ export function googleImageBody(prompt, refs, instruction){
       throw new Error('参照画像は data:image/...;base64,… の形で渡してください: ' + String(r).slice(0, 40));
     parts.push({ inlineData: { mimeType: m[1] || 'image/png', data: m[2] } });
   }
-  return { contents: [{ role: 'user', parts }] };
+  return { contents: [{ role: 'user', parts }], ...(aspect ? { generationConfig: { imageConfig: { aspectRatio: aspect } } } : {}) };
 }
 
 /* =========================================================================
