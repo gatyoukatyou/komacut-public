@@ -121,7 +121,10 @@ await api('figure', { action:'set', layerId:id, motion:{ keys:[{ preset:'stand' 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-drape-')), file = path.join(tmp, 'moving.html');
 fs.writeFileSync(file, await page.evaluate(() => movingHtmlText([movingPageData()])));
 const mv = await browser.newPage(), mvErr = collectPageErrors(mv); await mv.goto(pathToFileURL(file).href);
-const mov = await mv.evaluate(() => { const c = document.querySelector('canvas'), at = ms => { KOMA_MOVING.draw(ms); return c.toDataURL(); }; return [at(0) !== at(400), typeof swayDrape]; }).catch(e => [String(e)]);
+const mov = await mv.evaluate(async () => {   // 描くのは実際の時計なので、絵が2通り出るまで少しずつ待って描く
+  const c = document.querySelector('canvas'), seen = new Set(), end = performance.now() + 15000;
+  while (seen.size < 2 && performance.now() < end){ KOMA_MOVING.draw(); seen.add(c.toDataURL()); await new Promise(r => setTimeout(r, 90)); }
+  return [seen.size > 1, typeof swayDrape]; }).catch(e => [String(e)]);
 check(mov[0] === true && mov[1] === 'function' && !mvErr.length, '動く HTML を開くと、布の入った人形が動く', J([mov, mvErr]));
 await mv.close(); fs.rmSync(tmp, { recursive:true });
 
