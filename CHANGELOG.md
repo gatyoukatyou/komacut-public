@@ -4,6 +4,15 @@ Komacut の利用者に届けた版の記録です。新しい版が上にあり
 
 [English](#english)
 
+## 1.7.0（公開日：2027年1月1日）
+
+### 新しくできること
+
+- **風でなびく服と小物**：人形の「なびき」に、ミニスカート・スカート・ロングスカート・コートのすそ・マフラー・はちまき・帯を足しました。座ると布が腿に乗り、走ると後ろへ流れます。
+- **布の調整**：長さ、広がり（マフラー・はちまき・帯では幅）、布の種類（絹・綿・毛・革）を、付けた物ごとに変えられます。AI（MCP・CLI）からも使えます。
+
+新しい服や小物を使った作品は、1.6.0 までの Komacut では開けません。
+
 ## 1.6.0（公開日：2027年1月1日）
 
 ### 新しくできること
@@ -112,6 +121,15 @@ AI を使う機能（シナリオの表の案と組み立て、構成AI、画像
 ## English
 
 A record of the versions delivered to Komacut users. The newest version is at the top.
+
+## 1.7.0 (release date: January 1, 2027)
+
+### New
+
+- **Clothes and accessories in the wind:** “Hair and clothes in the wind” now has a miniskirt, skirt, long skirt, coat tails, scarf, headband and sash. The cloth rests on the thighs when the figure sits and streams behind when it runs.
+- **Adjust the cloth:** Change the length, flare (or width, for the scarf, headband and sash) and fabric (silk, cotton, wool or leather) of each item. Also available to AI through MCP and the CLI.
+
+Works that use the new items cannot be opened in Komacut 1.6.0 or earlier.
 
 ## 1.6.0 (release date: January 1, 2027)
 
