@@ -1823,6 +1823,8 @@
           <input type="file" id="fig-pose-file" accept=".json,application/json" hidden>
           <h3>体</h3>
           <div class="chips" id="fig-bodies"><button class="chip" type="button" id="fig-mirror">⇄ 左右反転</button></div>
+          <h3 id="fig-dressed-h">服を着た人形</h3>
+          <div class="chips" id="fig-dressed" role="group" aria-labelledby="fig-dressed-h"></div>
           <div class="row mt8"><label>大きさ</label><input type="range" id="fig-scale"><span class="v" id="fig-scale-v">100%</span></div>
           <div class="row"><label>縦軸の回転</label><input type="range" id="fig-spin"><span class="v" id="fig-spin-v">0°</span></div>
           <div class="chips mt4" id="fig-pair-box"><button class="chip" type="button" id="fig-pair" title="同じコマのもう1体と、からんだ腕や体の前後を正しく描きます。2体は一緒に動きます">もう1体と組にする</button><button class="chip" type="button" id="fig-solo" aria-pressed="false" title="組の相手を動かさずに、選んでいる人形だけをドラッグで動かします">この1体だけ動かす</button><button class="chip" type="button" id="fig-near">この1体を手前へ</button><button class="chip" type="button" id="fig-far">この1体を奥へ</button></div>
@@ -2447,7 +2449,7 @@
           <button class="chip" type="button" id="figedit-skeleton" aria-pressed="false">骨を表示</button>
         </div>
         <h3>人形</h3>
-        <div class="chips" id="figedit-bodies"><button class="chip" type="button" data-figedit-body="watari">Watari</button><button class="chip" type="button" data-figedit-body="dora">Dora</button></div>
+        <div class="chips" id="figedit-bodies"></div>
         <div class="row"><label>体型</label><input type="range" id="figedit-build" step="0.01"><span class="v" id="figedit-build-v">0</span></div>
         <div class="chips" id="figedit-modes"></div>
         <div class="chips mt8"><button class="chip on" type="button" id="figedit-face" aria-pressed="true">アタリ</button></div>
@@ -2662,7 +2664,10 @@ function buildCoreChoices(){
   const $ = id => document.getElementById(id);   // 共通の $ はこの後で定義されるので、ここだけ自前
   const chips = (list, attr) => list.map(([v,label])=>`<button class="chip" type="button" ${attr}="${escHtml(v)}">${escHtml(label)}</button>`).join('');
   $('fig-groups').innerHTML = chips(FIG_GROUPS, 'data-fig-group');
-  $('fig-bodies').insertAdjacentHTML('afterbegin', chips(FIG3D_BODIES.map(b=>[b, b[0].toUpperCase()+b.slice(1)]), 'data-fig-body'));   // 人形の名前（Watari・Dora）
+  const bodies = FIG3D_BODIES.map(b=>[b, b[0].toUpperCase()+b.slice(1)]), dressed = Object.entries(FIG3D_PACK).map(([k, v])=>[k, v.label]);   // 人形の名前（Watari・Dora）と、服を着た追加の人形
+  $('fig-bodies').insertAdjacentHTML('afterbegin', chips(bodies, 'data-fig-body'));
+  $('fig-dressed').innerHTML = chips(dressed, 'data-fig-body');
+  $('figedit-bodies').innerHTML = chips([...bodies, ...dressed], 'data-figedit-body');
   $('fig-modes').insertAdjacentHTML('afterbegin', chips(FIG_MODES, 'data-fig-mode'));
   $('figedit-modes').innerHTML = chips(FIG_MODES, 'data-figedit-mode');
   $('fig-marks').innerHTML = chips(FIG_MARKS, 'data-fig-v');
@@ -3745,6 +3750,12 @@ function figure3dShaded(mesh, pose, skeleton, W, H, { hide = [], face = true, bu
       gl.uniform3fv(loc.color, q.accent && accentColor ? accentColor : color);
       gl.uniform3fv(loc.shade, q.accent && accentShade ? accentShade : shade);
       gl.drawElements(gl.TRIANGLES, P.count, gl.UNSIGNED_SHORT, 0);
+      const mk=step < 0 && !depth && (q.part.marks || [])[0];   // 布のひだ・縫い目（2段の陰影では、上に重ねる線画が描く）
+      if (mk){
+        P.mk ||= buf(gl.ARRAY_BUFFER, mk.pos); P.mn ||= buf(gl.ARRAY_BUFFER, mk.nrm); P.mb ||= buf(gl.ARRAY_BUFFER, new Float32Array(mk.pos.length / 3));
+        for (const [key, size, b] of [['pos', 3, P.mk], ['nrm', 3, P.mn], ['bone', 1, P.mb]]){ gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.vertexAttribPointer(loc[key], size, gl.FLOAT, false, 0, 0); }
+        gl.uniform1f(loc.lift, .00001); gl.uniform1f(loc.flat, 1); gl.drawArrays(gl.LINES, 0, mk.pos.length / 3); gl.uniform1f(loc.lift, 0); gl.uniform1f(loc.flat, 0);
+      }
     }
     bones.set(b0, 0); gl.uniformMatrix4fv(loc.bones, false, bones);
   }
@@ -4471,6 +4482,7 @@ const EXPORT_LIMITS = { fontWaitMs: 10000 };
 const EXPORT_FONTS = { missing: [] };
 async function ensureExportFonts(idxs){
   EXPORT_FONTS.missing = [];
+  await Promise.all(figurePackUsed((idxs || [state.cur]).map(i=>state.pages[i]).filter(Boolean)).map(loadFigureFile));   // 服を着た人形の形も、届いてから描く
   if (!(document.fonts && document.fonts.load)) return EXPORT_FONTS;
   const ids = new Set(); let text = '';
   const save = state.cur;
@@ -5883,6 +5895,14 @@ Booca からさがす（二人組も）|Search Booca (pairs too)|從 Booca 搜�
 この1体だけ動かす|Move only this one|只移動這一個|只移动这一个|이 인형만 움직이기|Déplacer seulement celle-ci|Mover solo esta|Mover só esta
 組の相手を動かさずに、選んでいる人形だけをドラッグで動かします|Drag only the selected figure without moving its partner|拖曳時只移動所選人偶，不移動另一個|拖动时只移动所选人偶，不移动另一个|짝을 움직이지 않고 선택한 인형만 드래그로 움직입니다|Fait glisser seulement la figurine sélectionnée, sans déplacer l'autre|Arrastra solo la figura seleccionada sin mover a su pareja|Arrasta só a figura selecionada, sem mover a outra
 なびき|Hair and clothes in the wind|飄動|飘动|나부낌|Au vent|Al viento|Ao vento
+服を着た人形|Dressed figures|穿著服裝的人偶|穿着服装的人偶|옷을 입은 인형|Mannequins habillés|Maniquíes vestidos|Manequins vestidos
+メイド服|Maid|女僕裝|女仆装|메이드복|Tenue de soubrette|Uniforme de sirvienta|Uniforme de empregada
+セーラー服|Sailor uniform|水手服|水手服|세일러복|Uniforme marin|Uniforme marinero|Uniforme de marinheira
+ナース服|Nurse|護士服|护士服|간호사복|Tenue d'infirmière|Uniforme de enfermera|Uniforme de enfermeira
+パーカー|Hoodie|連帽衫|连帽衫|후드티|Sweat à capuche|Sudadera con capucha|Moletom com capuz
+スーツ|Suit|西裝|西装|정장|Costume|Traje|Terno
+ジャージ|Tracksuit|運動服|运动服|트레이닝복|Survêtement|Chándal|Agasalho
+服を着た人形のファイル（{file}）を読めないので、標準の人形で表示しています|The dressed figure file ({file}) could not be loaded, so a standard figure is shown instead|無法讀取服裝人偶檔案（{file}），因此以標準人偶顯示|无法读取服装人偶文件（{file}），因此以标准人偶显示|옷을 입은 인형 파일({file})을 읽을 수 없어 기본 인형으로 표시합니다|Impossible de charger le fichier du mannequin habillé ({file}) : un mannequin standard est affiché à la place|No se pudo cargar el archivo del maniquí vestido ({file}); se muestra un maniquí estándar|Não foi possível carregar o arquivo do manequim vestido ({file}); um manequim padrão é exibido no lugar
 ミニスカート|Miniskirt|迷你裙|迷你裙|미니스커트|Minijupe|Minifalda|Minissaia
 スカート|Skirt|裙子|裙子|스커트|Jupe|Falda|Saia
 ロングスカート|Long skirt|長裙|长裙|롱스커트|Jupe longue|Falda larga|Saia longa
@@ -9713,7 +9733,7 @@ function syncFigurePalette(){
     return `<div class="row fig-hand"><label>${escHtml(t(label))}</label><span class="chips" role="group" aria-label="${escHtml(t(label))}">${opts.map(([v, l])=>
       `<button class="chip${v===cur?' on':''}" type="button" data-fig-hand="${k}" data-v="${v}" aria-pressed="${v===cur}">${escHtml(t(l))}</button>`).join('')}</span></div>`;
   }).join('');
-  { const w=L.sway; $('fig-sway-box').hidden=!w; $('fig-sway').querySelectorAll('[data-fig-sway]').forEach(b=>b.classList.toggle('on', !!w && w.items.includes(b.dataset.figSway)));
+  { const w=figureWind(L); $('fig-sway-box').hidden=!w; $('fig-sway').querySelectorAll('[data-fig-sway]').forEach(b=>b.classList.toggle('on', !!w && w.items.includes(b.dataset.figSway)));
     if (w){ setR('fig-sway-power', w.power, w.power+'%'); setR('fig-sway-dir', w.dir, w.dir+'°'); setR('fig-sway-rise', w.rise, w.rise+'°'); }
     const k=figFitItem(L); $('fig-fit-box').hidden=!k;
     if (k){ const f={ len:RANGES.swayLen.def, flare:RANGES.swayFlare.def, cloth:FIG_WEAR[k].cloth, ...((w.fit||{})[k]||{}) };
@@ -9840,6 +9860,26 @@ function loadPoseLib(k){
     s.src=D.file+'?v='+APP_VERSION; s.onload=s.onerror=end; document.head.append(s);
   });
 }
+/* 追加パックの人形（服を着た人形）の形。その人形を描くときだけ、アプリと同じ場所の figures/<名前>.js を読む（1体 約250〜370KB）。
+   読めないときは近い標準の人形で描き、1度だけ知らせる。作品の中の名前は変えないので、ファイルを置いて開き直せば元の服で描ける */
+const FIGURE_FILES={ loading:{}, failed:new Set() };
+const figureFileName = id => `figures/${id}.js`;
+function loadFigureFile(id){
+  if (!Object.hasOwn(FIG3D_PACK, id) || fig3dPackReady(id)) return Promise.resolve(true);
+  return FIGURE_FILES.loading[id] ||= new Promise(done=>{
+    const s=document.createElement('script');
+    const end=()=>{ s.remove(); delete FIGURE_FILES.loading[id];
+      const d=(globalThis.KOMACUT_FIGURES || {})[id], r=d ? fig3dAdoptPack(d) : { ok:false };
+      if (r.ok) FIGURE_FILES.failed.delete(id); else { FIGURE_FILES.failed.add(id); if (d) softWarn('3D人形:'+id, r.error); }
+      done(r.ok);
+    };
+    s.src=figureFileName(id)+'?v='+APP_VERSION; s.onload=s.onerror=end; document.head.append(s);
+  });
+}
+fig3dOnMissing(id=>{
+  if (FIGURE_FILES.failed.has(id) || FIGURE_FILES.loading[id]) return;
+  loadFigureFile(id).then(ok=>{ if (ok){ render(); if (FIGEDIT.open) figeditSchedule(); } else msg('⚠ '+t('服を着た人形のファイル（{file}）を読めないので、標準の人形で表示しています').replace('{file}', figureFileName(id))); });
+});
 const KARADA_PAGE=24, KARADA_UI={ lib:'', n:KARADA_PAGE, key:'' };   // lib：開いている一覧（空なら閉じている）
 const karadaName=r=>I18N.lang==='ja' ? r[1] : r[2];   // 名前は日本語と英語だけ
 async function syncKaradaShelf(){
@@ -9917,6 +9957,7 @@ $('fig-sway').addEventListener('click', e=>{
   figCall({ action:'set', layerId:f.L.id, sway:{ items:cur.includes(v) ? cur.filter(x=>x!==v) : [...cur.filter(x=>!only || FIG_WEAR[x]?.only!==only), v] } });
 });
 // 布の調整：付けている布の物のうち、選んだ1つの長さ・広がり（帯の形の物では幅）・布の種類
+const figureWind = L => L.sway || (FIG3D_PACK[L.model]?.skirt ? { items:[], dir:0, rise:0, power:0, shape:0 } : null);   // 初めから着ているスカートの風
 let figFitKey='';
 function figFitItem(L){ const on=(L.sway ? L.sway.items : []).filter(k=>FIG_WEAR[k]); return on.includes(figFitKey) ? figFitKey : on[0]; }
 $('fig-fit').addEventListener('click', e=>{ const b=e.target.closest('[data-fig-fit]'); if(!b) return; figFitKey=b.dataset.figFit; drawLayers(); });
@@ -9924,7 +9965,7 @@ $('fig-fit-cloth').addEventListener('click', e=>{
   const b=e.target.closest('[data-fig-cloth]'), f=selectedFigure(), k=f && figFitItem(f.L); if(!b || !k) return;
   figCall({ action:'set', layerId:f.L.id, sway:{ fit:{ [k]:{ cloth:b.dataset.figCloth } } } });
 });
-$('fig-sway-shape').onclick=()=>{ const f=selectedFigure(); if(f && f.L.sway) figCall({ action:'set', layerId:f.L.id, sway:{ shape:(f.L.sway.shape+1)%(RANGES.swayShape.max+1) } }); };
+$('fig-sway-shape').onclick=()=>{ const f=selectedFigure(), w=f && figureWind(f.L); if(w) figCall({ action:'set', layerId:f.L.id, sway:{ ...(f.L.sway ? {} : w), shape:(w.shape+1)%(RANGES.swayShape.max+1) } }); };
 // スライダー：連続操作なので直接書き換える。大きさは床の位置を保って拡大縮小する
 function bindFigureSlider(id, unit, apply, fmt){
   const el=$(id);
@@ -9940,7 +9981,7 @@ bindFigureSlider('fig-scale', '%', (f,v)=>{ const box=figureBoxOf(f.pi); if(!box
   Object.assign(f.L, figureKeepFeet(f.L, { ...f.L, scale:v }, box), { scale:v }); }, v=>v+'%');
 // 縦軸の回転＝カメラの向き（Pose JSON の camera.yaw）。角度の名前（preset）は外す
 bindFigureSlider('fig-spin', '°', (f,v)=>{ const { preset, ...c }=f.L.pose.camera; f.L.pose={ ...f.L.pose, camera:{ ...c, yaw:v>180 ? v-360 : v } }; }, v=>v+'°');
-for (const [k, unit] of [['power','%'],['dir','°'],['rise','°']]) bindFigureSlider('fig-sway-'+k, unit, (f,v)=>{ if (f.L.sway) f.L.sway={ ...f.L.sway, [k]:v }; }, v=>v+unit);
+for (const [k, unit] of [['power','%'],['dir','°'],['rise','°']]) bindFigureSlider('fig-sway-'+k, unit, (f,v)=>{ const w=figureWind(f.L); if (w) f.L.sway={ ...w, [k]:v }; }, v=>v+unit);
 for (const key of ['len','flare']) bindFigureSlider('fig-fit-'+key, '%', (f,v)=>{ const k=figFitItem(f.L), w=f.L.sway; if (k) f.L.sway=figureSwayClean({ ...w, fit:{ ...w.fit, [k]:{ ...(w.fit||{})[k], [key]:v } } }); }, v=>v+'%');
 /* =========================================================================
    ポーズ編集（PR6・GUI専用。ロジックは core の poseRotate / poseEuler / figure3dPartAt など）
@@ -11605,7 +11646,8 @@ function movingHtmlText(pages){
     }
     const sub = Object.fromEntries(Object.entries(FIG3D_MODEL_DATA.props || {}).filter(([k]) => used.has(k)));
     const D = { ...FIG3D_MODEL_DATA }; if (Object.keys(sub).length) D.props = sub; else delete D.props;
-    return 'const FIG3D_MODEL_DATA=' + JSON.stringify(D).replace(/</g, '\\u003c') + '; fig3dAdoptModels(FIG3D_MODEL_DATA);';
+    const worn = [...new Set(pages.flatMap(p => (p.items || []).filter(it => it.k === 'fig' && it.L).map(it => it.L.model)))].map(id => (globalThis.KOMACUT_FIGURES || {})[id]).filter(Boolean);
+    return 'const FIG3D_MODEL_DATA=' + JSON.stringify(D).replace(/</g, '\\u003c') + '; fig3dAdoptModels(FIG3D_MODEL_DATA);' + worn.map(d => `fig3dAdoptPack(${JSON.stringify(d).replace(/</g, '\\u003c')});`).join('');
   })();
   const js=[core, modelData, 'const STROKE_CACHE = new Map();', `const STROKE_CACHE_MAX = ${STROKE_CACHE_MAX};`,
     'const FIG3D_GL = { gl:null, canvas:null, prog:null, loc:null, meshes:new WeakMap(), none:false };', `const FIG3D_VS = ${JSON.stringify(FIG3D_VS)};`, `const FIG3D_FS = ${JSON.stringify(FIG3D_FS)};`,
@@ -16498,7 +16540,7 @@ const KomaAPI = (()=>{
              layerId:'string（set/delete用・必須。add が返す）',
              preset:`'${FIG_POSES.map(x=>x.id).join("'|'")}'|'custom'（棚のポーズ。変えると骨・漫符・持ち物・持つ手・椅子がそのポーズの値になる。カメラ・人形・大きさ・位置は保つ）`,
              pose:`Pose JSON の一部か全部 {bones:{骨:[x,y,z,w]}, root:{position:[x,y,z]}, camera:{preset,yaw,pitch,fov}}（渡したものだけ変わる。骨は渡した骨だけで、null で回転なし。カメラは渡した値だけ（preset は ${Object.keys(POSE_CAMERA_PRESETS).join('|')}）。骨は ${FIG3D_BONES.map(b=>b[0]).join(', ')}。回転は T ポーズからの相対回転を親の骨の座標で表すクォータニオン。+Y が上・人形は +Z を向く・人形の左手の側が +X。camera.yaw は縦軸の回転（度。90＝人形の左側から・180＝背中）。直した点は warnings で返す。骨か root を渡すと preset は custom。全身を立ちポーズに戻すときは preset:'stand'）。Karada Pose が保存した JSON（format:"${KARADA_POSE_FORMAT}"）もそのまま渡せる（全身に当たり、カメラは保つ。指・つま先・肩のすくめは読まない）`,
-             model:`'${FIG3D_BODIES.join("'|'")}'（人形。既定 watari）`, build:'number 0〜1（体型。0＝標準・1＝肉感的。既定 0）',
+             model:`'${FIG3D_MODELS.join("'|'")}'（人形。既定 watari。${Object.entries(FIG3D_PACK).map(([k, v])=>`${k}＝${v.label}`).join('・')}。服を着た人形は studio.html の隣の figures/ から読む。メイド服・セーラー服・ナース服のスカートは布で、座ると腿に乗り、sway の power・dir・rise で風を受ける。sway.items に別のスカートを入れると着替える）`, build:'number 0〜1（体型。0＝標準・1＝肉感的。既定 0）',
              facing:"'right'|'left'（left は腰を通る縦の線で左右反転して描く）", mirrorPose:'boolean（true でポーズ全体を左右反転。層の facing（左右反転して描く）とは別。set 用）',
              ik:'{hips:[x,y,z], leftHand/rightHand/leftFoot/rightFoot:[x,y,z], leftElbow/rightElbow/leftKnee/rightKnee:[x,y,z], leftElbowPole/rightElbowPole/leftKneePole/rightKneePole:[x,y,z], lookAt:[x,y,z]}（位置を指定してポーズを付ける。座標は人形の足元の中心を原点にした世界の座標・m。手は手首、足は足首、hips は腰の関節、肘・膝はその関節の位置（肩・腿の付け根から回して届かせる）、Pole は手首・足首を固定したまま肘・膝を向ける方向、lookAt は顔の中心が見る先。届かない所は届く一番遠い所まで。逆曲がりは直す）',
              mode:`'${FIG_MODES.map(m=>m[0]).join("'|'")}'（表示：線画・陰影・シルエット・トゥーン・青鉛筆。既定 line。陰影・トゥーン・青鉛筆は WebGL が無ければ線画）`, face:'boolean（顔のアタリの十字線。既定 true）',
@@ -16521,6 +16563,7 @@ const KomaAPI = (()=>{
         if (act==='poses') return figurePoses(a);
         const { action, panelId, layerId, mirrorPose, ik, packPose, karadaPose, boocaPose, pairWith, karadaView, ...fields } = a;
         let credit='', mate=null;
+        if (typeof fields.model==='string' && Object.hasOwn(FIG3D_PACK, fields.model) && !await loadFigureFile(fields.model)) return err('FIGURE_FILE_NOT_FOUND',`人形のファイル（${figureFileName(fields.model)}）を読めません`,`studio.html と同じフォルダに ${figureFileName(fields.model)} を置いてください`);
         if (fields.pair!==undefined) return err('BAD_FIGURE','pair は直接は渡せません','2体を組にするときは pairWith に相手の layerId を渡してください（null で外す）');
         if (pairWith!==undefined && (act!=='set' || boocaPose!==undefined || !(pairWith===null || typeof pairWith==='string' && pairWith))) return err('BAD_FIGURE','pairWith は set で使い、相手の layerId か null です','boocaPose と一緒には渡せません');
         if (packPose!==undefined){

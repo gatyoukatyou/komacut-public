@@ -18,7 +18,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { StudioDriver, warnStderr } from './driver.mjs';
 import { checkOutPath } from './outpath.mjs';
-import { APP_VERSION, PANEL_NAME_MAX, SPEAKER_HINT, INTENT_CHOICES, INTENT_WHO_MAX, INTENT_NOTE_MAX, CAST_POSITIONS, MAX_CAST, FIG_MOTION_MAX, FONTS, LINE_STYLES, FRAME_STYLES, FRAME_STYLE_VALUES, FRAME_STYLE_LABEL, FRAME_STYLE_USE, PAGE_BACKGROUNDS, FIG_POSES, POSE_PACK_LIMITS, POSE_FILE_BYTES, KARADA_POSE_FORMAT, FIG_MARKS, FIG_PROPS, FIG_PARTS, FIG_MODES, FIG3D_BODIES, FIG3D_BONES, POSE_CAMERA_PRESETS, FIG_PROP_HAND, FIG_PROP_ANGLES, FIG_TWO_HANDED, FIG_SWAY, FIG_WEAR, FIG_CLOTHS, SCENARIO_LIMITS, RANGES, rangeText, PAGES, FXSTYLES,
+import { APP_VERSION, PANEL_NAME_MAX, SPEAKER_HINT, INTENT_CHOICES, INTENT_WHO_MAX, INTENT_NOTE_MAX, CAST_POSITIONS, MAX_CAST, FIG_MOTION_MAX, FONTS, LINE_STYLES, FRAME_STYLES, FRAME_STYLE_VALUES, FRAME_STYLE_LABEL, FRAME_STYLE_USE, PAGE_BACKGROUNDS, FIG_POSES, POSE_PACK_LIMITS, POSE_FILE_BYTES, KARADA_POSE_FORMAT, FIG_MARKS, FIG_PROPS, FIG_PARTS, FIG_MODES, FIG3D_MODELS, FIG3D_BONES, POSE_CAMERA_PRESETS, FIG_PROP_HAND, FIG_PROP_ANGLES, FIG_TWO_HANDED, FIG_SWAY, FIG_WEAR, FIG_CLOTHS, SCENARIO_LIMITS, RANGES, rangeText, PAGES, FXSTYLES,
   BALLOON_TYPES, BALLOON_ALIGN_H, BALLOON_ALIGN_V, EXPORT_KINDS, COLORKIT_ASPECTS, MOVING_STRENGTHS, NOMBLE_POSITIONS, STOCK_FMTS, PAINT_TOOLS, PAINT_TIPS, ASSET_SUBJECTS, ASSET_FX, ASSET_KINDS } from '../../src/core.mjs';
 
 // 選択肢と数値の範囲は core の表から作る（#139 の 4。ここに値を書き写さない）
@@ -57,7 +57,7 @@ const FIGURE_SHAPE = {
       .describe('カメラ。渡した値だけ変わる。yaw は縦軸の回転（度。90＝人形の左側から・180＝背中）'),
     meta: z.object({}).passthrough().optional(),
   }).passthrough(), z.object({ format: z.literal(KARADA_POSE_FORMAT) }).passthrough(), z.string()]).optional().describe("Pose JSON の一部か全部。+Y が上・人形は +Z を向く・人形の左手の側が +X。直した点は warnings で返る。骨か root を渡すと preset は custom。全身を立ちポーズに戻すときは preset:'stand'。古い書き方の文字列（例：'walk'）は FIGURE_2D で断る"),
-  model: z.enum(FIG3D_BODIES).optional().describe('人形（既定 watari）'),
+  model: z.enum(FIG3D_MODELS).optional().describe('人形（既定 watari）。maid＝メイド服・sailor＝セーラー服・nurse＝ナース服・hoodie＝パーカー・suit＝スーツ・tracksuit＝ジャージ'),
   build: z.number().finite().min(0).max(1).optional().describe('体型（0＝標準・1＝肉感的）'),
   facing: z.enum(['right', 'left']).optional().describe('向き。left は腰を通る縦の線で左右反転して描く'),
   mode: z.enum(FIG_MODES.map(m => m[0])).optional().describe('表示（線画・陰影・シルエット・トゥーン・青鉛筆）'),
