@@ -25,7 +25,7 @@ console.log('--- A. core ---');
   const two = core.normalizeFigure({ sway:{ power:999, dir:-500, shape:2.4 } }, one).layer;
   check(J(two.sway) === J({ items:['cape'], dir:-180, rise:0, power:100, shape:2 }), '渡した値だけ変わり、範囲に収める', J(two.sway));
   check(!core.normalizeFigure({ sway:null }, one).layer.sway && !core.normalizeFigure({ sway:{ items:[] } }, one).layer.sway, 'null か空の items で消える');
-  check([{ items:['skirt'] }, { items:'cape' }, { power:'x' }, { wind:1 }, 3, []].every(sway => !fig({ sway }).ok), '知らない物・値・項目は断る');
+  check([{ items:['wing'] }, { items:'cape' }, { power:'x' }, { wind:1 }, 3, []].every(sway => !fig({ sway }).ok), '知らない物・値・項目は断る');
   check(J(core.normalizeFigure({ preset:'run' }, one).layer.sway) === J(one.sway), '棚のポーズを選び直しても残る');
   const pts = l => core.figureSwayParts(l).flatMap(q => [...q.part.pos]), mean = (a, k) => { let s = 0; for (let i = k; i < a.length; i += 3) s += a[i]; return s / (a.length / 3); };
   const mk = (sway, o = {}) => L({ preset:'stand', ...o, sway:{ items:['tail', 'cape'], ...sway } });

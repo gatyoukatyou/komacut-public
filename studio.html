@@ -1842,6 +1842,15 @@
             <div class="row"><label>風の向き</label><input type="range" id="fig-sway-dir"><span class="v" id="fig-sway-dir-v">0°</span></div>
             <div class="row"><label>吹き上げ</label><input type="range" id="fig-sway-rise"><span class="v" id="fig-sway-rise-v">0°</span></div>
             <div class="chips mt4"><button class="chip" type="button" id="fig-sway-shape">波の形を変える</button></div>
+            <div id="fig-fit-box" class="mt8" hidden>
+              <h3>布の調整</h3>
+              <div class="chips" id="fig-fit" role="group" aria-label="調整する物"></div>
+              <div class="mt8">
+              <div class="row"><label>布の長さ</label><input type="range" id="fig-fit-len"><span class="v" id="fig-fit-len-v">100%</span></div>
+              <div class="row"><label>広がり・幅</label><input type="range" id="fig-fit-flare"><span class="v" id="fig-fit-flare-v">100%</span></div>
+              </div>
+              <div class="chips mt4" id="fig-fit-cloth" role="group" aria-label="布の種類"></div>
+            </div>
             <p class="hint note mt4">風の向きは人形から見た向きです（0°＝後ろへ・90°＝人形の左へ・−90°＝右へ・±180°＝前へ）。コマ撮りでは、波も動きます。</p>
           </div>
           <h3>外す部位</h3>
@@ -2538,7 +2547,7 @@
    */
 
   // アプリの版番号。画面ヘッダー・describe・作品の appVersion（1.2.0 から。保存した版）の正本。更新手順は docs/versioning.md
-  const APP_VERSION = '1.6.0';
+  const APP_VERSION = '1.7.0';
   /** 版の番号を比べる（a が新しい 1・同じ 0・古い -1・読めない null）。-beta などの付いた版は、付かない同じ番号より古い */
   function compareAppVersion(a, b){
     const p = s => { const m = /^(\d+)\.(\d+)\.(\d+)(-.+)?$/.exec(typeof s === 'string' ? s.trim() : ''); return m && [+m[1], +m[2], +m[3], m[4] ? 0 : 1]; };
@@ -2592,6 +2601,8 @@
     swayRise:    { min:-90,  max:90,   def:0 },            // なびき：吹き上げ（度。90＝真上へ・負で吹き下ろし）
     swayPower:   { min:0,    max:100,  def:55 },           // なびき：風の強さ（0＝風なし）
     swayShape:   { min:0,    max:99,   def:0 },            // なびき：波の形の番号
+    swayLen:     { min:40,   max:200,  def:100 },          // 布の長さ（％。100＝その物の標準）
+    swayFlare:   { min:0,    max:250,  def:100 },          // 布の広がり（％。帯の形の物では幅）
     figRoll:     { min:-180, max:180,  def:0 },            // 持ち物の向き（度）
     figYaw:      { min:0,    max:360,  def:0 },            // 縦軸の回転のスライダー（カメラの向き。0＝正面・180＝背中）
     figMotionStep:{ min:100, max:2000, def:500 },          // コマ撮りの1枚の長さ（ミリ秒。#76 第3段階）
@@ -8342,18 +8353,42 @@
     if (L.jointLines === undefined) L.jointLines = true;
     // 組（同じコマの2体が同じ文字を持つ）。null で外す
     if (raw.pair !== undefined){ if (raw.pair === null) delete L.pair; else if (typeof raw.pair !== 'string' || !/^[\w-]{1,40}$/.test(raw.pair)) return bad('pair は組の印（英数字40字まで）か null です', '2体を組にするときは figure の pairWith を使ってください'); else L.pair = raw.pair; }
-    // なびき：{items:['tail','cape'], dir, rise, power, shape}。渡した値だけ変わり、items が空か null で項目ごと消す（使わない層は保存の中身を変えない）
+    // なびき：{items:['tail','cape',…], dir, rise, power, shape, fit}。渡した値だけ変わり、items が空か null で項目ごと消す（使わない層は保存の中身を変えない）
     if (raw.sway !== undefined){
       const v = raw.sway, ids = FIG_SWAY.map(x => x[0]), hint = `{items:['${ids.join("','")}'], dir:風の向き, rise:吹き上げ, power:強さ, shape:波の形の番号}。null で消す`;
       if (v !== null && !isPlainObj(v)) return bad('sway はオブジェクトか null です', hint);
       const next = { items:[], dir:RANGES.swayDir.def, rise:RANGES.swayRise.def, power:RANGES.swayPower.def, shape:RANGES.swayShape.def, ...(L.sway || {}) };
       for (const [k, x] of Object.entries(v || {})){
-        if (k === 'items'){ if (!Array.isArray(x) || x.some(i => !ids.includes(i))) return bad(`sway.items は ${ids.join(' / ')} の配列です`, hint); next.items = ids.filter(i => x.includes(i)); continue; }
+        if (k === 'items'){
+          if (!Array.isArray(x) || x.some(i => !ids.includes(i))) return bad(`sway.items は ${ids.join(' / ')} の配列です`, hint);
+          next.items = ids.filter(i => x.includes(i));
+          const same = next.items.filter(i => FIG_WEAR[i]?.only === 'skirt'); if (same.length > 1) return bad(`スカートは1つだけ付けられます（${same.join('・')}）`, 'miniskirt / skirt / longskirt のどれか1つにしてください');
+          continue;
+        }
+        if (k === 'fit') continue;
         const g = { dir:'swayDir', rise:'swayRise', power:'swayPower', shape:'swayShape' }[k];
         if (!g) return bad(`sway の不明な項目: ${k}`, hint);
         if (!num(x)) return bad(`sway.${k} は有限の数値です`, hint);
         next[k] = Math.round(fclamp(x, RANGES[g].min, RANGES[g].max));
       }
+      // 布の物の調整：fit:{物:{len, flare, cloth}}。渡した値だけ変わり、標準と同じ値・外した物の値は残さない
+      const fit = structuredClone(next.fit || {}), wear = Object.keys(FIG_WEAR), kinds = FIG_CLOTHS.map(x => x[0]), how = `fit:{${wear.join('|')}:{len:長さ％, flare:広がり％, cloth:'${kinds.join("'|'")}'}}。null で標準に戻す`;
+      if (v && v.fit !== undefined && v.fit !== null && !isPlainObj(v.fit)) return bad('sway.fit はオブジェクトか null です', how);
+      if (v && v.fit === null) for (const k of wear) delete fit[k];
+      for (const [k, x] of Object.entries((v && v.fit) || {})){
+        if (!wear.includes(k)) return bad(`sway.fit の不明な物: ${k}`, how);
+        if (x === null){ delete fit[k]; continue; }
+        if (!isPlainObj(x)) return bad(`sway.fit.${k} はオブジェクトか null です`, how);
+        fit[k] ||= {};
+        for (const [f, y] of Object.entries(x)){
+          if (f === 'cloth'){ if (!kinds.includes(y)) return bad(`不明な布: ${y}`, kinds.join(' / ') + ' のどれかです'); fit[k].cloth = y; continue; }
+          const g = { len:'swayLen', flare:'swayFlare' }[f];
+          if (!g) return bad(`sway.fit.${k} の不明な項目: ${f}`, how);
+          if (!num(y)) return bad(`sway.fit.${k}.${f} は有限の数値です`, how);
+          fit[k][f] = Math.round(fclamp(y, RANGES[g].min, RANGES[g].max));
+        }
+      }
+      next.fit = fit; figureSwayClean(next);
       if (v && next.items.length) L.sway = next; else delete L.sway;
     }
     for (const [k, list] of [['marks',FIG_MARKS],['props',FIG_PROPS],['missing',FIG_PARTS]]){
@@ -8592,11 +8627,11 @@
     return { ...pose, bones:{ ...pose.bones, [o + 'UpperArm']:qUnit(qMul(qConj(J.rot.chest), RU)), [o + 'LowerArm']:qUnit(qMul(qConj(RU), RL)) } };
   }
 
-  /* ---- なびき（ポニーテール・マント） ----
+  /* ---- なびき（ポニーテール・マント・布の服と小物） ----
      風と重力でなびく物を、ポーズごとに「その一瞬の形」まで計算し、3D の小物と同じ部品にする（体との前後・線・陰影は小物の描き方がそのまま効く）。
      1. 位置ベースの方法で、垂れ方と流れる向きを決める（点どうしの距離を保つ・体の丸い当たりから押し出す）。同じ値なら、いつも同じ形になる
      2. 物理だけだと板のように真っすぐになるので、先へ行くほど大きい S 字の波を足す（漫画の絵としての形。shape で波の位置が変わる） */
-  const FIG_SWAY = [['tail', 'ポニーテール'], ['cape', 'マント']];
+  const FIG_SWAY = [['tail', 'ポニーテール'], ['cape', 'マント'], ['miniskirt', 'ミニスカート'], ['skirt', 'スカート'], ['longskirt', 'ロングスカート'], ['coat', 'コートのすそ'], ['scarf', 'マフラー'], ['headband', 'はちまき'], ['sash', '帯']];
   /** 体の当たり：[始点x,y,z, 終点x,y,z, 半径] */
   function swayBody(J){
     const j = J.joints, h = v => v3add(j.head, qRot(J.rot.head, v)), c = [[h([0, .1, .015]), h([0, .13, 0]), .105], [j.neck, j.head, .05], [j.hips, j.chest, .115], [j.chest, j.neck, .1], [j.leftUpperArm, j.rightUpperArm, .06]];
@@ -8648,6 +8683,22 @@
     }
   }
   const swayPart = (k, name, pos, idx) => { const p = new Float32Array(pos), x = new Uint16Array(idx); return { key:`prop:${k}:${name}`, prop:k, accent:false, part:{ name, pos:p, idx:x, ...fig3dTopology(p, x) }, mat:new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]) }; };
+  /** 布の三角形。closed なら横の端どうしをつなぐ（筒） */
+  function swayTriangles(nu, nv, closed){
+    const T = [];
+    for (let v = 0; v + 1 < nv; v++) for (let u = 0; u < (closed ? nu : nu - 1); u++){ const a = v * nu + u, b = v * nu + (u + 1) % nu; T.push([a, a + nu, b], [b, a + nu, b + nu]); }
+    return T;
+  }
+  /** 布：横 nu × 縦 nv の点から、表と裏の2枚を縁でつないだ、薄い厚み（片側 half）のある閉じた形を作る（縁に輪郭線が出る） */
+  function swaySheet(P, nu, nv, closed, half, k, name){
+    const n = nu * nv, at = i => [P[3 * i], P[3 * i + 1], P[3 * i + 2]], N = Array.from({ length:n }, () => [0, 0, 0]), idx = [], last = (nv - 1) * nu;
+    for (const t of swayTriangles(nu, nv, closed)){ const m = v3cross(v3sub(at(t[1]), at(t[0])), v3sub(at(t[2]), at(t[0]))); for (const i of t) N[i] = v3add(N[i], m); idx.push(...t, t[0] + n, t[2] + n, t[1] + n); }
+    const pos = [1, -1].flatMap(s => N.flatMap((m, i) => v3add(at(i), (v3unit(m) || [0, 0, 1]).map(v => v * s * half))));
+    const edge = (a, b) => idx.push(b, a, b + n, a, a + n, b + n);
+    for (let u = 0; u < (closed ? nu : nu - 1); u++){ const r = (u + 1) % nu; edge(r, u); edge(last + u, last + r); }
+    if (!closed) for (let v = 0; v + 1 < nv; v++){ edge(v * nu, (v + 1) * nu); edge((v + 2) * nu - 1, (v + 1) * nu - 1); }
+    return swayPart(k, name, pos, idx);
+  }
   /** 髪の房：点の並び P を通り、先へ向けて細くなる平たい管 */
   function swayLock(P, n, width, flat, name){
     const S = 6, pos = [], idx = [], at = i => [P[3 * i], P[3 * i + 1], P[3 * i + 2]];
@@ -8687,26 +8738,256 @@
       }
       swaySettle(P, pin, links, body, wind.map(v => v * 1.1), [], ph, .01);
       swayWave(P, pin, body, p, { at:i => (i / nu | 0) / (nv - 1), side:i => z.map((v, c) => v + h[c] * .5 * Math.sin((i % nu) / (nu - 1) * 9)), amp:.16, cycles:1.15, phase:wave, floor:.01 });
-      // 表と裏の2枚を縁でつないで、薄い厚みのある閉じた形にする（縁に輪郭線が出る）
-      const at = i => [P[3 * i], P[3 * i + 1], P[3 * i + 2]], T = [], N = Array.from({ length:n }, () => [0, 0, 0]), idx = [];
-      for (let v = 0; v + 1 < nv; v++) for (let u = 0; u + 1 < nu; u++) T.push([id(u, v), id(u, v + 1), id(u + 1, v)], [id(u + 1, v), id(u, v + 1), id(u + 1, v + 1)]);
-      for (const t of T){ const m = v3cross(v3sub(at(t[1]), at(t[0])), v3sub(at(t[2]), at(t[0]))); for (const k of t) N[k] = v3add(N[k], m); idx.push(...t, t[0] + n, t[2] + n, t[1] + n); }
-      const pos = [1, -1].flatMap(s => N.flatMap((m, i) => v3add(at(i), (v3unit(m) || [0, 0, 1]).map(v => v * s * .004))));
-      const edge = (a, b) => idx.push(b, a, b + n, a, a + n, b + n);
-      for (let u = 0; u + 1 < nu; u++){ edge(id(u + 1, 0), id(u, 0)); edge(id(u, nv - 1), id(u + 1, nv - 1)); }
-      for (let v = 0; v + 1 < nv; v++){ edge(id(0, v), id(0, v + 1)); edge(id(nu - 1, v + 1), id(nu - 1, v)); }
-      out.push(swayPart('cape', 'cloth', pos, idx));
+      out.push(swaySheet(P, nu, nv, false, .004, 'cape', 'cloth'));
     }
     return out;
   }
+  /* 布の服と小物：計算は1つ（swayDrape）で、物ごとの違いは定義（FIG_WEAR）だけ。新しい物は定義を足せば増える。
+     考え方の元は Fabric Simulator（AiDeNier・MIT）：布の重さ、面の向きで変わる風の力、いちばん深いめり込みから順に解く当たり。コードは写していない。
+     立った形で着せてから、目的のポーズまで体を動かしながら布を押す（座ったときに、布が腿の上に乗る） */
+  const FIG_CLOTHS = [['silk', '絹'], ['cotton', '綿'], ['wool', '毛'], ['leather', '革']];
+  /** 布の種類：m＝重さ（kg/m²）、bend＝曲がりにくさ、st＝伸びにくさ、mu＝体の上でのすべりにくさ */
+  const CLOTH_KIND = { silk:{ m:.07, bend:.03, st:.9, mu:.15 }, cotton:{ m:.16, bend:.12, st:1, mu:.35 }, wool:{ m:.34, bend:.3, st:1, mu:.5 }, leather:{ m:.8, bend:.8, st:1, mu:.5 } };
+  /** 布の物の定義。shape＝tube（筒）・band（帯）、bone＝留める骨（rot＝向きを取る骨）、at＝骨からの位置（m）、len＝長さ、cloth＝初めの布。
+      筒：r＝留める所の半径［横・前後］、flare＝すその広がり、pleat＝［ひだの数・深さ］、slit＝前の開き（1周に対する割合）。
+      帯：strips＝［留める位置・垂れ始めの向き・長さの割合］の並び、w＝幅、loop＝体に巻く輪（bone・at・h＝高さ・max＝いちばん遠い半径・puff＝ふくらみ）。
+      need＝外すと一緒に消える部位、only＝同じ名前の物は1つだけ付けられる */
+  const FIG_WEAR = {
+    miniskirt:{ shape:'tube', bone:'hips', at:[0, .075, 0], r:[.137, .115], len:.3, flare:.13, pleat:[16, .07], cloth:'cotton', only:'skirt' },
+    skirt:{ shape:'tube', bone:'hips', at:[0, .075, 0], r:[.137, .115], len:.52, flare:.17, pleat:[11, .05], cloth:'cotton', only:'skirt' },
+    longskirt:{ shape:'tube', bone:'hips', at:[0, .075, 0], r:[.137, .115], len:.86, flare:.24, pleat:[9, .05], cloth:'cotton', only:'skirt' },
+    coat:{ shape:'tube', bone:'hips', at:[0, .1, 0], r:[.15, .13], len:.72, flare:.14, slit:.25, cloth:'wool' },
+    scarf:{ shape:'band', bone:'neck', rot:'chest', w:.085, len:.75, cloth:'wool', strips:[[[-.045, .03, -.075], [-.2, -.3, -1], 1], [[.045, .03, -.075], [.2, -.3, -1], .8]], loop:{ bone:'neck', at:.035, h:.085, max:.1, puff:.024 } },
+    headband:{ shape:'band', bone:'head', w:.035, len:.5, cloth:'silk', need:'head', strips:[[[-.018, .135, -.112], [-.25, -.2, -1], 1], [[.018, .135, -.112], [.25, -.2, -1], .85]], loop:{ bone:'head', at:.135, h:.035, max:.2, puff:.002 } },
+    sash:{ shape:'band', bone:'hips', w:.07, len:.62, cloth:'silk', strips:[[[-.03, .09, -.13], [-.25, -.6, -1], 1], [[.03, .09, -.13], [.25, -.6, -1], .85]], loop:{ bone:'hips', at:.09, h:.07, max:.22, puff:.004 } },
+  };
+  /** 体のおおまかな当たり（先へ細くなる丸い棒）：[始点x,y,z, 終点x,y,z, 始点の半径, 終点の半径]。太ももは関節より上まで丸く続くので、棒も 5cm 上から（脚を曲げると、そこが後ろへ出る）。low は腰から下の布に関わる所だけ、shrink は太さの割合 */
+  function drapeCaps(J, low, shrink = 1){
+    const j = J.joints, c = [], add = (a, b, r, q) => c.push(...a, ...b, r * shrink, q * shrink);
+    add(v3add(j.hips, qRot(J.rot.hips, [0, .06, 0])), j.chest, .118, .12); add(j.leftUpperLeg, j.rightUpperLeg, .098, .098);
+    for (const s of ['left', 'right']){ add(j[s + 'LowerArm'], j[s + 'Hand'], .04, .03); add(v3add(j[s + 'UpperLeg'], qRot(J.rot[s + 'UpperLeg'], [0, .05, 0])), j[s + 'LowerLeg'], .092, low ? .078 : .062); add(j[s + 'LowerLeg'], j[s + 'Foot'], low ? .074 : .06, .045); add(j[s + 'Foot'], v3add(j[s + 'Foot'], qRot(J.rot[s + 'Foot'], [0, -.045, .14])), .045, .035); }
+    if (!low){
+      const h = v => v3add(j.head, qRot(J.rot.head, v));
+      add(h([0, .1, .015]), h([0, .13, 0]), .108, .108); add(j.neck, j.head, .05, .05); add(j.chest, j.neck, .12, .08); add(j.leftUpperArm, j.rightUpperArm, .06, .06);
+      for (const s of ['left', 'right']) add(j[s + 'UpperArm'], j[s + 'LowerArm'], .05, .04);
+    }
+    return Float64Array.from(c);
+  }
+  /** 点 o（P の番号×3）を丸い棒の外へ。いちばん深いめり込みから解く（腿が2本で布をはさむ所で、行ったり来たりしない） */
+  function drapePush(P, o, C, pad){
+    let hit = false;
+    for (let t = 0; t < 3; t++){
+      const x = P[o], y = P[o + 1], z = P[o + 2]; let best = 1e-5, bx = 0, by = 0, bz = 0;
+      for (let k = 0; k < C.length; k += 8){
+        const ux = C[k + 3] - C[k], uy = C[k + 4] - C[k + 1], uz = C[k + 5] - C[k + 2], px = x - C[k], py = y - C[k + 1], pz = z - C[k + 2];
+        let s = (px * ux + py * uy + pz * uz) / (ux * ux + uy * uy + uz * uz || 1); s = s < 0 ? 0 : s > 1 ? 1 : s;
+        const dx = px - ux * s, dy = py - uy * s, dz = pz - uz * s, R = C[k + 6] + (C[k + 7] - C[k + 6]) * s + pad, l2 = dx * dx + dy * dy + dz * dz;
+        if (l2 >= R * R) continue;
+        const l = Math.sqrt(l2) || 1e-6, d = R - l;
+        if (d > best){ best = d; bx = dx * d / l; by = dy * d / l; bz = dz * d / l; }
+      }
+      if (best <= 1e-5) break;
+      P[o] += bx; P[o + 1] += by; P[o + 2] += bz; hit = true;
+    }
+    return hit;
+  }
+  /** 人形の表面の点（骨ごと・基準の姿勢）：[x, y, z, 外向きx, y, z]。三角形を 1.6cm より細かく分ける。骨ごとに固いので、ポーズが変わっても行列を掛けるだけ */
+  const DRAPE_SKIN = new Map();
+  function drapeSkin(model){
+    let out = DRAPE_SKIN.get(model); if (out) return out;
+    const fig = fig3dFigure(model); out = [];
+    for (const p of [...fig.parts, ...(fig.hairs || []).map(h => ({ ...h, bone:'head', hair:true }))]){
+      const pts = [], at = i => [p.pos[3 * i], p.pos[3 * i + 1], p.pos[3 * i + 2]];
+      for (let t = 0; t < p.idx.length; t += 3){
+        const a = at(p.idx[t]), e = v3sub(at(p.idx[t + 1]), a), f = v3sub(at(p.idx[t + 2]), a), n = v3unit(v3cross(e, f)); if (!n) continue;
+        const k = fclamp(Math.ceil(Math.max(Math.hypot(...e), Math.hypot(...f), Math.hypot(...v3sub(e, f))) / .016), 1, 8);
+        for (let i = 0; i < k; i++) for (let j = 0; j < k - i; j++){ const u = (i + .33) / k, w = (j + .33) / k; pts.push(a[0] + e[0] * u + f[0] * w, a[1] + e[1] * u + f[1] * w, a[2] + e[2] * u + f[2] * w, ...n); }
+      }
+      out.push({ bone:p.bone, at:16 * FIG3D_BONE_NAMES.indexOf(p.bone), hair:!!p.hair, pts });
+    }
+    DRAPE_SKIN.set(model, out);
+    return out;
+  }
+  const DRAPE_CELL = .03, drapeCell = (i, j, k) => ((i + 512) * 1024 + j + 512) * 1024 + k + 512;
+  /** ポーズを付けた体の表面を、3cm のます目に分けて持つ。ほかの部品の中に埋もれた点は入れない。low＝胴と太もものいちばん低い点の高さ（寝ているかどうかが分かる） */
+  function drapeSurface(L, pose, sk, C){
+    const M = poseBoneMatrices(pose, sk, fig3dScales(fig3dFigure(L.model), L.build || 0)), H = Object.assign(new Map(), { low:9 }), S = C.map((v, i) => i % 8 > 5 ? v * .62 : v), q = [0, 0, 0];
+    for (const { bone, at:o, hair, pts } of drapeSkin(L.model)){
+      const lie = /^(hips|spine|chest|(left|right)UpperLeg)$/.test(bone);
+      if (hair && L.hair === false) continue;
+      for (let i = 0; i < pts.length; i += 6){
+        const a = pts[i], b = pts[i + 1], c = pts[i + 2], n = pts[i + 3], m = pts[i + 4], r = pts[i + 5];
+        for (let k = 0; k < 3; k++) q[k] = M[o + k] * a + M[o + 4 + k] * b + M[o + 8 + k] * c + M[o + 12 + k];
+        const [x, y, z] = q; if (drapePush(q, 0, S, 0)) continue; if (lie && y < H.low) H.low = y;
+        const key = drapeCell(Math.floor(x / DRAPE_CELL), Math.floor(y / DRAPE_CELL), Math.floor(z / DRAPE_CELL)); let h = H.get(key); if (!h) H.set(key, h = []);
+        h.push(x, y, z, M[o] * n + M[o + 4] * m + M[o + 8] * r, M[o + 1] * n + M[o + 5] * m + M[o + 9] * r, M[o + 2] * n + M[o + 6] * m + M[o + 10] * r);
+      }
+    }
+    return H;
+  }
+  /** 点 o を、いちばん近い表面の点の外側 pad まで出す */
+  function drapeOut(P, o, H, pad){
+    const x = P[o], y = P[o + 1], z = P[o + 2], I = Math.floor(x / DRAPE_CELL), G = Math.floor(y / DRAPE_CELL), K = Math.floor(z / DRAPE_CELL); let best = DRAPE_CELL * DRAPE_CELL * 1.7, h = null, at = 0;
+    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (let k = -1; k < 2; k++){
+      const c = H.get(drapeCell(I + i, G + j, K + k)); if (!c) continue;
+      for (let q = 0; q < c.length; q += 6){ const dx = c[q] - x, dy = c[q + 1] - y, dz = c[q + 2] - z, d = dx * dx + dy * dy + dz * dz; if (d < best){ best = d; h = c; at = q; } }
+    }
+    if (!h) return false;
+    const nx = h[at + 3], ny = h[at + 4], nz = h[at + 5], d = pad - ((x - h[at]) * nx + (y - h[at + 1]) * ny + (z - h[at + 2]) * nz);
+    if (d <= 0) return false;
+    P[o] += nx * d; P[o + 1] += ny * d; P[o + 2] += nz * d;
+    return true;
+  }
+  /** 着せる前（k=0・腕を広げて立つ）から目的のポーズ（k=1）までの途中。腰の向きと位置は初めから目的のもの */
+  const drapePose = (pose, k) => k >= 1 ? pose : { ...pose, bones:Object.fromEntries(Object.entries(pose.bones || {}).map(([b, q]) => [b, b === 'hips' ? q : qSlerp(Q_ID, q, k)])) };
+  /** 布1枚の形を決める。d は定義（長さ・広がり・布の種類を当てたもの）、ctx は { J, path（途中の姿勢）, hull（おおまかな当たり。0＝全身・1＝腰から下）, skin（体の表面）, wind, phase, turn } */
+  function swayDrape(d, ctx, k, name){
+    const mat = CLOTH_KIND[d.cloth], tube = d.shape === 'tube', closed = tube && !d.slit, nu = tube ? 56 : 4, nv = tube ? fclamp(Math.round(d.len / .045), 7, 26) : fclamp(Math.round(d.len / .035), 8, 32), n = nu * nv;
+    const frame = J => { const R = J.rot[d.rot || d.bone]; return { o:v3add(J.joints[d.bone], qRot(R, d.at)), R }; }, put = (F, p) => v3add(F.o, qRot(F.R, p)), take = (F, p) => qRot(qConj(F.R), v3sub(p, F.o));
+    const D = tube ? null : v3unit(d.dir), W = tube ? null : v3unit(v3cross([0, 1, 0], D)) || [1, 0, 0];
+    const loc = (u, v) => {
+      const y = v / (nv - 1);
+      if (!tube){ const q = (u / (nu - 1) - .5) * d.w; return D.map((c, i) => c * d.len * y + W[i] * q); }
+      const a = 2 * Math.PI * (closed ? u / nu : d.slit / 2 + (1 - d.slit) * u / (nu - 1)), p = d.pleat ? 1 + d.pleat[1] * Math.sin(a * d.pleat[0]) * Math.min(1, y * 3) : 1, f = d.flare * y;
+      return [Math.sin(a) * (d.r[0] + f) * p, -d.len * y, Math.cos(a) * (d.r[1] + f) * p];
+    };
+    const P = new Float64Array(3 * n), F0 = frame(ctx.path[0].J), FF = frame(ctx.J), links = [], one = new Float64Array(3);
+    for (let v = 0; v < nv; v++) for (let u = 0; u < nu; u++) P.set(put(F0, loc(u, v)), 3 * (v * nu + u));
+    const Q = P.slice(), V = new Float64Array(3 * n);
+    const link = (a, b, w) => links.push([3 * a, 3 * b, Math.hypot(P[3 * a] - P[3 * b], P[3 * a + 1] - P[3 * b + 1], P[3 * a + 2] - P[3 * b + 2]), w]);
+    for (let v = 0; v < nv; v++) for (let u = 0; u < nu; u++){
+      const i = v * nu + u, r = closed ? (u + 1) % nu : u + 1, q = closed ? (u + 2) % nu : u + 2;
+      if (r < nu){ if (v) link(i, v * nu + r, mat.st); if (v + 1 < nv){ link(i, (v + 1) * nu + r, .3); link(v * nu + r, i + nu, .3); } }
+      if (q < nu && v) link(i, v * nu + q, Math.min(1, mat.bend * (tube ? 1 : 2)));
+      if (v + 1 < nv) link(i, i + nu, 1);
+      if (v + 2 < nv) link(i, i + 2 * nu, mat.bend * .6);
+    }
+    const m = links.length, A = new Int32Array(m), B = new Int32Array(m), R = new Float64Array(m), KA = new Float64Array(m), KB = new Float64Array(m);
+    links.forEach(([a, b, r, w], i) => { const fa = a >= 3 * nu ? 1 : 0, fb = b >= 3 * nu ? 1 : 0, t = fa + fb || 1; A[i] = a; B[i] = b; R[i] = r; KA[i] = w * fa / t; KB[i] = w * fb / t; });
+    // 留める点は、目的のポーズの体の表面に合わせる（体型が変わっても浮かない・埋もれない）
+    const pin = Array.from({ length:nu }, (_, u) => { const p = loc(u, 0); if (!tube) return p; one.set(put(FF, p)); for (let t = 0; t < 4; t++){ const a = drapePush(one, 0, ctx.hull[+tube], .004), b = drapeOut(one, 0, ctx.skin, .007); if (!a && !b) break; } return take(FF, [...one]); });
+    const T = Int32Array.from(swayTriangles(nu, nv, closed).flat().map(i => 3 * i)), move = ctx.path.length - 1, steps = move + 55, dt = 1 / 60, { wind, phase, turn } = ctx, sp = Math.hypot(...wind), w = v3unit(wind) || [0, 0, 0], low = Math.min(.012, ctx.low);
+    const [rx, ry, rz] = qRot(FF.R, [0, 1, 0]), [ox, oy, oz] = FF.o, waist = tube ? Math.max(...d.r) : 0, lift = tube && wind[1] > .5;
+    const solve = (i, C, near) => {
+      if (lift){   // 吹き上げでは、すそを腰から傘の形に開いた面までで止める（裏返って上半身をおおわない）。体に当たる所は、このあとで外へ出す
+        const x = P[i] - ox, y = P[i + 1] - oy, z = P[i + 2] - oz, h = x * rx + y * ry + z * rz, ax = x - h * rx, ay = y - h * ry, az = z - h * rz, r = Math.sqrt(ax * ax + ay * ay + az * az) || 1e-6, q = Math.max(0, r - waist), k = -.12 - 1.5 * q, over = (h - .015 + q * (.12 + .75 * q)) / (1 + k * k);
+        if (over > 0){ const g = k * over / r; P[i] += ax * g - rx * over; P[i + 1] += ay * g - ry * over; P[i + 2] += az * g - rz * over; }
+      }
+      let hit = drapePush(P, i, C, .004); if (near && drapeOut(P, i, ctx.skin, .01)) hit = true;
+      if (P[i + 1] < low){ P[i + 1] = low; hit = true; }
+      return hit;
+    };
+    for (let s = 0; s < steps; s++){
+      const g = ctx.path[Math.min(s, move)], still = s >= move;
+      if (s <= move){ const F = frame(g.J); pin.forEach((p, u) => { const q = put(F, p); if (q[1] < low) q[1] = low; P.set(q, 3 * u); Q.set(q, 3 * u); }); }
+      for (let i = 3 * nu; i < 3 * n; i++) V[i] = (P[i] - Q[i]) * .985;
+      const t = s * dt + phase, blow = sp * Math.min(1, s / 45);
+      for (let i = 0; i < T.length; i += 3){
+        const a = T[i], b = T[i + 1], c = T[i + 2], x = P[a], y = P[a + 1], z = P[a + 2], ex = P[b] - x, ey = P[b + 1] - y, ez = P[b + 2] - z, gx = P[c] - x, gy = P[c + 1] - y, gz = P[c + 2] - z;
+        let nx = ey * gz - ez * gy, ny = ez * gx - ex * gz, nz = ex * gy - ey * gx; const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1e-9; nx /= l; ny /= l; nz /= l;
+        const f = blow * (1 + .35 * Math.sin(7 * (x * w[0] + z * w[2]) - 6 * t + 5 * y - turn) + .25 * Math.sin(13 * y - 9 * t + 8 * x + 5 * z - turn));
+        let wx = w[0], wy = w[1], wz = w[2];
+        if (lift){ const dx = x - ox, dz = z - oz, r = Math.sqrt(dx * dx + dz * dz) || 1e-6; wx += dx / r * wy * .6; wz += dz / r * wy * .6; wy *= .4; }   // すその下から吹き込んだ風は、筒の中で外へ広がる
+        const ux = wx * f - (V[a] + V[b] + V[c]) / 3 / dt, uy = wy * f - (V[a + 1] + V[b + 1] + V[c + 1]) / 3 / dt, uz = wz * f - (V[a + 2] + V[b + 2] + V[c + 2]) / 3 / dt, vn = ux * nx + uy * ny + uz * nz, cap = Math.abs(vn) * .5;
+        const q = fclamp(.787 * Math.abs(vn) * vn / mat.m * dt, -cap, cap) * dt / 2.2, e = .005 / mat.m * dt * dt * sp / 3;   // 面を押す風と、面に沿って引く風
+        for (let k = 0; k < 3; k++){ const o = T[i + k]; if (o >= 3 * nu){ V[o] += nx * q + ux * e; V[o + 1] += ny * q + uy * e; V[o + 2] += nz * q + uz * e; } }
+      }
+      for (let o = 3 * nu; o < 3 * n; o += 3){
+        V[o + 1] -= 9.8 * dt * dt; const l = Math.sqrt(V[o] * V[o] + V[o + 1] * V[o + 1] + V[o + 2] * V[o + 2]), f = l > .03 ? .03 / l : 1;
+        for (let c = o; c < o + 3; c++){ Q[c] = P[c]; P[c] += V[c] * f; }
+      }
+      for (let it = 0; it < 15; it++){
+        for (let i = 0; i < m; i++){
+          const a = A[i], b = B[i], x = P[b] - P[a], y = P[b + 1] - P[a + 1], z = P[b + 2] - P[a + 2], l = Math.sqrt(x * x + y * y + z * z) || 1e-9, q = (l - R[i]) / l, fa = q * KA[i], fb = q * KB[i];
+          P[a] += x * fa; P[a + 1] += y * fa; P[a + 2] += z * fa; P[b] -= x * fb; P[b + 1] -= y * fb; P[b + 2] -= z * fb;
+        }
+        if (tube && it % 3 === 2) for (let v = 1; v < nv; v++) for (let u = 0; u < (closed ? nu : nu - 1); u++){   // 点と点の間（ます目の真ん中）でも当たりを見る。脚が布の目を抜けない
+          const a = 3 * (v * nu + u), b = 3 * (v * nu + (u + 1) % nu), c = a - 3 * nu, d = b - 3 * nu;
+          for (let k = 0; k < 3; k++) one[k] = (P[a + k] + P[b + k] + P[c + k] + P[d + k]) / 4;
+          const x = one[0], y = one[1], z = one[2]; let hit = drapePush(one, 0, still ? ctx.hull[1] : g.C[1], .004); if (still && it === 14 && drapeOut(one, 0, ctx.skin, .01)) hit = true; if (!hit) continue;
+          const ex = one[0] - x, ey = one[1] - y, ez = one[2] - z;
+          for (const i of v > 1 ? [a, b, c, d] : [a, b]){ P[i] += ex; P[i + 1] += ey; P[i + 2] += ez; }
+        }
+        if (it % 3 === 2) for (let o = 3 * nu; o < 3 * n; o += 3){ const hit = solve(o, still ? ctx.hull[+tube] : g.C[+tube], still && it === 14); if (hit && it === 14) for (let c = o; c < o + 3; c++) Q[c] += (P[c] - Q[c]) * mat.mu; }
+      }
+    }
+    return swaySheet(P, nu, nv, closed, .0035, k, name);
+  }
+  /** 体の表面に、先に着せた筒の布（表の面）を足す。あとから着せる物は、その外側に来る */
+  function drapeOver(skin, under){
+    if (!under.length) return skin;
+    const H = new Map([...skin].map(([k, v]) => [k, [...v]]));
+    for (const { part } of under){
+      const n = part.pos.length / 6;   // 前の半分が表の面、後ろの半分が裏の面
+      for (let i = 0; i < 3 * n; i += 3){
+        const p = [part.pos[i], part.pos[i + 1], part.pos[i + 2]], u = v3unit(v3sub(p, [part.pos[i + 3 * n], part.pos[i + 3 * n + 1], part.pos[i + 3 * n + 2]])); if (!u) continue;
+        const key = drapeCell(...p.map(v => Math.floor(v / DRAPE_CELL))); let h = H.get(key); if (!h) H.set(key, h = []); h.push(...p, ...u);
+      }
+    }
+    return H;
+  }
+  /** 体に巻く輪（マフラーの首・はちまき・帯）：体の表面をぐるりと測って、その外側に沿わせる */
+  function swayLoop(loop, w, L, J, k, out){
+    const nu = 40, R = J.rot[loop.bone], o = J.joints[loop.bone], r = new Float64Array(nu).fill(0), rest = fig3dFigure(L.model).skeleton.rest[loop.bone], S = fig3dScales(fig3dFigure(L.model), L.build || 0), s = (S && S[loop.bone]) || [1, 1, 1];
+    for (const { bone, hair, pts } of drapeSkin(L.model)){
+      if (bone !== loop.bone || hair && L.hair === false) continue;
+      for (let i = 0; i < pts.length; i += 6){
+        const x = (pts[i] - rest[0]) * s[0], y = (pts[i + 1] - rest[1]) * s[1], z = (pts[i + 2] - rest[2]) * s[2], l = Math.hypot(x, z);
+        if (Math.abs(y - loop.at) > w / 2 + .012 || l > loop.max) continue;
+        const u = Math.round(Math.atan2(x, z) / (2 * Math.PI) * nu + nu) % nu; r[u] = Math.max(r[u], l);
+      }
+    }
+    const some = [...r].filter(v => v).sort((a, b) => a - b), mid = some[some.length >> 1] || .05, P = [], nv = 5;   // 髪の先などの飛び出しは、真ん中の値の1割増しまで
+    let q = r.map(v => v ? Math.min(v, mid * 1.1) : mid); for (let t = 0; t < 3; t++) q = q.map((v, u) => Math.max(v * .97, (q[(u + 1) % nu] + v + q[(u + nu - 1) % nu]) / 3));
+    for (let v = 0; v < nv; v++) for (let u = 0; u < nu; u++){ const a = 2 * Math.PI * u / nu, l = q[u] + .005 + out + loop.puff * Math.sin(Math.PI * v / (nv - 1)) * (1 + .25 * Math.sin(3 * a + 1)); P.push(...v3add(o, qRot(R, [Math.sin(a) * l, loop.at + w * (.5 - v / (nv - 1)) + loop.puff * .4 * Math.sin(2 * a), Math.cos(a) * l]))); }
+    return swaySheet(P, nu, nv, true, .004, k, 'loop');
+  }
+  /** 布の物 k の部品。fit は { len, flare, cloth }（％・布の種類） */
+  function swayWear(k, L, stage, under){
+    const d = FIG_WEAR[k], f = { len:100, flare:100, cloth:d.cloth, ...((L.sway.fit || {})[k] || {}) }, { dir, rise, power, shape, at = 0 } = L.sway, a = dir * Math.PI / 180, e = rise * Math.PI / 180, sp = 9 * power / 100;
+    const base = stage(), ctx = { ...base, skin:drapeOver(base.skin, under), wind:[Math.sin(a) * Math.cos(e) * sp, Math.sin(e) * sp, -Math.cos(a) * Math.cos(e) * sp], turn:2 * Math.PI * at }, ph = shape * 2.39996;
+    if (d.shape === 'tube'){   // 大きい布ほど風を受けて丸まるので、長さに応じて弱める
+      const len = d.len * f.len / 100, q = .75 * Math.min(1.1, Math.sqrt(.45 / len));
+      return [swayDrape({ ...d, len, flare:d.flare * f.flare / 100, cloth:f.cloth }, { ...ctx, wind:ctx.wind.map(v => v * q), phase:ph }, k, 'cloth')];
+    }
+    const w = d.w * Math.max(.3, f.flare / 100), loop = d.loop ? [swayLoop(d.loop, Math.min(w, d.loop.h * 1.4), L, ctx.J, k, under.length && d.bone === 'hips' ? .016 : 0)] : [];
+    return [...loop, ...d.strips.map(([p, v, q], i) => swayDrape({ shape:'band', bone:d.bone, rot:d.rot, at:p, dir:v, w, len:d.len * q * f.len / 100, cloth:f.cloth }, { ...ctx, phase:ph + i * .7 }, k, 'strip' + i))];
+  }
+  /** 布の調整（sway.fit）から、標準と同じ値と、付けていない物の値を除く。空なら項目ごと消す（sway を書き換えて返す） */
+  function figureSwayClean(sway){
+    const fit = {};
+    for (const k of sway.items){
+      const d = FIG_WEAR[k], std = { len:RANGES.swayLen.def, flare:RANGES.swayFlare.def, cloth:d?.cloth };
+      const own = d ? Object.entries((sway.fit || {})[k] || {}).filter(([f, v]) => v !== std[f]) : []; if (own.length) fit[k] = Object.fromEntries(own);
+    }
+    if (Object.keys(fit).length) sway.fit = fit; else delete sway.fit;
+    return sway;
+  }
   const FIG_SWAY_CACHE = new Map();
-  /** なびく物の部品（fig3dHeldProps と同じ形）。体の向きやカメラでは変わらないので、ポーズとなびきの値が同じなら作り直さない */
+  const swayOnce = (key, make) => { let v = FIG_SWAY_CACHE.get(key); if (v) FIG_SWAY_CACHE.delete(key); else v = make(); FIG_SWAY_CACHE.set(key, v); if (FIG_SWAY_CACHE.size > 96) FIG_SWAY_CACHE.delete(FIG_SWAY_CACHE.keys().next().value); return v; };
+  /** なびく物の部品（fig3dHeldProps と同じ形）。体の向きやカメラでは変わらないので、ポーズとなびきの値が同じなら作り直さない。布は1つずつ覚える */
   function figureSwayParts(L, pose = figurePose(L), sk = fig3dFigure(L.model).skeleton){
     if (!L.sway) return [];
-    const key = JSON.stringify([L.model, L.sway, pose.root, pose.bones, figureHidden(L).includes('head')]);
-    let v = FIG_SWAY_CACHE.get(key);
-    if (!v){ v = swayBuild(L, poseJoints(pose, sk)); FIG_SWAY_CACHE.set(key, v); if (FIG_SWAY_CACHE.size > 64) FIG_SWAY_CACHE.delete(FIG_SWAY_CACHE.keys().next().value); }
-    return [...v];
+    const { items, fit, ...wind } = L.sway, hides = figureHidden(L), old = items.filter(k => !FIG_WEAR[k]), body = [L.model, pose.root, pose.bones];
+    const out = old.length ? [...swayOnce(JSON.stringify([old, wind, hides.includes('head'), ...body]), () => swayBuild({ ...L, sway:{ ...wind, items:old } }, poseJoints(pose, sk)))] : [];
+    let st = null;
+    const stage = () => st ||= (() => {   // 体の動きと表面は、同じ人形の布で使い回す
+      const foot = J => Math.min(...Object.values(J.joints).map(p => p[1])), end = foot(poseJoints(pose, sk));
+      const N = 70, path = Array.from({ length:N + 1 }, (_, i) => {
+        const k = i / N, J = poseJoints(drapePose(pose, k * k * (3 - 2 * k)), sk), up = end - foot(J);   // しゃがむ・座るポーズでは腰が低い。着せ始めの脚が床の下へ伸びないよう、持ち上げておく
+        if (up > 0) for (const p of Object.values(J.joints)) p[1] += up;
+        return { J, C:[drapeCaps(J), drapeCaps(J, true)] }; }), J = path[N].J;
+      const skin = drapeSurface(L, pose, sk, path[N].C[0]);
+      return { J, path, hull:[drapeCaps(J, false, .92), drapeCaps(J, true)], skin, low:skin.low - .012 };   // low＝布が下りてよい高さ。寝るポーズでは体が床より下に出るので、布もそこまで
+    })();
+    const w = { ...wind, ...(wind.at ? { at:Math.round(wind.at * 12) / 12 % 1 } : {}) }, under = [], names = [];   // コマ撮りの波は、布では1周を12に区切る（計算が重いので使い回す）
+    for (const k of items){
+      const d = FIG_WEAR[k]; if (!d || d.need && hides.includes(d.need)) continue;
+      const f = (fit || {})[k] || 0, hips = d.bone === 'hips', mine = hips ? under : [];
+      const v = swayOnce(JSON.stringify([k, f, hips ? names : 0, w, L.build || 0, L.hair !== false, ...body]), () => swayWear(k, { ...L, sway:{ ...L.sway, ...w } }, stage, mine));
+      out.push(...v); if (d.shape === 'tube'){ under.push(...v); names.push([k, f]); }
+    }
+    return out;
   }
 
   /** 手に持つ 3D 小物の部品と行列（剣・花・本・カバン・盾。銃は 2D の絵のまま）。カバンは世界の真下（-y）に垂らす */
@@ -9632,7 +9913,7 @@ const SLIDER_RANGES = {
   'vw-rot':'viewRot', 'p-scale':'imageScale', 'p-rot':'imageRot', 'p-speed':'imageSpeed', 'p-offset':'imageOffset',
   'fx-size':'fxSize', 'fx-rot':'fxRot', 'o-size':'balloonSize', 'o-lh':'balloonLh', 'o-cols':'balloonCols',
   'o-w':'balloonW', 'o-h':'balloonH', 'o-tail':'balloonTail', 'p-bgop':'opacity',
-  'fig-scale':'figScale', 'fig-spin':'figYaw', 'fig-sway-power':'swayPower', 'fig-sway-dir':'swayDir', 'fig-sway-rise':'swayRise', 'fig-mstep':'figMotionStep',
+  'fig-scale':'figScale', 'fig-spin':'figYaw', 'fig-sway-power':'swayPower', 'fig-sway-dir':'swayDir', 'fig-sway-rise':'swayRise', 'fig-fit-len':'swayLen', 'fig-fit-flare':'swayFlare', 'fig-mstep':'figMotionStep',
   'figedit-x':'figRoll', 'figedit-y':'figRoll', 'figedit-z':'figRoll', 'figedit-twist':'figRoll', 'figedit-build':'figBuild',
   'fe-twist':'figTwist', 'fe-bend':'figBend', 'fe-lean':'figLean',
   'g-titlesize':'titleSize', 'g-authorsize':'authorSize', 'g-titlegap':'titleGap', 'g-titlespace':'titleSpace', 'g-creditsize':'creditSize', 'g-gutter':'gutter', 'g-tiergap':'tierGap', 'g-margin':'margin', 'g-stroke':'stroke', 'g-radius':'radius',
@@ -9678,6 +9959,8 @@ function buildCoreChoices(){
   $('fig-props').innerHTML = chips(FIG_PROPS, 'data-fig-v');
   $('fig-parts').innerHTML = chips(FIG_PARTS, 'data-fig-v');
   $('fig-sway').innerHTML = chips(FIG_SWAY, 'data-fig-sway');
+  $('fig-fit').innerHTML = chips(FIG_SWAY.filter(([k])=>FIG_WEAR[k]), 'data-fig-fit');
+  $('fig-fit-cloth').innerHTML = chips(FIG_CLOTHS, 'data-fig-cloth');
   $('o-linestyle').innerHTML = LINE_STYLES.map((k,i)=>`<button class="chip${i?'':' on'}" data-oline="${k}">${escHtml(LINE_STYLE_LABEL[k])}</button>`).join('');
   { const opts = FRAME_STYLES.map(k=>`<option value="${k}">${escHtml(frameOptionText(k))}</option>`).join('');
     $('g-framestyle').innerHTML = opts;
@@ -12889,7 +13172,23 @@ Booca からさがす（二人組も）|Search Booca (pairs too)|從 Booca 搜�
 同じコマのもう1体と、からんだ腕や体の前後を正しく描きます。2体は一緒に動きます|Draws tangled arms and bodies in the correct front-to-back order with another figure in the same panel. The two move together|與同一格的另一個人偶成對，正確描繪交纏的手臂和身體的前後。兩者會一起移動|与同一格的另一个人偶成对，正确描绘交缠的手臂和身体的前后。两者会一起移动|같은 칸의 다른 인형과 얽힌 팔과 몸의 앞뒤를 올바르게 그립니다. 둘은 함께 움직입니다|Dessine dans le bon ordre les bras et les corps enlacés avec une autre figurine de la même case. Les deux bougent ensemble|Dibuja en el orden correcto los brazos y cuerpos entrelazados con otra figura de la misma viñeta. Las dos se mueven juntas|Desenha na ordem correta os braços e corpos entrelaçados com outra figura do mesmo quadro. As duas se movem juntas
 この1体だけ動かす|Move only this one|只移動這一個|只移动这一个|이 인형만 움직이기|Déplacer seulement celle-ci|Mover solo esta|Mover só esta
 組の相手を動かさずに、選んでいる人形だけをドラッグで動かします|Drag only the selected figure without moving its partner|拖曳時只移動所選人偶，不移動另一個|拖动时只移动所选人偶，不移动另一个|짝을 움직이지 않고 선택한 인형만 드래그로 움직입니다|Fait glisser seulement la figurine sélectionnée, sans déplacer l'autre|Arrastra solo la figura seleccionada sin mover a su pareja|Arrasta só a figura selecionada, sem mover a outra
-なびき|Hair and cape in the wind|飄動|飘动|나부낌|Au vent|Al viento|Ao vento
+なびき|Hair and clothes in the wind|飄動|飘动|나부낌|Au vent|Al viento|Ao vento
+ミニスカート|Miniskirt|迷你裙|迷你裙|미니스커트|Minijupe|Minifalda|Minissaia
+スカート|Skirt|裙子|裙子|스커트|Jupe|Falda|Saia
+ロングスカート|Long skirt|長裙|长裙|롱스커트|Jupe longue|Falda larga|Saia longa
+コートのすそ|Coat tails|大衣下襬|大衣下摆|코트 자락|Pans de manteau|Faldones de abrigo|Abas do casaco
+マフラー|Scarf|圍巾|围巾|목도리|Écharpe|Bufanda|Cachecol
+はちまき|Headband|頭帶|头带|머리띠|Bandeau|Cinta para la cabeza|Faixa de cabeça
+帯|Sash|腰帶|腰带|허리띠|Ceinture nouée|Fajín|Faixa de cintura
+布の調整|Adjust the cloth|調整布料|调整布料|천 조정|Régler le tissu|Ajustar la tela|Ajustar o tecido
+調整する物|Item to adjust|要調整的物品|要调整的物品|조정할 것|Élément à régler|Prenda que ajustar|Item a ajustar
+布の長さ|Length|布料長度|布料长度|천 길이|Longueur|Largo|Comprimento
+広がり・幅|Flare / width|展開／寬度|展开／宽度|퍼짐 / 폭|Ampleur / largeur|Vuelo / ancho|Abertura / largura
+布の種類|Fabric|布料種類|布料种类|천 종류|Type de tissu|Tipo de tela|Tipo de tecido
+絹|Silk|絲綢|丝绸|비단|Soie|Seda|Seda
+綿|Cotton|棉|棉|면|Coton|Algodón|Algodão
+毛|Wool|羊毛|羊毛|모직|Laine|Lana|Lã
+革|Leather|皮革|皮革|가죽|Cuir|Cuero|Couro
 ポニーテール|Ponytail|馬尾|马尾|포니테일|Queue de cheval|Cola de caballo|Rabo de cavalo
 マント|Cape|披風|披风|망토|Cape|Capa|Capa
 風の強さ|Wind strength|風力|风力|바람 세기|Force du vent|Fuerza del viento|Força do vento
@@ -16705,7 +17004,12 @@ function syncFigurePalette(){
       `<button class="chip${v===cur?' on':''}" type="button" data-fig-hand="${k}" data-v="${v}" aria-pressed="${v===cur}">${escHtml(t(l))}</button>`).join('')}</span></div>`;
   }).join('');
   { const w=L.sway; $('fig-sway-box').hidden=!w; $('fig-sway').querySelectorAll('[data-fig-sway]').forEach(b=>b.classList.toggle('on', !!w && w.items.includes(b.dataset.figSway)));
-    if (w){ setR('fig-sway-power', w.power, w.power+'%'); setR('fig-sway-dir', w.dir, w.dir+'°'); setR('fig-sway-rise', w.rise, w.rise+'°'); } }
+    if (w){ setR('fig-sway-power', w.power, w.power+'%'); setR('fig-sway-dir', w.dir, w.dir+'°'); setR('fig-sway-rise', w.rise, w.rise+'°'); }
+    const k=figFitItem(L); $('fig-fit-box').hidden=!k;
+    if (k){ const f={ len:RANGES.swayLen.def, flare:RANGES.swayFlare.def, cloth:FIG_WEAR[k].cloth, ...((w.fit||{})[k]||{}) };
+      $('fig-fit').querySelectorAll('[data-fig-fit]').forEach(b=>{ b.hidden=!w.items.includes(b.dataset.figFit); b.classList.toggle('on', b.dataset.figFit===k); });
+      setR('fig-fit-len', f.len, f.len+'%'); setR('fig-fit-flare', f.flare, f.flare+'%');
+      $('fig-fit-cloth').querySelectorAll('[data-fig-cloth]').forEach(b=>b.classList.toggle('on', b.dataset.figCloth===f.cloth)); } }
   $('fig-clip').classList.toggle('on', L.clip===false);
   $('fig-chair').classList.toggle('on', !!L.chair);
   $('fig-floor').classList.toggle('on', !!L.floor); $('fig-floor-ex').hidden=!L.floor; $('fig-floor-ex').classList.toggle('on', L.floor==='screen');
@@ -16898,7 +17202,17 @@ for (const [box, key] of [['fig-marks','marks'],['fig-props','props'],['fig-part
 $('fig-sway').addEventListener('click', e=>{
   const b=e.target.closest('[data-fig-sway]'), f=selectedFigure(); if(!b || !f) return;
   const cur=f.L.sway ? f.L.sway.items : [], v=b.dataset.figSway;
-  figCall({ action:'set', layerId:f.L.id, sway:{ items:cur.includes(v) ? cur.filter(x=>x!==v) : [...cur, v] } });
+  const only=FIG_WEAR[v]?.only;   // スカートは1つだけ：別の長さを押したら入れ替える
+  if (FIG_WEAR[v] && !cur.includes(v)) figFitKey=v;
+  figCall({ action:'set', layerId:f.L.id, sway:{ items:cur.includes(v) ? cur.filter(x=>x!==v) : [...cur.filter(x=>!only || FIG_WEAR[x]?.only!==only), v] } });
+});
+// 布の調整：付けている布の物のうち、選んだ1つの長さ・広がり（帯の形の物では幅）・布の種類
+let figFitKey='';
+function figFitItem(L){ const on=(L.sway ? L.sway.items : []).filter(k=>FIG_WEAR[k]); return on.includes(figFitKey) ? figFitKey : on[0]; }
+$('fig-fit').addEventListener('click', e=>{ const b=e.target.closest('[data-fig-fit]'); if(!b) return; figFitKey=b.dataset.figFit; drawLayers(); });
+$('fig-fit-cloth').addEventListener('click', e=>{
+  const b=e.target.closest('[data-fig-cloth]'), f=selectedFigure(), k=f && figFitItem(f.L); if(!b || !k) return;
+  figCall({ action:'set', layerId:f.L.id, sway:{ fit:{ [k]:{ cloth:b.dataset.figCloth } } } });
 });
 $('fig-sway-shape').onclick=()=>{ const f=selectedFigure(); if(f && f.L.sway) figCall({ action:'set', layerId:f.L.id, sway:{ shape:(f.L.sway.shape+1)%(RANGES.swayShape.max+1) } }); };
 // スライダー：連続操作なので直接書き換える。大きさは床の位置を保って拡大縮小する
@@ -16917,6 +17231,7 @@ bindFigureSlider('fig-scale', '%', (f,v)=>{ const box=figureBoxOf(f.pi); if(!box
 // 縦軸の回転＝カメラの向き（Pose JSON の camera.yaw）。角度の名前（preset）は外す
 bindFigureSlider('fig-spin', '°', (f,v)=>{ const { preset, ...c }=f.L.pose.camera; f.L.pose={ ...f.L.pose, camera:{ ...c, yaw:v>180 ? v-360 : v } }; }, v=>v+'°');
 for (const [k, unit] of [['power','%'],['dir','°'],['rise','°']]) bindFigureSlider('fig-sway-'+k, unit, (f,v)=>{ if (f.L.sway) f.L.sway={ ...f.L.sway, [k]:v }; }, v=>v+unit);
+for (const key of ['len','flare']) bindFigureSlider('fig-fit-'+key, '%', (f,v)=>{ const k=figFitItem(f.L), w=f.L.sway; if (k) f.L.sway=figureSwayClean({ ...w, fit:{ ...w.fit, [k]:{ ...(w.fit||{})[k], [key]:v } } }); }, v=>v+'%');
 /* =========================================================================
    ポーズ編集（PR6・GUI専用。ロジックは core の poseRotate / poseEuler / figure3dPartAt など）
    ・開いたときの層を複製して draft を編集する。完了で figure set を1回だけ呼ぶ（undo 1段）。
@@ -23485,7 +23800,7 @@ const KomaAPI = (()=>{
              missing:`[${FIG_PARTS.map(x=>`'${x[0]}'`).join('|')}]（外す部位。左右は人形から見た左右）`,
              chair:'boolean（椅子の目安を描く）', floor:"'on'|'screen'|'off'（床のグリッドと地平線。人形のカメラで足元の平面を写す。screen は画面だけで書き出さない。コマで最初に描く人形の前に描く。カメラが床より下ならグリッドは出ない）", 
              propAngles:`{${Object.keys(FIG_PROP_ANGLES).join('|')}: {v, h, twist}}（持ち物の向き・度。持つ手（盾は前腕）が基準。v=上下（前腕の面の中で回す。正で反時計回り。剣は前腕に対する角度で既定 ${FIG_SWORD_ANGLE_DEFAULT}、ほかは元の向きから回す角度）、h=左右（手前・奥へ倒す。±90 で真横）、twist=軸まわりのひねり。渡した持ち物の渡した値だけ変わり、null で既定に戻す。棚のポーズを選び直すとそのポーズの値に戻る）`,
-             sway:`{items:[${FIG_SWAY.map(x=>`'${x[0]}'`).join('|')}], power, dir, rise, shape}|null（なびく物。tail＝ポニーテール・cape＝マント。power＝風の強さ ${rangeText('swayPower')}（0 は風なし。既定 ${RANGES.swayPower.def}）、dir＝風の向き（度 ${rangeText('swayDir')}。0＝人形の後ろへ・90＝人形の左へ・-90＝右へ・180＝前へ。カメラを回しても人形に対する向きは同じ）、rise＝吹き上げ（度 ${rangeText('swayRise')}。落ちる場面は 60〜90）、shape＝波の形の番号 ${rangeText('swayShape')}。走るなら dir:0。渡した値だけ変わり、items:[] か null で消す。コマ撮りでは波も動く）`,
+             sway:`{items:[${FIG_SWAY.map(x=>`'${x[0]}'`).join('|')}], power, dir, rise, shape, fit:{物:{len, flare, cloth}}}|null（なびく物。${FIG_SWAY.map(([k, n])=>`${k}＝${n}`).join('・')}。スカートは1つだけ。power＝風の強さ ${rangeText('swayPower')}（0 は風なし。既定 ${RANGES.swayPower.def}）、dir＝風の向き（度 ${rangeText('swayDir')}。0＝人形の後ろへ・90＝人形の左へ・-90＝右へ・180＝前へ。カメラを回しても人形に対する向きは同じ）、rise＝吹き上げ（度 ${rangeText('swayRise')}。落ちる場面は 60〜90）、shape＝波の形の番号 ${rangeText('swayShape')}、fit＝布の物ごとの調整（len＝長さ％ ${rangeText('swayLen')}・flare＝広がり％、帯の形の物では幅 ${rangeText('swayFlare')}・cloth＝${FIG_CLOTHS.map(([k, n])=>`${k} ${n}`).join('／')}。null で標準に戻す）。走るなら dir:0。渡した値だけ変わり、items:[] か null で消す。コマ撮りでは波も動く）`,
              opacity:'number 0〜100', visible:'boolean', clip:'boolean（false でコマからはみ出して描く）',
              motion:`{keys:[姿勢…], smooth:boolean, step:number}|null（コマ撮り。姿勢は上の preset・pose・x・y・scale・marks など（id・visible・clip・motion は入れない）。各1枚は渡した項目だけ今の人形から変わる。${FIG_MOTION_MAX}枚まで。2枚以上で、1枚 step ミリ秒（${rangeText('figMotionStep')}。既定 ${RANGES.figMotionStep.def}）ずつ動き、最後から最初へ戻って繰り返す。smooth（既定 true）は記録の間を補う（骨は球面の補間・カメラは近い向きへ回る）。画面では止まっていて、export の gif・webm で動く。null で消す）` },
       run: async a=>{

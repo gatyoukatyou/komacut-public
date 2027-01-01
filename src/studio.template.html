@@ -1842,6 +1842,15 @@
             <div class="row"><label>風の向き</label><input type="range" id="fig-sway-dir"><span class="v" id="fig-sway-dir-v">0°</span></div>
             <div class="row"><label>吹き上げ</label><input type="range" id="fig-sway-rise"><span class="v" id="fig-sway-rise-v">0°</span></div>
             <div class="chips mt4"><button class="chip" type="button" id="fig-sway-shape">波の形を変える</button></div>
+            <div id="fig-fit-box" class="mt8" hidden>
+              <h3>布の調整</h3>
+              <div class="chips" id="fig-fit" role="group" aria-label="調整する物"></div>
+              <div class="mt8">
+              <div class="row"><label>布の長さ</label><input type="range" id="fig-fit-len"><span class="v" id="fig-fit-len-v">100%</span></div>
+              <div class="row"><label>広がり・幅</label><input type="range" id="fig-fit-flare"><span class="v" id="fig-fit-flare-v">100%</span></div>
+              </div>
+              <div class="chips mt4" id="fig-fit-cloth" role="group" aria-label="布の種類"></div>
+            </div>
             <p class="hint note mt4">風の向きは人形から見た向きです（0°＝後ろへ・90°＝人形の左へ・−90°＝右へ・±180°＝前へ）。コマ撮りでは、波も動きます。</p>
           </div>
           <h3>外す部位</h3>
@@ -2614,7 +2623,7 @@ const SLIDER_RANGES = {
   'vw-rot':'viewRot', 'p-scale':'imageScale', 'p-rot':'imageRot', 'p-speed':'imageSpeed', 'p-offset':'imageOffset',
   'fx-size':'fxSize', 'fx-rot':'fxRot', 'o-size':'balloonSize', 'o-lh':'balloonLh', 'o-cols':'balloonCols',
   'o-w':'balloonW', 'o-h':'balloonH', 'o-tail':'balloonTail', 'p-bgop':'opacity',
-  'fig-scale':'figScale', 'fig-spin':'figYaw', 'fig-sway-power':'swayPower', 'fig-sway-dir':'swayDir', 'fig-sway-rise':'swayRise', 'fig-mstep':'figMotionStep',
+  'fig-scale':'figScale', 'fig-spin':'figYaw', 'fig-sway-power':'swayPower', 'fig-sway-dir':'swayDir', 'fig-sway-rise':'swayRise', 'fig-fit-len':'swayLen', 'fig-fit-flare':'swayFlare', 'fig-mstep':'figMotionStep',
   'figedit-x':'figRoll', 'figedit-y':'figRoll', 'figedit-z':'figRoll', 'figedit-twist':'figRoll', 'figedit-build':'figBuild',
   'fe-twist':'figTwist', 'fe-bend':'figBend', 'fe-lean':'figLean',
   'g-titlesize':'titleSize', 'g-authorsize':'authorSize', 'g-titlegap':'titleGap', 'g-titlespace':'titleSpace', 'g-creditsize':'creditSize', 'g-gutter':'gutter', 'g-tiergap':'tierGap', 'g-margin':'margin', 'g-stroke':'stroke', 'g-radius':'radius',
@@ -2660,6 +2669,8 @@ function buildCoreChoices(){
   $('fig-props').innerHTML = chips(FIG_PROPS, 'data-fig-v');
   $('fig-parts').innerHTML = chips(FIG_PARTS, 'data-fig-v');
   $('fig-sway').innerHTML = chips(FIG_SWAY, 'data-fig-sway');
+  $('fig-fit').innerHTML = chips(FIG_SWAY.filter(([k])=>FIG_WEAR[k]), 'data-fig-fit');
+  $('fig-fit-cloth').innerHTML = chips(FIG_CLOTHS, 'data-fig-cloth');
   $('o-linestyle').innerHTML = LINE_STYLES.map((k,i)=>`<button class="chip${i?'':' on'}" data-oline="${k}">${escHtml(LINE_STYLE_LABEL[k])}</button>`).join('');
   { const opts = FRAME_STYLES.map(k=>`<option value="${k}">${escHtml(frameOptionText(k))}</option>`).join('');
     $('g-framestyle').innerHTML = opts;
@@ -5871,7 +5882,23 @@ Booca からさがす（二人組も）|Search Booca (pairs too)|從 Booca 搜�
 同じコマのもう1体と、からんだ腕や体の前後を正しく描きます。2体は一緒に動きます|Draws tangled arms and bodies in the correct front-to-back order with another figure in the same panel. The two move together|與同一格的另一個人偶成對，正確描繪交纏的手臂和身體的前後。兩者會一起移動|与同一格的另一个人偶成对，正确描绘交缠的手臂和身体的前后。两者会一起移动|같은 칸의 다른 인형과 얽힌 팔과 몸의 앞뒤를 올바르게 그립니다. 둘은 함께 움직입니다|Dessine dans le bon ordre les bras et les corps enlacés avec une autre figurine de la même case. Les deux bougent ensemble|Dibuja en el orden correcto los brazos y cuerpos entrelazados con otra figura de la misma viñeta. Las dos se mueven juntas|Desenha na ordem correta os braços e corpos entrelaçados com outra figura do mesmo quadro. As duas se movem juntas
 この1体だけ動かす|Move only this one|只移動這一個|只移动这一个|이 인형만 움직이기|Déplacer seulement celle-ci|Mover solo esta|Mover só esta
 組の相手を動かさずに、選んでいる人形だけをドラッグで動かします|Drag only the selected figure without moving its partner|拖曳時只移動所選人偶，不移動另一個|拖动时只移动所选人偶，不移动另一个|짝을 움직이지 않고 선택한 인형만 드래그로 움직입니다|Fait glisser seulement la figurine sélectionnée, sans déplacer l'autre|Arrastra solo la figura seleccionada sin mover a su pareja|Arrasta só a figura selecionada, sem mover a outra
-なびき|Hair and cape in the wind|飄動|飘动|나부낌|Au vent|Al viento|Ao vento
+なびき|Hair and clothes in the wind|飄動|飘动|나부낌|Au vent|Al viento|Ao vento
+ミニスカート|Miniskirt|迷你裙|迷你裙|미니스커트|Minijupe|Minifalda|Minissaia
+スカート|Skirt|裙子|裙子|스커트|Jupe|Falda|Saia
+ロングスカート|Long skirt|長裙|长裙|롱스커트|Jupe longue|Falda larga|Saia longa
+コートのすそ|Coat tails|大衣下襬|大衣下摆|코트 자락|Pans de manteau|Faldones de abrigo|Abas do casaco
+マフラー|Scarf|圍巾|围巾|목도리|Écharpe|Bufanda|Cachecol
+はちまき|Headband|頭帶|头带|머리띠|Bandeau|Cinta para la cabeza|Faixa de cabeça
+帯|Sash|腰帶|腰带|허리띠|Ceinture nouée|Fajín|Faixa de cintura
+布の調整|Adjust the cloth|調整布料|调整布料|천 조정|Régler le tissu|Ajustar la tela|Ajustar o tecido
+調整する物|Item to adjust|要調整的物品|要调整的物品|조정할 것|Élément à régler|Prenda que ajustar|Item a ajustar
+布の長さ|Length|布料長度|布料长度|천 길이|Longueur|Largo|Comprimento
+広がり・幅|Flare / width|展開／寬度|展开／宽度|퍼짐 / 폭|Ampleur / largeur|Vuelo / ancho|Abertura / largura
+布の種類|Fabric|布料種類|布料种类|천 종류|Type de tissu|Tipo de tela|Tipo de tecido
+絹|Silk|絲綢|丝绸|비단|Soie|Seda|Seda
+綿|Cotton|棉|棉|면|Coton|Algodón|Algodão
+毛|Wool|羊毛|羊毛|모직|Laine|Lana|Lã
+革|Leather|皮革|皮革|가죽|Cuir|Cuero|Couro
 ポニーテール|Ponytail|馬尾|马尾|포니테일|Queue de cheval|Cola de caballo|Rabo de cavalo
 マント|Cape|披風|披风|망토|Cape|Capa|Capa
 風の強さ|Wind strength|風力|风力|바람 세기|Force du vent|Fuerza del viento|Força do vento
@@ -9687,7 +9714,12 @@ function syncFigurePalette(){
       `<button class="chip${v===cur?' on':''}" type="button" data-fig-hand="${k}" data-v="${v}" aria-pressed="${v===cur}">${escHtml(t(l))}</button>`).join('')}</span></div>`;
   }).join('');
   { const w=L.sway; $('fig-sway-box').hidden=!w; $('fig-sway').querySelectorAll('[data-fig-sway]').forEach(b=>b.classList.toggle('on', !!w && w.items.includes(b.dataset.figSway)));
-    if (w){ setR('fig-sway-power', w.power, w.power+'%'); setR('fig-sway-dir', w.dir, w.dir+'°'); setR('fig-sway-rise', w.rise, w.rise+'°'); } }
+    if (w){ setR('fig-sway-power', w.power, w.power+'%'); setR('fig-sway-dir', w.dir, w.dir+'°'); setR('fig-sway-rise', w.rise, w.rise+'°'); }
+    const k=figFitItem(L); $('fig-fit-box').hidden=!k;
+    if (k){ const f={ len:RANGES.swayLen.def, flare:RANGES.swayFlare.def, cloth:FIG_WEAR[k].cloth, ...((w.fit||{})[k]||{}) };
+      $('fig-fit').querySelectorAll('[data-fig-fit]').forEach(b=>{ b.hidden=!w.items.includes(b.dataset.figFit); b.classList.toggle('on', b.dataset.figFit===k); });
+      setR('fig-fit-len', f.len, f.len+'%'); setR('fig-fit-flare', f.flare, f.flare+'%');
+      $('fig-fit-cloth').querySelectorAll('[data-fig-cloth]').forEach(b=>b.classList.toggle('on', b.dataset.figCloth===f.cloth)); } }
   $('fig-clip').classList.toggle('on', L.clip===false);
   $('fig-chair').classList.toggle('on', !!L.chair);
   $('fig-floor').classList.toggle('on', !!L.floor); $('fig-floor-ex').hidden=!L.floor; $('fig-floor-ex').classList.toggle('on', L.floor==='screen');
@@ -9880,7 +9912,17 @@ for (const [box, key] of [['fig-marks','marks'],['fig-props','props'],['fig-part
 $('fig-sway').addEventListener('click', e=>{
   const b=e.target.closest('[data-fig-sway]'), f=selectedFigure(); if(!b || !f) return;
   const cur=f.L.sway ? f.L.sway.items : [], v=b.dataset.figSway;
-  figCall({ action:'set', layerId:f.L.id, sway:{ items:cur.includes(v) ? cur.filter(x=>x!==v) : [...cur, v] } });
+  const only=FIG_WEAR[v]?.only;   // スカートは1つだけ：別の長さを押したら入れ替える
+  if (FIG_WEAR[v] && !cur.includes(v)) figFitKey=v;
+  figCall({ action:'set', layerId:f.L.id, sway:{ items:cur.includes(v) ? cur.filter(x=>x!==v) : [...cur.filter(x=>!only || FIG_WEAR[x]?.only!==only), v] } });
+});
+// 布の調整：付けている布の物のうち、選んだ1つの長さ・広がり（帯の形の物では幅）・布の種類
+let figFitKey='';
+function figFitItem(L){ const on=(L.sway ? L.sway.items : []).filter(k=>FIG_WEAR[k]); return on.includes(figFitKey) ? figFitKey : on[0]; }
+$('fig-fit').addEventListener('click', e=>{ const b=e.target.closest('[data-fig-fit]'); if(!b) return; figFitKey=b.dataset.figFit; drawLayers(); });
+$('fig-fit-cloth').addEventListener('click', e=>{
+  const b=e.target.closest('[data-fig-cloth]'), f=selectedFigure(), k=f && figFitItem(f.L); if(!b || !k) return;
+  figCall({ action:'set', layerId:f.L.id, sway:{ fit:{ [k]:{ cloth:b.dataset.figCloth } } } });
 });
 $('fig-sway-shape').onclick=()=>{ const f=selectedFigure(); if(f && f.L.sway) figCall({ action:'set', layerId:f.L.id, sway:{ shape:(f.L.sway.shape+1)%(RANGES.swayShape.max+1) } }); };
 // スライダー：連続操作なので直接書き換える。大きさは床の位置を保って拡大縮小する
@@ -9899,6 +9941,7 @@ bindFigureSlider('fig-scale', '%', (f,v)=>{ const box=figureBoxOf(f.pi); if(!box
 // 縦軸の回転＝カメラの向き（Pose JSON の camera.yaw）。角度の名前（preset）は外す
 bindFigureSlider('fig-spin', '°', (f,v)=>{ const { preset, ...c }=f.L.pose.camera; f.L.pose={ ...f.L.pose, camera:{ ...c, yaw:v>180 ? v-360 : v } }; }, v=>v+'°');
 for (const [k, unit] of [['power','%'],['dir','°'],['rise','°']]) bindFigureSlider('fig-sway-'+k, unit, (f,v)=>{ if (f.L.sway) f.L.sway={ ...f.L.sway, [k]:v }; }, v=>v+unit);
+for (const key of ['len','flare']) bindFigureSlider('fig-fit-'+key, '%', (f,v)=>{ const k=figFitItem(f.L), w=f.L.sway; if (k) f.L.sway=figureSwayClean({ ...w, fit:{ ...w.fit, [k]:{ ...(w.fit||{})[k], [key]:v } } }); }, v=>v+'%');
 /* =========================================================================
    ポーズ編集（PR6・GUI専用。ロジックは core の poseRotate / poseEuler / figure3dPartAt など）
    ・開いたときの層を複製して draft を編集する。完了で figure set を1回だけ呼ぶ（undo 1段）。
@@ -16467,7 +16510,7 @@ const KomaAPI = (()=>{
              missing:`[${FIG_PARTS.map(x=>`'${x[0]}'`).join('|')}]（外す部位。左右は人形から見た左右）`,
              chair:'boolean（椅子の目安を描く）', floor:"'on'|'screen'|'off'（床のグリッドと地平線。人形のカメラで足元の平面を写す。screen は画面だけで書き出さない。コマで最初に描く人形の前に描く。カメラが床より下ならグリッドは出ない）", 
              propAngles:`{${Object.keys(FIG_PROP_ANGLES).join('|')}: {v, h, twist}}（持ち物の向き・度。持つ手（盾は前腕）が基準。v=上下（前腕の面の中で回す。正で反時計回り。剣は前腕に対する角度で既定 ${FIG_SWORD_ANGLE_DEFAULT}、ほかは元の向きから回す角度）、h=左右（手前・奥へ倒す。±90 で真横）、twist=軸まわりのひねり。渡した持ち物の渡した値だけ変わり、null で既定に戻す。棚のポーズを選び直すとそのポーズの値に戻る）`,
-             sway:`{items:[${FIG_SWAY.map(x=>`'${x[0]}'`).join('|')}], power, dir, rise, shape}|null（なびく物。tail＝ポニーテール・cape＝マント。power＝風の強さ ${rangeText('swayPower')}（0 は風なし。既定 ${RANGES.swayPower.def}）、dir＝風の向き（度 ${rangeText('swayDir')}。0＝人形の後ろへ・90＝人形の左へ・-90＝右へ・180＝前へ。カメラを回しても人形に対する向きは同じ）、rise＝吹き上げ（度 ${rangeText('swayRise')}。落ちる場面は 60〜90）、shape＝波の形の番号 ${rangeText('swayShape')}。走るなら dir:0。渡した値だけ変わり、items:[] か null で消す。コマ撮りでは波も動く）`,
+             sway:`{items:[${FIG_SWAY.map(x=>`'${x[0]}'`).join('|')}], power, dir, rise, shape, fit:{物:{len, flare, cloth}}}|null（なびく物。${FIG_SWAY.map(([k, n])=>`${k}＝${n}`).join('・')}。スカートは1つだけ。power＝風の強さ ${rangeText('swayPower')}（0 は風なし。既定 ${RANGES.swayPower.def}）、dir＝風の向き（度 ${rangeText('swayDir')}。0＝人形の後ろへ・90＝人形の左へ・-90＝右へ・180＝前へ。カメラを回しても人形に対する向きは同じ）、rise＝吹き上げ（度 ${rangeText('swayRise')}。落ちる場面は 60〜90）、shape＝波の形の番号 ${rangeText('swayShape')}、fit＝布の物ごとの調整（len＝長さ％ ${rangeText('swayLen')}・flare＝広がり％、帯の形の物では幅 ${rangeText('swayFlare')}・cloth＝${FIG_CLOTHS.map(([k, n])=>`${k} ${n}`).join('／')}。null で標準に戻す）。走るなら dir:0。渡した値だけ変わり、items:[] か null で消す。コマ撮りでは波も動く）`,
              opacity:'number 0〜100', visible:'boolean', clip:'boolean（false でコマからはみ出して描く）',
              motion:`{keys:[姿勢…], smooth:boolean, step:number}|null（コマ撮り。姿勢は上の preset・pose・x・y・scale・marks など（id・visible・clip・motion は入れない）。各1枚は渡した項目だけ今の人形から変わる。${FIG_MOTION_MAX}枚まで。2枚以上で、1枚 step ミリ秒（${rangeText('figMotionStep')}。既定 ${RANGES.figMotionStep.def}）ずつ動き、最後から最初へ戻って繰り返す。smooth（既定 true）は記録の間を補う（骨は球面の補間・カメラは近い向きへ回る）。画面では止まっていて、export の gif・webm で動く。null で消す）` },
       run: async a=>{
