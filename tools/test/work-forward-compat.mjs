@@ -102,8 +102,12 @@ try {
     const openFile = async d => {
       await page.evaluate(() => { document.getElementById('msg').textContent = ''; });
       await page.setInputFiles('#work-file-input', { name: 'newer.koma.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(d)) });
-      await page.waitForFunction(() => /作業ファイルを開きました|Opened the work file|work file/i.test(document.getElementById('msg').textContent));
-      return page.evaluate(() => document.getElementById('msg').textContent);
+      // 出た文は、待つのと同時に受け取る。あとから読むと、遅い実行機では初回の案内（iconModeHint）に上書きされていることがある
+      const shown = await page.waitForFunction(() => {
+        const s = document.getElementById('msg').textContent;
+        return /作業ファイルを開きました|Opened the work file|work file/i.test(s) && s;
+      });
+      return shown.jsonValue();
     };
     const m1 = await openFile({ ...base, appVersion: '9.0.0' });
     check(NEWER.test(m1), '画面：新しい版の作品を開くと「上書きすると一部が消えるかもしれません」と知らせる', m1);
