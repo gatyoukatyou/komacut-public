@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import url from 'node:url';
 import crypto from 'node:crypto';
-import { aiRelayHosts, FIG3D_PACK } from '../../src/core.mjs';
+import { aiRelayHosts, FIG3D_FILES } from '../../src/core.mjs';
 import { createChatGPT, CALLBACK_PATH } from './chatgpt.mjs';
 
 // AI 中継が転送してよいホスト。ここに無いものへは飛ばさない（踏み台化の防止）。
@@ -307,10 +307,10 @@ export function createServer({ studio, sessionFile, extraHosts, chatgpt } = {}) 
       return res.end(js);
     }
 
-    // 服を着た人形の形（figures/<名前>.js）。名前は core の一覧にあるものだけ
+    // 服を着た人形と椅子の形（figures/<名前>.js）。名前は core の一覧にあるものだけ
     if (req.method === 'GET' && /^\/figures\/[a-z]+\.js$/.test(u.pathname)) {
       const id = u.pathname.slice(9, -3); let js = null;
-      if (Object.hasOwn(FIG3D_PACK, id)) try { js = fs.readFileSync(path.join(path.dirname(STUDIO), 'figures', id + '.js')); } catch (_) { /* ファイルが無いときは、下で 404 と置き場所を返す */ }
+      if (FIG3D_FILES.includes(id)) try { js = fs.readFileSync(path.join(path.dirname(STUDIO), 'figures', id + '.js')); } catch (_) { /* ファイルが無いときは、下で 404 と置き場所を返す */ }
       if (!js) return json(res, 404, { ok:false, error:{ code:'FIGURE_FILE_NOT_FOUND', message:`figures/${id}.js がありません`, hint:'studio.html と同じフォルダに figures フォルダごと置いてください' } });
       res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'x-content-type-options': 'nosniff' });
       return res.end(js);

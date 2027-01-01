@@ -72,7 +72,7 @@ const FIGURE_SHAPE = {
   propHands: z.object(Object.fromEntries(Object.keys(FIG_PROP_HAND).map(k => [k, z.string().nullable().optional()])))
     .strict().nullable().optional().describe('持つ手 {持ち物: right（右手）|left（左手）|both（両手。sword・gun・book だけ）}。渡した持ち物だけ変わり、null で初めの手に戻す'),
   missing: z.array(z.string()).optional().describe(`外す部位（${FIG_PARTS.map(x => x[0]).join(' / ')}。左右は人形から見た左右）`),
-  chair: z.boolean().optional().describe('椅子の目安を描く'),
+  chair: z.union([z.boolean(), z.literal('solid')]).optional().describe('椅子。true＝点線の目安・solid＝椅子の形（座る高さに合わせて脚の長さが変わる）・false＝描かない'),
   propAngles: z.object(Object.fromEntries(Object.keys(FIG_PROP_ANGLES).map(k => [k, z.object({ v:num('figRoll').optional(), h:num('figRoll').optional(), twist:num('figRoll').optional() }).strict().nullable().optional()])))
     .strict().nullable().optional().describe('持ち物の向き {持ち物: {v（上下）, h（左右）, twist（ひねり）}}（度。持つ手が基準）。渡した持ち物の渡した値だけ変わり、null で既定に戻す'),
 };
