@@ -4,6 +4,15 @@ Komacut の利用者に届けた版の記録です。新しい版が上にあり
 
 [English](#english)
 
+## 1.10.0（公開日：2027年1月2日）
+
+### 直したこと
+
+- **人形を置いたコマで絵を作ると、人形のポーズと構図が画像AIに伝わるようになりました**。これまでは文章だけを送っていたため、人形と関係のない絵ができて、人形を隠していました。できた絵は、人形と位置が合うように入ります。「このコマの絵を作る」と「まとめて生成」の両方で効きます。
+  - 使えるのは、画像AIに Google（Gemini画像）を選んだときだけです。参照できる画像（3枚まで）の1枚に数えます。送れないときは、画像AIを呼ぶ前に止めて理由を出します。
+  - コマごとに「人形を下絵にする」をオフにすると、これまでどおり文章だけで作れます。
+  - 人物を分けて作るコマと「今の絵を元に描き直す」では、下絵は使われません。
+
 ## 1.9.0（公開日：2027年1月2日）
 
 ### 新しくできること
@@ -139,6 +148,15 @@ AI を使う機能（シナリオの表の案と組み立て、構成AI、画像
 ## English
 
 A record of the versions delivered to Komacut users. The newest version is at the top.
+
+## 1.10.0 (release date: January 2, 2027)
+
+### Fixed
+
+- **Generating art for a panel with a mannequin now sends its pose and composition to the image AI.** Before, only the text was sent, so the result ignored the mannequin and covered it. The new art is placed so that it lines up with the mannequin. This works for both single panels and batch generation.
+  - It works only when the image AI is Google (Gemini image), and it counts as one of the three reference images. If the guide cannot be sent, Komacut stops before calling the image AI and tells you why.
+  - Turn off “Use mannequin as guide” for a panel to generate from the text only, as before.
+  - The guide is not used for panels that generate characters separately, or for “Redraw from the current art”.
 
 ## 1.9.0 (release date: January 2, 2027)
 

@@ -200,6 +200,7 @@ const S = {
     intent: INTENT_SHAPE.nullable().optional().describe('演出意図（どう見せるか）。渡した項目だけ変わる。項目に null か空で消す。null で全部消す。選択肢に無い値はその項目だけ書かずに前の値を残し、warnings で知らせる'),
     refAssets: z.array(z.string()).nullable().optional().describe('参照する素材のidの配列（assets list で取得）。生成時に「この人たちで」と画像AIに渡す。3件まで。[] や null で外す'),
     refAsset: z.string().nullable().optional().describe('旧形式。1件だけの参照。新しくは refAssets を使う'),
+    figureGuide: z.boolean().nullable().optional().describe('コマに見えている人形を、絵を作るときの下絵として画像AIに渡すか。既定 true（Google のみ・参照1枚に数える。送れないときは画像AIを呼ばずに止まる）。false で人形を使わずに作る'),
     cast: z.array(z.object({ prompt: z.string(), pos: z.enum(CAST_POSITIONS).nullable().optional() })).nullable().optional().describe('分離生成の人物（最大'+MAX_CAST+'人）。あると絵を作るとき prompt（背景）と人物ごとが別の画像層になる。[] か null で外すと一枚絵'),
     layers: z.array(z.object({
       ...FIGURE_SHAPE,
@@ -360,6 +361,7 @@ const S = {
         intent: INTENT_SHAPE.nullable().optional().describe('演出意図。無ければ消す（宣言的）。選択肢に無い値は、同じ id の今のコマの値を残す'),
         refAssets: z.array(z.string()).optional().describe('参照する素材のidの配列。3件まで。無ければ参照なしに戻る'),
         refAsset: z.string().nullable().optional().describe('旧形式。1件だけの参照'),
+        figureGuide: z.boolean().optional().describe('false で、人形を画像AIの下絵にしない。無ければ下絵にする'),
         cast: z.array(z.object({ prompt: z.string(), pos: z.enum(CAST_POSITIONS).nullable().optional() })).optional().describe('分離生成の人物。無ければ一枚絵に戻る'),
         image: z.string().optional().describe('data:image/... 大きいので通常は setPanel の imagePath を使う'),
         layers: z.array(z.object({

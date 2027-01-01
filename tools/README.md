@@ -448,6 +448,7 @@ node test/figure3d-render.mjs # 線画・シルエット・陰影。重なりの
 node test/figure3d-glb.mjs # 人形のモデル（GLB）の読み込みと受け入れ規約の検査。Python で書いた GLB（lib/glb_ref.py）を読ませる。ブラウザなし
 node test/figure3d-edit.mjs # ポーズ編集の「くわしい」画面（PR6）。部品の選択・回転・制限・カメラ・棚・undo/redo・完了/保存/キャンセル・スマホ・7言語・速さ
 node test/figure3d-easy.mjs # ポーズ編集の「かんたん」画面（PR7）。手・足・頭の IK、体の傾き、絵付きの棚、undo/redo・左右反転、くわしいへの切り替え、KomaAPI の ik
+node test/figure-guide.mjs # 人形の下絵：偽の画像AIに届く本文（枚数・番号・縦横比）・区切り線が無い・戻した絵の位置・人形なしは不変・送れないときは呼ばない・まとめて作る・切り替え
 node test/figure-chair.mjs # 椅子（figures/chair.js）：座る高さ・背もたれ・前後関係・スカートを敷く・点線の目安は不変・保存・動くコマ HTML・ファイルが無いとき
 node test/figure3d-props-draw.mjs # 3D 持ち物（剣・花・本・カバン・盾）の描画と銃（2D）・椅子不変。持ち替え・角度・カメラ回転・体の陰の遮蔽・花びらとカバンの隙間0・5表示モード・WebGL 無効時・旧作品の互換・PNG/GIF/WebM/動くコマ HTML（使用中の持ち物だけ埋め込む）
 node test/sync.mjs       # 同期サーバー。2画面での同時編集と競合
